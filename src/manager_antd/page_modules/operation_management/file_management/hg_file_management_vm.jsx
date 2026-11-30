@@ -101,7 +101,18 @@ export default class HGFileManagementVM {
   /** 预判操作入口，绝不等价于服务端授权；旧来源统一仅展示详情。 */
   static canAdminActOn(asset) {
     return asset?.source === "new" && hgUUID.test(asset.id) &&
-      (hgOwnerPreviewPurposes.has(asset.purpose) || asset.owned_by_me === true && hgDraftAVPurposes.has(asset.purpose));
+      (asset.kind === "file"
+        ? asset.owned_by_me === true && (
+          (asset.purpose === "chat_file" && ["application/pdf", "application/zip"].includes(asset.mime_type)) ||
+          (asset.purpose === "support_evidence" && asset.mime_type === "application/pdf")
+        )
+        : hgOwnerPreviewPurposes.has(asset.purpose) || asset.owned_by_me === true && hgDraftAVPurposes.has(asset.purpose));
+  }
+
+  /** 普通文件仅对已审核资源提供删除入口；图片和音视频保留失败资源清理。 */
+  static canAdminDelete(asset) {
+    return HGFileManagementVM.canAdminActOn(asset) &&
+      (asset.status === "ready" || (asset.kind !== "file" && asset.status === "failed"));
   }
 
   /** 申请管理预览；只接受与列表 MIME 对应的短时受信地址。 */
@@ -117,9 +128,23 @@ export default class HGFileManagementVM {
     return hgIMEndpoint(result.preview_url, false);
   }
 
+  /** 下载地址只在点击时申请；服务端重新校验未绑定业务，并签入附件响应头。 */
+  static async getAdminDownloadURL(asset, signal) {
+    if (!HGFileManagementVM.canAdminActOn(asset) || asset.kind !== "file" || asset.status !== "ready") {
+      throw new Error("该资源不支持下载");
+    }
+    // 附件读授权保持短时有效，并要求响应类型与当前行匹配。
+    const result = await hgNet.get(HGMANAGER_API.MEDIA_ADMIN_DOWNLOAD,
+      { asset_id: asset.id }, { signal, timeout: 12000 });
+    if (!result?.download_url || result.mime_type !== asset.mime_type || result.expires_in !== 30) {
+      throw new Error("媒体下载响应不符合协议");
+    }
+    return hgIMEndpoint(result.download_url, false);
+  }
+
   /** 只提交新媒体 UUID，不由前端传文件路径。返回状态不是物理删除完成承诺。 */
   static async requestAdminDelete(asset) {
-    if (!HGFileManagementVM.canAdminActOn(asset) || !["ready", "failed"].includes(asset.status)) {
+    if (!HGFileManagementVM.canAdminDelete(asset)) {
       throw new Error("该资源当前不支持删除");
     }
     const result = await hgNet.post(HGMANAGER_API.MEDIA_ADMIN_DELETE, { asset_id: asset.id }, { timeout: 12000 });

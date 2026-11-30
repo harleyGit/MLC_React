@@ -10,41 +10,45 @@ import { HG_PERMISSIONS } from "../../../../../modules/iam/hg_permission_codes.j
 const hgRequire = createRequire(import.meta.url);
 const hgID = "6de54632-12ea-47b4-9bee-5034decf22e8";
 const hgReadyImage = { source: "new", id: hgID, status: "ready", kind: "image", mime_type: "image/jpeg", purpose: "user_avatar" };
+const hgReadyVideo = { ...hgReadyImage, id: "6de54632-12ea-47b4-9bee-5034decf22e9", kind: "video", mime_type: "video/mp4", purpose: "video_source", owned_by_me: true };
+const hgReadyFile = { ...hgReadyImage, id: "6de54632-12ea-47b4-9bee-5034decf22e0", kind: "file", mime_type: "application/pdf", purpose: "support_evidence", owned_by_me: true };
 const hgInventoryEndpoint = "/api/v1/media/admin/assets/list";
 const hgPreviewEndpoint = "/api/v1/media/admin/assets/preview";
+const hgDownloadEndpoint = "/api/v1/media/admin/assets/download";
 const hgDeleteEndpoint = "/api/v1/media/admin/assets/delete";
+const hgDownloadResponse = { download_url: "https://store.example.invalid/file", mime_type: hgReadyFile.mime_type, expires_in: 30 };
 
 /** 加载实际页面与 VM，只替换样式、UI 叶子节点和请求传输层。 */
-function hgLoadModule(file, dependencies) {
+function hgLoadModule(file, dependencies, hgDocument) {
   const { code } = transformSync(readFileSync(new URL(file, import.meta.url), "utf8"), {
     jsc: { parser: { syntax: "ecmascript", jsx: true }, target: "es2022" },
     module: { type: "commonjs" },
   });
   const module = { exports: {} };
-  new Function("require", "module", "exports", code)((name) => {
+  new Function("require", "module", "exports", "document", code)((name) => {
     if (name in dependencies) return dependencies[name];
     if (name === "react") return hgRequire(name);
     if (name.endsWith(".css")) return {};
     if (name.startsWith("../../../../../components/")) return () => null;
     throw new Error(`未知依赖：${name}`);
-  }, module, module.exports);
+  }, module, module.exports, hgDocument);
   return module.exports;
 }
 
-function hgCreatePage(get, post) {
+function hgCreatePage(get, post, { hgDocument, onError } = {}) {
   const vm = hgLoadModule("../hg_file_management_vm.jsx", {
     "../../../net_handle/hg_net_manager_vm": { get, post },
-    "../../../api/hg_api_constants": { HGMANAGER_API: { MEDIA_ADMIN_INVENTORY: hgInventoryEndpoint, MEDIA_ADMIN_PREVIEW: hgPreviewEndpoint, MEDIA_ADMIN_DELETE: hgDeleteEndpoint } },
+    "../../../api/hg_api_constants": { HGMANAGER_API: { MEDIA_ADMIN_INVENTORY: hgInventoryEndpoint, MEDIA_ADMIN_PREVIEW: hgPreviewEndpoint, MEDIA_ADMIN_DOWNLOAD: hgDownloadEndpoint, MEDIA_ADMIN_DELETE: hgDeleteEndpoint } },
     "../../../net_handle/hg_im_endpoint": hgLoadModule("../../../../net_handle/hg_im_endpoint.jsx", {}),
   });
   const { default: Page } = hgLoadModule("./hg_file_list_page.jsx", {
     "../hg_file_management_vm": vm,
     "../../../../../components/hg_table/hg_table_contract": { hgTableColumns, hgTableProps },
-    "../../../../../components/hg_message/hg_message_page": { hgMessage: { success() {} } },
+    "../../../../../components/hg_message/hg_message_page": { hgMessage: { success() {}, error: onError } },
     "../../../../../modules/iam/hg_access_evaluator": { hgEvaluateAccess },
     "../../../../../modules/iam/hg_iam_provider": { HGIAMContext: hgRequire("react").createContext(null) },
     "../../../../../modules/iam/hg_permission_codes": { HG_PERMISSIONS },
-  });
+  }, hgDocument);
   const page = new Page({});
   page.setState = (next) => { page.state = { ...page.state, ...(typeof next === "function" ? next(page.state) : next) }; };
   page.hgMounted = true;
@@ -66,6 +70,7 @@ test("盘点使用表格游标分页，按服务端游标顺序翻页，换种�
   const table = () => page.renderInventory().props.children[1].props;
   await page.loadInventory("", "", 0);
   assert.deepEqual(table().pagination, { mode: "cursor", current: 1, pageSize: 20, hasPreviousPage: false, hasNextPage: true });
+  assert.deepEqual(table().dataSource, [hgReadyImage]);
   table().onChange({ current: 4 });
   assert.equal(requests.length, 1);
 
@@ -81,6 +86,121 @@ test("盘点使用表格游标分页，按服务端游标顺序翻页，换种�
   ]);
   assert.deepEqual(table().dataSource, []);
   assert.equal(table().pagination.hasPreviousPage, false);
+});
+
+test("表格始终显示操作：图片和视频显示预览，普通文件显示下载，旧资源禁用并说明原因", async () => {
+  const rows = [hgReadyImage, hgReadyVideo, hgReadyFile, { ...hgReadyFile, source: "legacy_im" }];
+  const page = hgCreatePage(async () => ({ items: rows, next_cursor: "", preview_available: true, delete_available: true }));
+  await page.loadInventory("", "", 0);
+  const table = page.renderInventory().props.children[1].props;
+  const action = table.columns.find((column) => column.key === "action");
+  assert.deepEqual(table.dataSource.map((item) => {
+    const [detail, read, remove] = action.render(null, item).props.children;
+    return [detail.props.children, read.props.children.props.children, read.props.children.props.disabled,
+      remove.props.children.props.children, remove.props.children.props.disabled];
+  }), [
+    ["详情", "预览", false, "删除", false],
+    ["详情", "预览", false, "删除", false],
+    ["详情", "下载", false, "删除", false],
+    ["详情", "下载", true, "删除", true],
+  ]);
+  for (const item of [
+    { ...hgReadyFile, owned_by_me: false },
+    { ...hgReadyFile, status: "failed" },
+    { ...hgReadyFile, purpose: "user_identity" },
+  ]) {
+    const [, read, remove] = action.render(null, item).props.children;
+    assert.equal(read.props.children.props.disabled, true);
+    assert.equal(remove.props.children.props.disabled, true);
+    assert.ok(read.props.title);
+    assert.ok(remove.props.title);
+  }
+  page.context.snapshot.grants = [];
+  const [, read, remove] = action.render(null, hgReadyFile).props.children;
+  assert.match(read.props.title, /media:asset:preview/);
+  assert.match(remove.props.title, /media:asset:delete/);
+  assert.equal(read.props.children.props.disabled, true);
+  assert.equal(remove.props.children.props.disabled, true);
+});
+
+test("后端未启用媒体操作时，表格保留按钮，页面与详情说明原因且不发出操作请求", async () => {
+  const calls = [];
+  const page = hgCreatePage(async (url) => {
+    calls.push(url);
+    return { items: [hgReadyFile], next_cursor: "", preview_available: false, delete_available: false };
+  });
+  await page.loadInventory("", "", 0);
+  const [detail, read, remove] = page.renderActions(hgReadyFile).props.children;
+  assert.equal(read.props.children.props.disabled, true);
+  assert.equal(remove.props.children.props.disabled, true);
+  assert.match(read.props.title, /未启用媒体读取/);
+  assert.match(remove.props.title, /未启用媒体清理/);
+  assert.match(page.renderActionHint().props.children.join(""), /未启用媒体读取.+未启用媒体清理/);
+  detail.props.onClick();
+  assert.deepEqual(page.renderDetail().props.children[1].map((hint) => hint.props.children),
+    [read.props.title, remove.props.title]);
+  await read.props.children.props.onClick();
+  remove.props.children.props.onClick();
+  assert.equal(page.renderDelete(), null);
+  assert.deepEqual(calls, [hgInventoryEndpoint]);
+});
+
+test("点击文件下载时才申请签名，并交给浏览器下载，不打开预览", async () => {
+  const calls = [];
+  let finish;
+  let clicked = 0;
+  let removed = 0;
+  const link = { click() { clicked++; }, remove() { removed++; } };
+  const page = hgCreatePage((url, params) => {
+    calls.push({ url, params });
+    return new Promise((resolve) => { finish = resolve; });
+  }, undefined, { hgDocument: {
+    createElement(tag) { assert.equal(tag, "a"); return link; },
+    body: { appendChild(node) { assert.equal(node, link); } },
+  } });
+  const download = page.renderActions(hgReadyFile).props.children[1].props.children;
+  assert.equal(download.props.children, "下载");
+  assert.equal(calls.length, 0);
+  const pending = download.props.onClick();
+  await download.props.onClick();
+  assert.deepEqual(calls, [{ url: hgDownloadEndpoint, params: { asset_id: hgReadyFile.id } }]);
+  assert.equal(page.renderActions(hgReadyFile).props.children[1].props.children.props.loading, true);
+  finish(hgDownloadResponse);
+  await pending;
+  assert.equal(clicked, 1);
+  assert.equal(removed, 1);
+  assert.equal(link.href, hgDownloadResponse.download_url);
+  assert.equal(link.download, "");
+  assert.equal(link.rel, "noreferrer");
+  assert.equal(page.state.downloadingId, null);
+  assert.equal(page.state.preview, null);
+});
+
+test("拒绝非 HTTPS／不匹配的下载授权；切换筛选取消签名且旧响应不会触发下载", async () => {
+  const errors = [];
+  let finish;
+  let signal;
+  const page = hgCreatePage((url, _params, options) => {
+    if (url === hgInventoryEndpoint) return { items: [], next_cursor: "" };
+    signal = options.signal;
+    return new Promise((resolve) => { finish = resolve; });
+  }, undefined, { onError: (error) => errors.push(error) });
+  let attempt = page.handleDownload(hgReadyFile);
+  finish({ ...hgDownloadResponse, download_url: "http://store.example.invalid/file" });
+  await attempt;
+  assert.match(errors[0], /HTTPS/);
+  attempt = page.handleDownload(hgReadyFile);
+  finish({ ...hgDownloadResponse, mime_type: "application/zip" });
+  await attempt;
+  assert.match(errors[1], /响应不符合协议/);
+
+  attempt = page.handleDownload(hgReadyFile);
+  await page.loadInventory("image", "", 0);
+  assert.equal(signal.aborted, true);
+  finish(hgDownloadResponse);
+  await attempt;
+  assert.equal(page.state.downloadingId, null);
+  assert.equal(errors.length, 2);
 });
 
 test("管理端预览真正获取签名，并使用图片、视频、音频播放器", async () => {
@@ -144,14 +264,16 @@ test("所有行可看详情；有权限的新资源二次确认后才发出删�
   });
   page.setState({ items: [legacy, hgReadyImage] });
   const [detail, legacyPreview, legacyDelete] = page.renderActions(legacy).props.children;
-  assert.equal(legacyPreview, false);
-  assert.equal(legacyDelete, false);
+  assert.equal(legacyPreview.props.children.props.disabled, true);
+  assert.equal(legacyDelete.props.children.props.disabled, true);
+  assert.match(legacyPreview.props.title, /旧链路资源/);
+  assert.match(legacyDelete.props.title, /旧链路资源/);
   detail.props.onClick();
   assert.equal(page.renderDetail().props.title, "资源详情");
   page.renderDetail().props.onClose();
   assert.equal(page.renderDetail(), null);
 
-  const deleteButton = page.renderActions(hgReadyImage).props.children[2];
+  const deleteButton = page.renderActions(hgReadyImage).props.children[2].props.children;
   deleteButton.props.onClick();
   assert.equal(calls.length, 0);
   const confirmButton = page.renderDelete().props.footer.props.children[1];
@@ -165,5 +287,7 @@ test("所有行可看详情；有权限的新资源二次确认后才发出删�
   assert.equal(page.renderDelete(), null);
 
   page.context.snapshot.grants = [];
-  assert.deepEqual(page.renderActions(hgReadyImage).props.children.slice(1), [false, false]);
+  const [, read, remove] = page.renderActions(hgReadyImage).props.children;
+  assert.equal(read.props.children.props.disabled, true);
+  assert.equal(remove.props.children.props.disabled, true);
 });
