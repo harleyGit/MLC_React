@@ -285,7 +285,6 @@ const HIDDEN_BREADCRUMB_PATHS = {
     parentKey: "resource_media_scenes",
     breadcrumb: [
       { key: "resource", label: "资源管理" },
-      { key: "resource_file_management", label: "文件管理" },
       { key: "resource_media_scenes", label: "文件场景分类" },
       { key: "resource_media_scene_edit", label: "场景表单" },
     ],

@@ -159,10 +159,15 @@ test("文件场景新建和编辑共用独立表单路由，而不是在列表�
   const page = instance(Operation, h.props());
   page.context = { status: "ready", snapshot: {} };
   const menus = page.render().props.children[0].props.menuItems;
-  const fileMenu = menus.find((item) => item.key === "resource").children.find((item) => item.label === "文件管理");
-  assert.deepEqual(Array.from(fileMenu.children, (item) => item.key), ["resource_file", listKey]);
+  const resourceMenu = menus.find((item) => item.key === "resource");
+  assert.deepEqual(Array.from(resourceMenu.children, ({ key, label }) => [key, label]), [
+    ["resource_file", "文件上传"],
+    [listKey, "文件场景分类"],
+    ["resource_file_list", "本人资源查询"],
+    ["resource_media_inventory", "全部媒体资源"],
+  ]);
   const editorPath = page.renderBreadcrumb(editorKey, menus).props.hiddenPath;
-  assert.deepEqual(Array.from(editorPath, (item) => item.key), ["resource", fileMenu.key, listKey, editorKey]);
+  assert.deepEqual(Array.from(editorPath, (item) => item.key), ["resource", listKey, editorKey]);
   const content = (key) => page.renderContent(key).props.children.props.children;
   assert.notEqual(content(listKey).type, content(editorKey).type);
   assert.equal(Operation.HIDDEN_PARENT_KEY[editorKey], listKey);

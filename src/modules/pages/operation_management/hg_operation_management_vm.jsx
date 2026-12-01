@@ -84,21 +84,14 @@ export const OPERATION_MENU_ITEMS = [
     icon: <HGIconPage type="file" />,
     children: [
       {
-        key: "resource_file_management",
-        label: "文件管理",
+        key: "resource_file",
+        label: "文件上传",
         icon: <HGIconPage type="file" />,
-        children: [
-          {
-            key: "resource_file",
-            label: "文件上传",
-            icon: <HGIconPage type="file" />,
-          },
-          {
-            key: "resource_media_scenes",
-            label: "文件场景分类",
-            icon: <HGIconPage type="table" />,
-          },
-        ],
+      },
+      {
+        key: "resource_media_scenes",
+        label: "文件场景分类",
+        icon: <HGIconPage type="table" />,
       },
       {
         key: "resource_file_list",
