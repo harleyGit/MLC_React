@@ -126,6 +126,54 @@ test("编辑页请求详情回填，保存只提交变更字段和版本；新�
   ]);
 });
 
+test("新建页只填场景编码后缀，提交时仍会请求创建接口", async () => {
+  const submitted = [];
+  const vm = hgVM({ post: async (path, body) => { submitted.push({ path, body }); return true; } });
+  const { default: Editor } = hgLoad("./hg_media_scene_editor_page.jsx", {
+    "./hg_media_scenes_vm": vm,
+    "../../../../../components/hg_message/hg_message_page": { hgMessage: { success() {} } },
+  });
+  let returned = false;
+  const page = new Editor({ location: { search: "" }, onBack: () => { returned = true; } });
+  page.hgMounted = true;
+  page.setState = (next) => { page.state = { ...page.state, ...(typeof next === "function" ? next(page.state) : next) }; };
+  await page.load("");
+  assert.equal(submitted.length, 0);
+  page.setState({ form: { purpose: "campaign_image", label: "活动图", module: "marketing", mimeText: "image/png", maxMiB: "2", enabled: true } });
+  await page.renderForm(false).props.onSubmit({ preventDefault() {} });
+  assert.deepEqual(submitted, [
+    { path: "/create", body: { purpose: "custom_campaign_image", label: "活动图", module: "marketing", mimes: ["image/png"], max: 2097152, enabled: true } },
+  ]);
+  assert.equal(returned, true);
+});
+
+test("新建表单不合规时就地提示且不发请求，粘贴完整编码不会重复追加前缀", async () => {
+  const submitted = [];
+  const vm = hgVM({ post: async (path, body) => { submitted.push({ path, body }); return true; } });
+  const { default: Editor } = hgLoad("./hg_media_scene_editor_page.jsx", {
+    "./hg_media_scenes_vm": vm,
+    "../../../../../components/hg_message/hg_message_page": { hgMessage: { success() {} } },
+  });
+  const page = new Editor({});
+  page.hgMounted = true;
+  page.setState = (next) => { page.state = { ...page.state, ...(typeof next === "function" ? next(page.state) : next) }; };
+  const submit = () => page.renderForm(false).props.onSubmit({ preventDefault() {} });
+  page.setState({ form: { purpose: "campaign_image", label: "活动图", module: "", mimeText: "image/png", maxMiB: "2", enabled: true } });
+  await submit();
+  assert.equal(submitted.length, 0);
+  const form = page.renderForm(false);
+  assert.equal(form.props.noValidate, true);
+  assert.equal(form.props.children.find((child) => child?.props?.role === "alert").props.children, "请选择所属模块");
+
+  const codeInput = page.renderPurposeField(false, page.state.form.purpose).props.children[1].props.children[1];
+  codeInput.props.onChange({ target: { value: "custom_campaign_image" } });
+  assert.equal(page.state.form.purpose, "campaign_image");
+  page.change("module", "marketing");
+  await submit();
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0].body.purpose, "custom_campaign_image");
+});
+
 test("删除只提交场景编码与版本，不传对象路径", async () => {
   const { default: VM } = hgVM({ post: async (path, body) => {
     assert.equal(path, "/delete");

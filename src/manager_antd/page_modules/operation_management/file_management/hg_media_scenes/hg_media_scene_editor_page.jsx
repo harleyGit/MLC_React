@@ -2,11 +2,13 @@ import React, { Component } from "react";
 import HGButtonPage from "../../../../../components/hg_button/hg_button_page";
 import { hgMessage } from "../../../../../components/hg_message/hg_message_page";
 import HGSelectPage from "../../../../../components/hg_select/hg_select_page";
-import HGMediaScenesVM, { HG_SCENE_MIB, HG_SCENE_MODULES } from "./hg_media_scenes_vm";
+import HGMediaScenesVM, {
+  HG_SCENE_CUSTOM_PREFIX, HG_SCENE_MIB, HG_SCENE_MODULES, hgScenePurposeSuffix,
+} from "./hg_media_scenes_vm";
 import styles from "./hg_media_scenes.module.css";
 
 const hgNewForm = Object.freeze({
-  purpose: "", // 新建时填写 custom_ 编码；编辑时不可改。
+  purpose: "", // 新建时填写后缀，编辑时展示完整的原始编码。
   label: "", // 场景名称，初始未填写。
   module: "", // 初始未选择模块；编辑时不可改。
   mimeText: "", // 一行或逗号分隔，初始未填写。
@@ -93,13 +95,29 @@ export default class HGMediaSceneEditorPage extends Component {
     }
   };
 
-  renderForm(editing) {
-    const { form, storagePlan, saving } = this.state;
+  /** 内置编码原样展示；新建时显示固定前缀，支持粘贴完整自定义编码。 */
+  renderPurposeField(editing, purpose) {
+    if (editing) return <label>场景编码 <input className={styles.input} value={purpose} readOnly /></label>;
     return (
-      <form className={styles.editor} onSubmit={this.save}>
+      <label>
+        场景编码
+        <span className={styles.codeField}>
+          <span className={styles.codePrefix}>{HG_SCENE_CUSTOM_PREFIX}</span>
+          <input className={styles.input} value={purpose} required maxLength={32}
+            placeholder="例如 campaign_image" aria-describedby="hg-scene-code-hint"
+            onChange={(event) => this.change("purpose", hgScenePurposeSuffix(event.target.value))} />
+        </span>
+        <small id="hg-scene-code-hint">系统自动添加前缀，后缀填写 1～25 位小写字母、数字或下划线。</small>
+      </label>
+    );
+  }
+
+  renderForm(editing) {
+    const { form, storagePlan, saving, error } = this.state;
+    return (
+      <form className={styles.editor} onSubmit={this.save} noValidate>
         <fieldset disabled={saving} className={styles.fields}>
-          <label>场景编码 <input className={styles.input} value={form.purpose} readOnly={editing} required maxLength={32}
-            placeholder="例如 custom_campaign_image" onChange={(event) => this.change("purpose", event.target.value)} /></label>
+          {this.renderPurposeField(editing, form.purpose)}
           <label>名称 <input className={styles.input} value={form.label} required maxLength={128}
             onChange={(event) => this.change("label", event.target.value)} /></label>
           <label>所属模块 <HGSelectPage options={HG_SCENE_MODULES} value={form.module} disabled={editing || saving}
@@ -115,8 +133,9 @@ export default class HGMediaSceneEditorPage extends Component {
           规划目标：{storagePlan.bucket} / {storagePlan.prefix}（不影响当前隔离上传）
         </p>}
         <p className={styles.description}>类型和大小受审核能力限制。场景不能通过表单关闭审核或修改存储访问权限。</p>
+        {error && <p role="alert" className={styles.error}>{error}</p>}
         <div className={styles.actions}>
-          <HGButtonPage type="primary" htmlType="submit" loading={saving}>保存</HGButtonPage>
+          <HGButtonPage type="primary" htmlType="submit" loading={saving}>{editing ? "保存修改" : "创建场景"}</HGButtonPage>
           <HGButtonPage onClick={this.props.onBack} disabled={saving}>取消</HGButtonPage>
         </div>
       </form>
@@ -126,12 +145,13 @@ export default class HGMediaSceneEditorPage extends Component {
   render() {
     const purpose = this.getPurpose(this.props); // 是否存在编辑目标，以路由为准。
     const { loading, loadedPurpose, error } = this.state;
+    const showForm = !loading && (!purpose || loadedPurpose === purpose); // 编辑详情加载失败时仅显示重试。
     return (
       <section className={styles.page}>
         <h2>{purpose ? "编辑文件场景" : "新建文件场景"}</h2>
         {loading && <p role="status">正在加载场景…</p>}
-        {error && <p role="alert">{error}</p>}
-        {(!purpose || loadedPurpose === purpose) && !loading && this.renderForm(Boolean(purpose))}
+        {!showForm && error && <p role="alert" className={styles.error}>{error}</p>}
+        {showForm && this.renderForm(Boolean(purpose))}
         {purpose && loadedPurpose !== purpose && !loading && (
           <div className={styles.actions}>
             <HGButtonPage onClick={() => this.load(purpose)}>重新加载</HGButtonPage>

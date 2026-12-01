@@ -4,6 +4,7 @@ import { HGMANAGER_API } from "../../../../api/hg_api_constants";
 export const HG_SCENE_LIMIT = 20; // 场景管理表格固定页大小。
 export const HG_SCENE_OPTION_LIMIT = 50; // 单次加载的启用选项上限。
 export const HG_SCENE_MIB = 1024 * 1024; // 字节数换算；不用 32 位位运算。
+export const HG_SCENE_CUSTOM_PREFIX = "custom_"; // 自定义场景保留命名空间，不能覆盖内置用途。
 export const HG_SCENE_MODULES = Object.freeze([
   { value: "user", label: "用户" },
   { value: "shop", label: "商城" },
@@ -22,6 +23,12 @@ export const HG_SCENE_MODULES = Object.freeze([
 const hgSceneCode = /^[a-z][a-z0-9_]{0,31}$/;
 const hgCustomSceneCode = /^custom_[a-z0-9_]{1,25}$/;
 const hgMIME = /^[a-z][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
+
+/** 固定前缀不放在输入框里；粘贴现成编码时去掉一份前缀，提交时统一加回。 */
+export function hgScenePurposeSuffix(value) {
+  const text = value.trim(); // 忽略用户复制时带入的前后空白。
+  return text.startsWith(HG_SCENE_CUSTOM_PREFIX) ? text.slice(HG_SCENE_CUSTOM_PREFIX.length) : text;
+}
 
 /** 后端公开选项及管理记录共用基础字段；内部存储字段不参与上传。 */
 function hgValidScene(item) {
@@ -60,22 +67,29 @@ export default class HGMediaScenesVM {
 
   /** 创建与修改共用表单；修改时只提交可编辑字段和回填版本，不能更改模块或编码。 */
   static async save(form, version) {
+    const purpose = version ? form.purpose : HG_SCENE_CUSTOM_PREFIX + hgScenePurposeSuffix(form.purpose);
     const label = form.label.trim();
     const mimes = form.mimeText.split(/[\s,，]+/).filter(Boolean);
     const max = Number(form.maxMiB) * HG_SCENE_MIB;
-    if (!label || [...label].length > 128 || mimes.length < 1 || mimes.length > 16 ||
-        mimes.some((mime) => !hgMIME.test(mime)) || mimes.length !== new Set(mimes).size ||
-        !Number.isSafeInteger(max) || max < 1 || max > 300 * HG_SCENE_MIB) {
-      throw new Error("请填写名称、互不重复的 MIME 类型及有效大小（最大 300 MiB，实际受审核类型限制）");
+    if (version ? !hgSceneCode.test(purpose) : !hgCustomSceneCode.test(purpose)) {
+      throw new Error(version ? "场景编码无效，请重新加载详情" : "请填写场景编码后缀：1～25 位小写字母、数字或下划线");
     }
-    const payload = { purpose: form.purpose, label, mimes, max, enabled: form.enabled };
+    if (!label || [...label].length > 128) throw new Error("请填写场景名称，最多 128 个字符");
+    if (!version && !HG_SCENE_MODULES.some((item) => item.value === form.module)) {
+      throw new Error("请选择所属模块");
+    }
+    if (mimes.length < 1 || mimes.length > 16 || mimes.some((mime) => !hgMIME.test(mime)) ||
+        mimes.length !== new Set(mimes).size) {
+      throw new Error("请填写 1～16 个不重复的 MIME 类型，例如 image/png");
+    }
+    if (!Number.isSafeInteger(max) || max < 1 || max > 300 * HG_SCENE_MIB) {
+      throw new Error("请填写有效的文件大小上限（最多 300 MiB，须能换算成整数个字节）");
+    }
+    const payload = { purpose, label, mimes, max, enabled: form.enabled };
     const url = version ? HGMANAGER_API.MEDIA_ADMIN_SCENE_UPDATE : HGMANAGER_API.MEDIA_ADMIN_SCENE_CREATE;
     if (version) {
       payload.config_version = version;
     } else {
-      if (!hgCustomSceneCode.test(form.purpose) || !HG_SCENE_MODULES.some((item) => item.value === form.module)) {
-        throw new Error("请选择所属模块，场景编码以 custom_ 开头，最多 32 位小写字母、数字或下划线");
-      }
       payload.module = form.module;
     }
     if (await hgNet.post(url, payload, { timeout: 12000 }) !== true) throw new Error("无法确认场景保存结果");

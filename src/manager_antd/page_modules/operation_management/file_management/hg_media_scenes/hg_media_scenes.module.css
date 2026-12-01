@@ -57,3 +57,23 @@
 .input:read-only:not(textarea) {
   background: var(--color-bg-disabled);
 }
+
+.codeField {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.codeField .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.codePrefix {
+  color: var(--color-text-secondary);
+  font-family: monospace;
+}
+
+.error {
+  color: var(--color-danger);
+}
