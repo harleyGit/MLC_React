@@ -81,7 +81,7 @@ export default class HGMediaScenesVM {
     return result;
   }
 
-  /** 新建拉取审核器白名单；仅后端明确未注册接口时返回 null，不吞掉权限或数据错误。 */
+  /** 获取 MIME 白名单与可选的中文展示名；仅后端明确未注册接口时返回 null。 */
   static async getRules(purpose, signal) {
     const params = purpose ? { purpose } : {};
     let rules;
@@ -93,6 +93,7 @@ export default class HGMediaScenesVM {
     }
     if (!Array.isArray(rules) || !rules.length || rules.length > 32 || rules.some((rule) =>
       typeof rule?.mime_type !== "string" || !hgMIME.test(rule.mime_type) ||
+      (rule.label !== undefined && (typeof rule.label !== "string" || !rule.label.trim())) ||
       !Number.isSafeInteger(rule.max) || rule.max < 1) ||
       new Set(rules.map((rule) => rule.mime_type)).size !== rules.length) {
       throw new Error("文件场景规则响应不符合协议");

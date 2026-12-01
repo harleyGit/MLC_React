@@ -38,10 +38,10 @@ function hgVM(net) {
 }
 
 const hgRules = [
-  { mime_type: "image/png", max: 10485760 },
+  { mime_type: "image/png", label: "PNG 图片", max: 10485760 },
   { mime_type: "image/webp", max: 10485760 },
-  { mime_type: "application/pdf", max: 134217728 },
-  { mime_type: "video/mp4", max: 314572800 },
+  { mime_type: "application/pdf", label: "PDF 文档", max: 134217728 },
+  { mime_type: "video/mp4", label: "MP4 视频", max: 314572800 },
 ];
 
 const hgItem = {
@@ -118,7 +118,14 @@ test("编辑页请求详情回填，保存只提交变更字段和版本；新�
   edit.setState = (next) => { edit.state = { ...edit.state, ...(typeof next === "function" ? next(edit.state) : next) }; };
   await edit.load("custom_demo");
   assert.equal(edit.state.form.label, hgItem.label);
-  assert.deepEqual(edit.state.form.mimes, ["image/png"]);
+  const dropdown = edit.renderMIMEField(edit.state.form.mimes, edit.state.rules, false).props.children[1].props;
+  assert.deepEqual(dropdown.value, ["image/png"]);
+  assert.deepEqual(dropdown.options, [
+    { value: "image/png", label: "PNG 图片（≤ 10 MiB）" },
+    { value: "image/webp", label: "image/webp（≤ 10 MiB）" },
+    { value: "application/pdf", label: "PDF 文档（≤ 128 MiB）" },
+    { value: "video/mp4", label: "MP4 视频（≤ 300 MiB）" },
+  ]);
   assert.equal(edit.state.form.maxMiB, "2");
   assert.equal(edit.state.version, 3);
   assert.deepEqual(edit.state.storagePlan, { bucket: hgItem.bucket, prefix: hgItem.object_prefix });
@@ -240,6 +247,13 @@ test("权限错误及普通 404 不降级；旧后端编辑内置场景只沿用
   }
   const { default: VM } = hgVM({});
   assert.deepEqual(VM.getLegacyRules({ ...hgItem, value: "user_avatar" }), [{ mime_type: "image/png", max: hgItem.max }]);
+});
+
+test("规则接口允许旧响应省略中文名，但拒绝空白或非字符串的中文名", async () => {
+  for (const label of ["", "  ", 123, null]) {
+    const { default: VM } = hgVM({ getRules: async () => [{ ...hgRules[0], label }] });
+    await assert.rejects(VM.getRules(""), /不符合协议/);
+  }
 });
 
 test("删除只提交场景编码与版本，不传对象路径", async () => {

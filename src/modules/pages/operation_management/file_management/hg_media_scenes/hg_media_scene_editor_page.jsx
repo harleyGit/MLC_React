@@ -175,9 +175,10 @@ export default class HGMediaSceneEditorPage extends Component {
   /** 服务端规则生成完整选项；仍保留已失效的选中项供用户移除，不允许重新加入。 */
   renderMIMEField(mimes, rules, saving) {
     const allowed = new Set(rules.map((rule) => rule.mime_type)); // 当前可添加的类型。
-    const options = rules.map(({ mime_type, max }) => ({
+    // 中文名和大小仅用于展示，选中与提交仍使用 MIME；旧接口无中文名时显示 MIME。
+    const options = rules.map(({ mime_type, label, max }) => ({
       value: mime_type,
-      label: `${mime_type}（≤ ${max / HG_SCENE_MIB} MiB）`,
+      label: `${label ?? mime_type}（≤ ${max / HG_SCENE_MIB} MiB）`,
     }));
     for (const mime of mimes) {
       if (!allowed.has(mime)) options.push({ value: mime, label: `${mime}（已不支持，可取消选中）` });
