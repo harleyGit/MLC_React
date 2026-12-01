@@ -158,6 +158,11 @@ test("文件场景新建和编辑共用独立表单路由，而不是在列表�
   const Operation = load("src/manager_antd/page_modules/operation_management/hg_operation_management_page.jsx").default;
   const page = instance(Operation, h.props());
   page.context = { status: "ready", snapshot: {} };
+  const menus = page.render().props.children[0].props.menuItems;
+  const fileMenu = menus.find((item) => item.key === "resource").children.find((item) => item.label === "文件管理");
+  assert.deepEqual(Array.from(fileMenu.children, (item) => item.key), ["resource_file", listKey]);
+  const editorPath = page.renderBreadcrumb(editorKey, menus).props.hiddenPath;
+  assert.deepEqual(Array.from(editorPath, (item) => item.key), ["resource", fileMenu.key, listKey, editorKey]);
   const content = (key) => page.renderContent(key).props.children.props.children;
   assert.notEqual(content(listKey).type, content(editorKey).type);
   assert.equal(Operation.HIDDEN_PARENT_KEY[editorKey], listKey);

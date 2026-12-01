@@ -285,6 +285,7 @@ const HIDDEN_BREADCRUMB_PATHS = {
     parentKey: "resource_media_scenes",
     breadcrumb: [
       { key: "resource", label: "资源管理" },
+      { key: "resource_file_management", label: "文件管理" },
       { key: "resource_media_scenes", label: "文件场景分类" },
       { key: "resource_media_scene_edit", label: "场景表单" },
     ],
@@ -392,11 +393,12 @@ class HGOperationManagementPage extends Component {
    * 渲染面包屑导航：根据 selectedKey 显示完整路径（A > B > C）
    * 说明：菜单中不存在的隐藏页面（如创建角色）回落到 HIDDEN_BREADCRUMB_PATHS.breadcrumb。
    * @param {string} selectedKey 当前子页 key。
+   * @param {Array} menuItems 当前管理员可见的菜单树，分组链接指向有权访问的叶子。
    * @returns {React.ReactNode} 面包屑节点
    */
-  renderBreadcrumb = (selectedKey) => {
+  renderBreadcrumb = (selectedKey, menuItems) => {
     return (
-      <HGMenuBreadcrumb menuItems={OPERATION_MENU_ITEMS} selectedKey={selectedKey}
+      <HGMenuBreadcrumb menuItems={menuItems} selectedKey={selectedKey}
         basePath={ROUTE_PATH.OPERATION_MANAGEMENT} rootLabel="运维管理"
         hiddenPath={HIDDEN_BREADCRUMB_PATHS[selectedKey]?.breadcrumb}
         onNavigate={this.navigateBreadcrumb} className={styles.breadcrumb} />
@@ -456,7 +458,7 @@ class HGOperationManagementPage extends Component {
           onSelect={this.handleMenuSelect}
         />
         <div className={styles.operationContent}>
-          {this.renderBreadcrumb(selectedKey)}
+          {this.renderBreadcrumb(selectedKey, menuItems)}
           {this.renderContent(selectedKey)}
         </div>
       </div>
