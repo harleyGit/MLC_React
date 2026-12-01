@@ -4,7 +4,6 @@ import HGSelectPage from "../../../../components/hg_select/hg_select_page";
 import { hgMessage as message } from "../../../../components/hg_message/hg_message_page";
 import HGFileManagementVM from "./hg_file_management_vm";
 import HGMediaScenesVM from "./hg_media_scenes/hg_media_scenes_vm";
-import HGOwnerAssetLookupPage from "./file_list/hg_owner_asset_lookup_page";
 import styles from "./hg_file_management.module.css";
 
 /** 仅以当前登录人身份创建隔离上传；业务引用需由各业务服务单独授权。 */
@@ -21,7 +20,6 @@ class HGFileManagementPage extends Component {
     scenesError: "", // 加载配置失败文案，不回退静态白名单。
   };
   fileInputRef = React.createRef(); // 原生文件选择器；不在表单中保存 File 内容。
-  hgListRef = React.createRef(); // 完成确认后立即刷新刚创建的资源状态。
   hgMounted = false; // 卸载后禁止更新页面，不能把未完成上传宣称成功。
   hgAbort = null; // 当前顺序上传的取消信号；卸载时中断未完成的网络请求。
   hgSceneRequest = null; // 当前场景选项请求，切换或卸载时取消。
@@ -64,7 +62,7 @@ class HGFileManagementPage extends Component {
     } catch (error) { message.error(error.message); }
   };
 
-  /** 不并行摘要或 PUT；单个失败即停止，已完成的资源仍可点查审核状态。 */
+  /** 逐个上传；失败或卸载后停止，保留已创建的资源 ID 供手动查询。 */
   handleUpload = async () => {
     const { selectedFiles, uploading, scenesLoading } = this.state;
     const scene = this.getSelectedScene(); // 本次顺序队列使用同一选定场景。
@@ -73,11 +71,10 @@ class HGFileManagementPage extends Component {
     this.setState({ uploading: true });
     try {
       for (const file of selectedFiles) {
-        const assetID = await HGFileManagementVM.uploadFile(file, scene, (createdID) => {
+        await HGFileManagementVM.uploadFile(file, scene, (createdID) => {
           if (this.hgMounted) this.setState((state) => ({ assetIDs: [...state.assetIDs, createdID].slice(-20) }));
         }, this.hgAbort.signal);
         if (!this.hgMounted) return;
-        this.hgListRef.current?.loadAsset(assetID);
       }
       if (this.hgMounted) { message.success("已提交审核；审核通过前不可预览或引用"); this.setState({ selectedFiles: [] }); }
     } catch (error) {
@@ -129,7 +126,6 @@ class HGFileManagementPage extends Component {
     return <div className={styles.fileManagementContainer}>
       <h2 className={styles.formTitle}>文件管理</h2>
       {this.renderUploadForm()}
-      <HGOwnerAssetLookupPage ref={this.hgListRef} hgAssetIDs={this.state.assetIDs} hgEmbedded />
     </div>;
   }
 }
