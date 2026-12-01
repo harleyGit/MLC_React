@@ -24,6 +24,22 @@ const hgSceneCode = /^[a-z][a-z0-9_]{0,31}$/;
 const hgCustomSceneCode = /^custom_[a-z0-9_]{1,25}$/;
 const hgMIME = /^[a-z][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
 
+// 仅用于还未注册 /rules 的后端，字节上限对应旧版隔离上传审核白名单。
+const hgLegacyReviewerLimits = Object.freeze({
+  "application/pdf": 128 * HG_SCENE_MIB,
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": 128 * HG_SCENE_MIB,
+  "application/zip": 128 * HG_SCENE_MIB,
+  "audio/aac": 128 * HG_SCENE_MIB,
+  "audio/mp4": 128 * HG_SCENE_MIB,
+  "audio/mpeg": 128 * HG_SCENE_MIB,
+  "audio/ogg": 128 * HG_SCENE_MIB,
+  "image/jpeg": 10 * HG_SCENE_MIB,
+  "image/png": 10 * HG_SCENE_MIB,
+  "image/webp": 10 * HG_SCENE_MIB,
+  "video/mp4": 300 * HG_SCENE_MIB,
+  "video/quicktime": 300 * HG_SCENE_MIB,
+});
+
 /** 固定前缀不放在输入框里；粘贴现成编码时去掉一份前缀，提交时统一加回。 */
 export function hgScenePurposeSuffix(value) {
   const text = value.trim(); // 忽略用户复制时带入的前后空白。
@@ -65,11 +81,40 @@ export default class HGMediaScenesVM {
     return result;
   }
 
+  /** 新建拉取审核器白名单；仅后端明确未注册接口时返回 null，不吞掉权限或数据错误。 */
+  static async getRules(purpose, signal) {
+    const params = purpose ? { purpose } : {};
+    let rules;
+    try {
+      rules = await hgNet.get(HGMANAGER_API.MEDIA_ADMIN_SCENE_RULES, params, { signal, timeout: 12000 });
+    } catch (error) {
+      if (!signal?.aborted && error?.status === 404 && error.code === 100005) return null;
+      throw error;
+    }
+    if (!Array.isArray(rules) || !rules.length || rules.length > 32 || rules.some((rule) =>
+      typeof rule?.mime_type !== "string" || !hgMIME.test(rule.mime_type) ||
+      !Number.isSafeInteger(rule.max) || rule.max < 1) ||
+      new Set(rules.map((rule) => rule.mime_type)).size !== rules.length) {
+      throw new Error("文件场景规则响应不符合协议");
+    }
+    return rules;
+  }
+
+  /** 旧后端仍在保存时校验；内置场景只允许保留现有类型且不能提高上限。 */
+  static getLegacyRules(scene) {
+    const builtIn = scene && !hgCustomSceneCode.test(scene.value);
+    const mimes = builtIn ? scene.mimes : Object.keys(hgLegacyReviewerLimits);
+    return mimes.filter((mime) => Object.hasOwn(hgLegacyReviewerLimits, mime)).map((mime) => ({
+      mime_type: mime,
+      max: builtIn ? Math.min(scene.max, hgLegacyReviewerLimits[mime]) : hgLegacyReviewerLimits[mime],
+    }));
+  }
+
   /** 创建与修改共用表单；修改时只提交可编辑字段和回填版本，不能更改模块或编码。 */
-  static async save(form, version) {
+  static async save(form, version, rules) {
     const purpose = version ? form.purpose : HG_SCENE_CUSTOM_PREFIX + hgScenePurposeSuffix(form.purpose);
     const label = form.label.trim();
-    const mimes = form.mimeText.split(/[\s,，]+/).filter(Boolean);
+    const mimes = form.mimes;
     const max = Number(form.maxMiB) * HG_SCENE_MIB;
     if (version ? !hgSceneCode.test(purpose) : !hgCustomSceneCode.test(purpose)) {
       throw new Error(version ? "场景编码无效，请重新加载详情" : "请填写场景编码后缀：1～25 位小写字母、数字或下划线");
@@ -78,12 +123,22 @@ export default class HGMediaScenesVM {
     if (!version && !HG_SCENE_MODULES.some((item) => item.value === form.module)) {
       throw new Error("请选择所属模块");
     }
-    if (mimes.length < 1 || mimes.length > 16 || mimes.some((mime) => !hgMIME.test(mime)) ||
+    if (!Array.isArray(mimes) || mimes.length < 1 || mimes.length > 16 ||
+        mimes.some((mime) => typeof mime !== "string" || !hgMIME.test(mime)) ||
         mimes.length !== new Set(mimes).size) {
-      throw new Error("请填写 1～16 个不重复的 MIME 类型，例如 image/png");
+      throw new Error("请从下拉列表选择 1～16 个不重复的 MIME 类型");
     }
-    if (!Number.isSafeInteger(max) || max < 1 || max > 300 * HG_SCENE_MIB) {
-      throw new Error("请填写有效的文件大小上限（最多 300 MiB，须能换算成整数个字节）");
+    if (mimes.includes("image/pdf")) {
+      throw new Error("PDF 的 MIME 是 application/pdf；若仅上传图片，请移除 image/pdf");
+    }
+    if (!Number.isSafeInteger(max) || max < 1) {
+      throw new Error("请填写有效的文件大小上限，须能换算成整数个字节");
+    }
+    const caps = mimes.map((mime) => rules.find((rule) => rule.mime_type === mime)?.max || 0);
+    if (caps.includes(0)) throw new Error("所选 MIME 类型不被该场景支持，请查看允许类型列表");
+    const limit = Math.max(...caps);
+    if (max > limit) {
+      throw new Error(`所选文件类型的场景上限最多为 ${limit / HG_SCENE_MIB} MiB`);
     }
     const payload = { purpose, label, mimes, max, enabled: form.enabled };
     const url = version ? HGMANAGER_API.MEDIA_ADMIN_SCENE_UPDATE : HGMANAGER_API.MEDIA_ADMIN_SCENE_CREATE;

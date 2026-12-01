@@ -38,6 +38,13 @@
   gap: 6px;
 }
 
+.mimeField {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .input {
   box-sizing: border-box;
   max-width: 100%;

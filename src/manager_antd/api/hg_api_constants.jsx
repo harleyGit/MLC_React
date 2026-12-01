@@ -232,6 +232,7 @@ export const HGMANAGER_API = {
   MEDIA_SCENES: "/api/v1/media/scenes", // 登录用户分页获取启用的上传场景
   MEDIA_ADMIN_SCENE_LIST: "/api/v1/media/admin/scenes/list",
   MEDIA_ADMIN_SCENE_DETAIL: "/api/v1/media/admin/scenes/detail",
+  MEDIA_ADMIN_SCENE_RULES: "/api/v1/media/admin/scenes/rules",
   MEDIA_ADMIN_SCENE_CREATE: "/api/v1/media/admin/scenes/create",
   MEDIA_ADMIN_SCENE_UPDATE: "/api/v1/media/admin/scenes/update",
   MEDIA_ADMIN_SCENE_DELETE: "/api/v1/media/admin/scenes/delete",

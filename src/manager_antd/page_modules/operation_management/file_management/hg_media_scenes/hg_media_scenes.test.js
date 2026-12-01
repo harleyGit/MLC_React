@@ -7,7 +7,7 @@ import { hgTableColumns, hgTableProps } from "../../../../../components/hg_table
 
 const hgRequire = createRequire(import.meta.url);
 const hgAPI = {
-  MEDIA_SCENES: "/scenes", MEDIA_ADMIN_SCENE_LIST: "/list", MEDIA_ADMIN_SCENE_DETAIL: "/detail",
+  MEDIA_SCENES: "/scenes", MEDIA_ADMIN_SCENE_LIST: "/list", MEDIA_ADMIN_SCENE_DETAIL: "/detail", MEDIA_ADMIN_SCENE_RULES: "/rules",
   MEDIA_ADMIN_SCENE_CREATE: "/create", MEDIA_ADMIN_SCENE_UPDATE: "/update", MEDIA_ADMIN_SCENE_DELETE: "/delete",
 };
 
@@ -30,10 +30,19 @@ function hgLoad(file, dependencies) {
 
 function hgVM(net) {
   return hgLoad("./hg_media_scenes_vm.jsx", {
-    "../../../../net_handle/hg_net_manager_vm": net,
+    "../../../../net_handle/hg_net_manager_vm": {
+      ...net, get: (path, ...args) => path === "/rules" ? net.getRules?.(...args) ?? Promise.resolve(hgRules) : net.get(path, ...args),
+    },
     "../../../../api/hg_api_constants": { HGMANAGER_API: hgAPI },
   });
 }
+
+const hgRules = [
+  { mime_type: "image/png", max: 10485760 },
+  { mime_type: "image/webp", max: 10485760 },
+  { mime_type: "application/pdf", max: 134217728 },
+  { mime_type: "video/mp4", max: 314572800 },
+];
 
 const hgItem = {
   value: "custom_demo", module: "marketing", label: "测试场景", mimes: ["image/png"], max: 2097152,
@@ -109,7 +118,7 @@ test("编辑页请求详情回填，保存只提交变更字段和版本；新�
   edit.setState = (next) => { edit.state = { ...edit.state, ...(typeof next === "function" ? next(edit.state) : next) }; };
   await edit.load("custom_demo");
   assert.equal(edit.state.form.label, hgItem.label);
-  assert.equal(edit.state.form.mimeText, "image/png");
+  assert.deepEqual(edit.state.form.mimes, ["image/png"]);
   assert.equal(edit.state.form.maxMiB, "2");
   assert.equal(edit.state.version, 3);
   assert.deepEqual(edit.state.storagePlan, { bucket: hgItem.bucket, prefix: hgItem.object_prefix });
@@ -118,7 +127,7 @@ test("编辑页请求详情回填，保存只提交变更字段和版本；新�
   edit.props = { location: { search: "" } };
   await edit.load("");
   assert.equal(edit.state.form.label, "");
-  edit.setState({ form: { purpose: "custom_new", label: "新分类", module: "video", mimeText: "video/mp4", maxMiB: "20", enabled: false } });
+  edit.setState({ form: { purpose: "custom_new", label: "新分类", module: "video", mimes: ["video/mp4"], maxMiB: "20", enabled: false } });
   await edit.save({ preventDefault() {} });
   assert.deepEqual(submitted, [
     { path: "/update", body: { purpose: hgItem.value, label: "更新后", mimes: ["image/png"], max: hgItem.max, enabled: true, config_version: 3 } },
@@ -139,7 +148,7 @@ test("新建页只填场景编码后缀，提交时仍会请求创建接口", as
   page.setState = (next) => { page.state = { ...page.state, ...(typeof next === "function" ? next(page.state) : next) }; };
   await page.load("");
   assert.equal(submitted.length, 0);
-  page.setState({ form: { purpose: "campaign_image", label: "活动图", module: "marketing", mimeText: "image/png", maxMiB: "2", enabled: true } });
+  page.setState({ form: { purpose: "campaign_image", label: "活动图", module: "marketing", mimes: ["image/png"], maxMiB: "2", enabled: true } });
   await page.renderForm(false).props.onSubmit({ preventDefault() {} });
   assert.deepEqual(submitted, [
     { path: "/create", body: { purpose: "custom_campaign_image", label: "活动图", module: "marketing", mimes: ["image/png"], max: 2097152, enabled: true } },
@@ -157,8 +166,9 @@ test("新建表单不合规时就地提示且不发请求，粘贴完整编码�
   const page = new Editor({});
   page.hgMounted = true;
   page.setState = (next) => { page.state = { ...page.state, ...(typeof next === "function" ? next(page.state) : next) }; };
+  await page.load("");
   const submit = () => page.renderForm(false).props.onSubmit({ preventDefault() {} });
-  page.setState({ form: { purpose: "campaign_image", label: "活动图", module: "", mimeText: "image/png", maxMiB: "2", enabled: true } });
+  page.setState({ form: { purpose: "campaign_image", label: "活动图", module: "", mimes: ["image/png"], maxMiB: "2", enabled: true } });
   await submit();
   assert.equal(submitted.length, 0);
   const form = page.renderForm(false);
@@ -172,6 +182,64 @@ test("新建表单不合规时就地提示且不发请求，粘贴完整编码�
   await submit();
   assert.equal(submitted.length, 1);
   assert.equal(submitted[0].body.purpose, "custom_campaign_image");
+});
+
+test("表情包配置区分错误 PDF 类型和图片超限，PNG/WebP 10 MiB 可提交", async () => {
+  const calls = [];
+  const { default: VM } = hgVM({ post: async (path, body) => { calls.push({ path, body }); return true; } });
+  const rules = await VM.getRules("");
+  const form = { purpose: "chat_sticker", label: "表情包", module: "chat", enabled: true, maxMiB: "20" };
+  await assert.rejects(VM.save({ ...form, mimes: ["image/pdf", "image/png", "image/webp"] }, 0, rules), /application\/pdf/);
+  await assert.rejects(VM.save({ ...form, mimes: ["image/png", "image/webp"] }, 0, rules), /10 MiB/);
+  assert.equal(calls.length, 0);
+  await VM.save({ ...form, mimes: ["image/png", "image/webp"], maxMiB: "10" }, 0, rules);
+  assert.deepEqual(calls, [{ path: "/create", body: {
+    purpose: "custom_chat_sticker", label: "表情包", module: "chat", mimes: ["image/png", "image/webp"], max: 10485760, enabled: true,
+  } }]);
+});
+
+test("规则接口未注册时仍可展开完整兼容选项，多选以数组提交且不重复", async () => {
+  const calls = [];
+  const vm = hgVM({
+    getRules: async (params) => {
+      assert.deepEqual(params, {});
+      throw { status: 404, code: 100005, message: "interface not found" };
+    },
+    post: async (path, body) => { calls.push({ path, body }); return true; },
+  });
+  const { default: Editor } = hgLoad("./hg_media_scene_editor_page.jsx", {
+    "./hg_media_scenes_vm": vm,
+    "../../../../../components/hg_message/hg_message_page": { hgMessage: { success() {} } },
+  });
+  const page = new Editor({});
+  page.hgMounted = true;
+  page.setState = (next) => { page.state = { ...page.state, ...(typeof next === "function" ? next(page.state) : next) }; };
+  await page.load("");
+  assert.equal(page.state.usingLegacyRules, true);
+  assert.equal(page.state.error, "");
+  const dropdown = () => page.renderMIMEField(page.state.form.mimes, page.state.rules, false).props.children[1].props;
+  assert.equal(dropdown().multiple, true);
+  assert.equal(dropdown().options.length, 12);
+  assert.equal(dropdown().options.find((item) => item.value === "image/png").label, "image/png（≤ 10 MiB）");
+  assert.equal(dropdown().options.some((item) => item.value === "image/pdf"), false);
+  dropdown().onChange(["image/png", "image/webp"]);
+  assert.deepEqual(dropdown().value, ["image/png", "image/webp"]);
+  for (const [field, value] of Object.entries({ purpose: "chat_sticker", label: "表情包", module: "chat", maxMiB: "10" })) {
+    page.change(field, value);
+  }
+  await page.save({ preventDefault() {} });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].body.mimes, ["image/png", "image/webp"]);
+});
+
+test("权限错误及普通 404 不降级；旧后端编辑内置场景只沿用已配置限制", async () => {
+  for (const status of [403, 404]) {
+    const error = { status, code: 100001, message: "服务端拒绝" };
+    const { default: VM } = hgVM({ getRules: async () => { throw error; } });
+    await assert.rejects(VM.getRules(""), (actual) => actual === error);
+  }
+  const { default: VM } = hgVM({});
+  assert.deepEqual(VM.getLegacyRules({ ...hgItem, value: "user_avatar" }), [{ mime_type: "image/png", max: hgItem.max }]);
 });
 
 test("删除只提交场景编码与版本，不传对象路径", async () => {
