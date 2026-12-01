@@ -8,7 +8,7 @@
  */
 import React from "react";
 import styles from "./hg_click_captcha.module.css";
-import HGNet from "../../manager_antd/net_handle/hg_net_manager_vm";
+import HGNet from "../../modules/net_handle/hg_net_manager_vm";
 
 /**
  * SVG 关闭图标。

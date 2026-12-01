@@ -3,7 +3,7 @@
  * @Date: 2026-05-24
  * @LastEditors: GangHuang harleysor@qq.com
  * @LastEditTime: 2026-05-24
- * @FilePath: /MLC_React/src/manager_antd/components/hg_input_number/hg_input_number_page.jsx
+ * @FilePath: /MLC_React/src/components/hg_input_number/hg_input_number_page.jsx
  * @Description: 数字输入组件，兼容 antd InputNumber 主要 props
  */
 

@@ -5,12 +5,12 @@ import {
   createVideoDanmaku,
   getVideoDanmaku,
   getVideoDanmakuTicket,
-} from "../../pages/bilibili/hg_bili_danmaku_api";
+} from "../../modules/pages/bilibili/hg_bili_danmaku_api";
 import {
   buildVideoDanmakuCreateBody,
   buildVideoDanmakuSocketCommand,
   HG_VIDEO_DANMAKU_MAX_LENGTH,
-} from "../../pages/bilibili/hg_bili_danmaku_request";
+} from "../../modules/pages/bilibili/hg_bili_danmaku_request";
 import styles from "./hg_video_player.module.css";
 
 /**

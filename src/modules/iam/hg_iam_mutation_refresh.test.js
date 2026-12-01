@@ -6,7 +6,7 @@ import { transformSync } from "@swc/core";
 
 /** 使用真实请求包装代码和模拟 HTTP 返回，验证成功才刷新，绝不向测试环境发网络请求。 */
 test("IAM 写入成功才广播刷新；失败、只读预判和 MFA 不刷新", async () => {
-  const source = readFileSync(new URL("../../manager_antd/net_handle/hg_net_manager_vm.jsx", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../../modules/net_handle/hg_net_manager_vm.jsx", import.meta.url), "utf8");
   const code = transformSync(source, {
     filename: "hg_net_manager_vm.jsx",
     jsc: { parser: { syntax: "ecmascript", jsx: true }, target: "es2022" },

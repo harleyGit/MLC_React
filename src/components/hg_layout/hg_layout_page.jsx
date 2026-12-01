@@ -3,7 +3,7 @@
  * @Date: 2026-05-24
  * @LastEditors: GangHuang harleysor@qq.com
  * @LastEditTime: 2026-05-24
- * @FilePath: /MLC_React/src/manager_antd/components/hg_layout/hg_layout_page.jsx
+ * @FilePath: /MLC_React/src/components/hg_layout/hg_layout_page.jsx
  * @Description: 页面布局组件集，替代 antd Layout，包含 Layout/Header/Content/Footer 四个子组件
  */
 import React from "react";

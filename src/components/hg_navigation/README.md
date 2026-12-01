@@ -28,4 +28,4 @@ if (!finished) this.props.pageNavigator.open({ page: PAGE.WALLET, replace: true 
 - 充值页只在服务端确认 paid 且用户点击返回时提交成功结果，不在创建订单或请求返回时假定成功。
 - 保留 Link 的原生新窗口/修饰键行为；未注册的旧诊断路由不属于本次迁移范围。
 
-验证入口：`node --test src/components/hg_navigation/*.test.js src/manager_antd/page_modules/user/wallet/*.test.js`。
+验证入口：`node --test src/components/hg_navigation/*.test.js src/modules/pages/user/wallet/*.test.js`。

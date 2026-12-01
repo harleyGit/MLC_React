@@ -3,7 +3,7 @@
  * @Date: 2026-05-24
  * @LastEditors: GangHuang harleysor@qq.com
  * @LastEditTime: 2026-05-24
- * @FilePath: /MLC_React/src/manager_antd/components/menu_component/hg_side_menu_vm.jsx
+ * @FilePath: /MLC_React/src/components/menu_component/hg_side_menu_vm.jsx
  * @Description: 侧边栏菜单 ViewModel，管理菜单数据与展开/选中状态
  */
 

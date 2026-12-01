@@ -1,5 +1,5 @@
 import React from "react";
-import { createVideoDanmaku, getVideoDanmaku } from "../../pages/bilibili/hg_bili_danmaku_api";
+import { createVideoDanmaku, getVideoDanmaku } from "../../modules/pages/bilibili/hg_bili_danmaku_api";
 
 /** 官方iframe不暴露可靠播放时钟；本站弹幕按用户指定时间点读写，不模拟同步叠加。父组件按CID重挂载。 */
 /**

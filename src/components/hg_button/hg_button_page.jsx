@@ -3,7 +3,7 @@
  * @Date: 2026-05-24
  * @LastEditors: GangHuang harleysor@qq.com
  * @LastEditTime: 2026-05-24
- * @FilePath: /MLC_React/src/manager_antd/components/hg_button/hg_button_page.jsx
+ * @FilePath: /MLC_React/src/components/hg_button/hg_button_page.jsx
  * @Description: 自定义按钮组件，兼容 antd Button 主要 props
  */
 

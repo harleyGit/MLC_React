@@ -1,11 +1,11 @@
 # 聊天首页 Web 对接范围与上线门禁
 
-对接页面：`src/manager_antd/page_modules/home/hg_home_page.jsx`。服务端协议、审核前提和迁移风险见 `MLC_GO/docs/hg_im_integration.md`；这里不替代真实组件验收。**仅 Vite debug 构建展示聊天页；pre/release 展示未启用提示。** Go 的扩展配置默认关闭，没部署审核器/网关/LiveKit 时仍以服务端响应为准，不提供演示消息或假成功。
+对接页面：`src/modules/pages/home_module/hg_home_page.jsx`。服务端协议、审核前提和迁移风险见 `MLC_GO/docs/hg_im_integration.md`；这里不替代真实组件验收。**仅 Vite debug 构建展示聊天页；pre/release 展示未启用提示。** Go 的扩展配置默认关闭，没部署审核器/网关/LiveKit 时仍以服务端响应为准，不提供演示消息或假成功。
 
 ## 本轮实现
 
-- `src/manager_antd/net_handle/hg_im_api.jsx` 通过既有签名 fetch 链调用 Go，消息、历史、设备、媒体和通话共用 JWT 刷新及账号校验；`src/api/HttpManagerV1.js` 新增可取消请求和有界字节分段，Range 中途 401 继续由既有刷新链重新签名；禁止媒体下载重定向。
-- `src/manager_antd/page_modules/home/hg_home_vm.jsx` 负责会话主键游标、连续 seq 补拉（单轮最多 2×50）、消息窗口上限 200、每 8 秒 HTTP 兜底、逐设备 ACK。ACK **只确认当前页面已呈现且 messageId/seq 匹配的消息**；未打开或被窗口淘汰的指针保留，不能把 SDK 收到指针当作已送达。pending 单轮最多检查 400 条，积压大量会话时需滚动/打开具体会话及后续后台恢复方案。
+- `src/modules/net_handle/hg_im_api.jsx` 通过既有签名 fetch 链调用 Go，消息、历史、设备、媒体和通话共用 JWT 刷新及账号校验；`src/api/HttpManagerV1.js` 新增可取消请求和有界字节分段，Range 中途 401 继续由既有刷新链重新签名；禁止媒体下载重定向。
+- `src/modules/pages/home_module/hg_home_vm.jsx` 负责会话主键游标、连续 seq 补拉（单轮最多 2×50）、消息窗口上限 200、每 8 秒 HTTP 兜底、逐设备 ACK。ACK **只确认当前页面已呈现且 messageId/seq 匹配的消息**；未打开或被窗口淘汰的指针保留，不能把 SDK 收到指针当作已送达。pending 单轮最多检查 400 条，积压大量会话时需滚动/打开具体会话及后续后台恢复方案。
 - `hg_im_realtime.jsx` 使用锁定的 `centrifuge@5.8.0` 仅监听 Go JWT 服务器自动订阅的设备频道；不执行客户端订阅/发布。连接刷新重新调用 Go，权限失效时断开；发布、重连只触发服务端授权补拉。连接 token 不持久化。
 - `src/components/hg_chat_input/hg_chat_input.jsx` 是首页唯一输入组件：文字与表情共用草稿及稳定 clientMsgId；请求结果不确定时保留原命令和会话供幂等重试。“更多”提供图片、视频、音频、文件，选择后自动依次 SHA256 → Go 预留 → SeaweedFS 预签名 PUT → Go complete → 审核状态 ready → Go 幂等发送；只使用审核器真实宽高/时长。发送方在气泡内看到本机文件预览与阶段进度，**不是网络上传字节百分比，也不是对方已收到**；审核前绝不向对方发送消息。语音模式真实采集麦克风，松开发起审核、移出/取消不发送，60 秒自动停止。仅支持后端白名单中的 MP4/OGG 录音容器；仅支持 WebM 的浏览器须选择 MP3/OGG/M4A/AAC 音频文件，不能把 WebM 假冒 OGG 或跳过审核。上传最多一个在途，失败/撤销不保证配额返还。
 - `hg_im_media_preview.jsx` 经 Go 按 4MiB 分段重新鉴权，核对 Content-Range/MIME/总长，在本地合并为 Blob；图片和视频进入消息列表视口后加载真实字节并在气泡显示。消息滚出虚拟窗口后组件释放 Blob URL，同会话内 5 分钟、最多 12 件/320MiB 的内存 LRU 可以避免立即重复请求；撤销、切换会话或退出时移除缓存。已在视口显示的 Blob URL 会持续到该行卸载。长按/右键/更多提供已授权 Blob 下载，发送者可撤销；点击媒体打开复用同一 Blob 的放大弹窗。音频和文件需点击才读取。接收端加载进度来自已鉴权的下载字节；视频进入视口可能下载整个最多 300MiB 的文件，不提供流式播放或缩略图，移动端带宽/内存/多视频并发仍需评估。不提供不带 JWT 的媒体标签 src。

@@ -48,7 +48,7 @@ function hgCreateHarness() {
     useLocation: () => hgLocation,
     useParams: () => hgParams,
   };
-  const hgAdapter = hgLoadSource("../../manager_antd/router/hg_naviagion_hook.jsx", {
+  const hgAdapter = hgLoadSource("../../modules/router/hg_naviagion_hook.jsx", {
     "react-router-dom": hgHooks,
     "../../components/hg_navigation/hg_page_navigator": { hgPageNavigator: hgNavigator },
   });
@@ -91,7 +91,7 @@ test("真实路由为首页、商品订单、钱包及独立记录页注入导�
     "./hg_route_path": hgPaths,
     "react-router-dom": { matchPath: () => assert.fail("此例不执行 URL 匹配") },
   });
-  const hgHome = hgLoadSource("../../manager_antd/page_modules/home/hg_home_page.jsx", {
+  const hgHome = hgLoadSource("../../modules/pages/home_module/hg_home_page.jsx", {
     "../../../components/hg_button/hg_button_page": "button",
     "../../../components/hg_chat_input/hg_chat_input": "div", // 首页聊天输入组件替身；本例只验证路由注入。
     "../../../components/hg_icon/hg_icon_page": "div",
@@ -104,7 +104,7 @@ test("真实路由为首页、商品订单、钱包及独立记录页注入导�
     "./hg_im_connection_events": { HG_IM_RECONNECT_EVENT: "hg-im-reconnect" },
     "../../../components/hg_navigation/hg_page_registry": hgRegistry,
   }).default;
-  const hgWallet = hgLoadSource("../../manager_antd/page_modules/user/wallet/hg_wallet_page.jsx", {
+  const hgWallet = hgLoadSource("../../modules/pages/user/wallet/hg_wallet_page.jsx", {
     "react-router-dom": { Link: "a" },
     "../../../../components/hg_navigation/hg_page_registry": hgRegistry,
     "../../../router/hg_router_path": { ROUTE_PATH: hgPaths.ROUTE_PATH },
@@ -120,7 +120,7 @@ test("真实路由为首页、商品订单、钱包及独立记录页注入导�
   let hgRoutes;
   let hgAttached;
   hgHarness.hgNavigator.attach = (hgValue) => { hgAttached = hgValue; };
-  const hgExport = hgLoadSource("../../manager_antd/router/hg_router.jsx", {
+  const hgExport = hgLoadSource("../../modules/router/hg_router.jsx", {
     "react-router-dom": {
       createBrowserRouter: (hgValue) => {
         assert.equal(hgRoutes, undefined, "只创建一次 router");
@@ -131,10 +131,10 @@ test("真实路由为首页、商品订单、钱包及独立记录页注入导�
     "../../components/hg_loading/hg_loading": () => null,
     "../auth/hg_auth_guard": HGGuard,
     "../auth/hg_admin_guard": HGGuard,
-    "../page_modules/home/hg_home_page": hgHome,
-    "../page_modules/home/hg_top_nav_layout": HGLayout,
+    "../pages/home_module/hg_home_page": hgHome,
+    "../pages/home_module/hg_top_nav_layout": HGLayout,
     "./hg_naviagion_hook": hgHarness.hgAdapter,
-    "./hg_router_path": hgLoadSource("../../manager_antd/router/hg_router_path.jsx", {
+    "./hg_router_path": hgLoadSource("../../modules/router/hg_router_path.jsx", {
       "../../components/hg_navigation/hg_route_path": hgPaths,
     }),
     "../../components/hg_navigation/hg_page_registry": hgRegistry,

@@ -3,8 +3,8 @@ import HGIMFileCard from "../hg_im_media/hg_im_file_card.jsx";
 import { HGIMMediaCache } from "../hg_im_media/hg_im_media_cache.js";
 import HGIMMediaPreview from "../hg_im_media/hg_im_media_preview.jsx";
 import { HGRingSpinner } from "../hg_loading_animations/hg_loading_animations.jsx";
-import HGUserProfileStorage from "../../manager_antd/storage/hg_user_profile_storage";
-import { hgIMOwner } from "../../manager_antd/storage/hg_im_session";
+import HGUserProfileStorage from "../../modules/storage/hg_user_profile_storage";
+import { hgIMOwner } from "../../modules/storage/hg_im_session";
 import { hgFormatMessageTime, hgMessageDividerAt } from "./hg_im_message_time.js";
 import styles from "./hg_im_messages.module.css";
 

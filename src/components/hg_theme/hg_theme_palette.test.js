@@ -59,8 +59,8 @@ test("规范色板每个浅深色色块标注与 CSS 一致的 HEX 或渐变色�
     assert.equal(hgHex, hgExpectedLabel, `${hgToken} 的标签必须与当前预览色块一致`);
   });
 
-  const hgMenu = readFileSync(new URL("../../manager_antd/page_modules/test_module/hg_test_module_vm.jsx", import.meta.url), "utf8");
-  const hgPage = readFileSync(new URL("../../manager_antd/page_modules/test_module/hg_test_module_page.jsx", import.meta.url), "utf8");
+  const hgMenu = readFileSync(new URL("../../modules/pages/practice_test/hg_test_module_vm.jsx", import.meta.url), "utf8");
+  const hgPage = readFileSync(new URL("../../modules/pages/practice_test/hg_test_module_page.jsx", import.meta.url), "utf8");
   assert.match(hgMenu, /key:\s*"theme_palette",\s*label:\s*"主题色彩预览"/);
   assert.match(hgPage, /theme_palette:\s*HGThemePalettePage/);
 });

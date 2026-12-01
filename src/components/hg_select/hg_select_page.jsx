@@ -3,7 +3,7 @@
  * @Date: 2026-05-24
  * @LastEditors: GangHuang harleysor@qq.com
  * @LastEditTime: 2026-05-24
- * @FilePath: /MLC_React/src/manager_antd/components/hg_select/hg_select_page.jsx
+ * @FilePath: /MLC_React/src/components/hg_select/hg_select_page.jsx
  * @Description: 自定义下拉选择组件，兼容 antd Select 主要 props
  */
 

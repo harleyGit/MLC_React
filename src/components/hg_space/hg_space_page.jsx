@@ -3,7 +3,7 @@
  * @Date: 2026-05-24
  * @LastEditors: GangHuang harleysor@qq.com
  * @LastEditTime: 2026-05-24
- * @FilePath: /MLC_React/src/manager_antd/components/hg_space/hg_space_page.jsx
+ * @FilePath: /MLC_React/src/components/hg_space/hg_space_page.jsx
  * @Description: 自定义间距组件，替代 antd Space，支持 direction、size 与 flexbox 布局
  */
 import React from "react";

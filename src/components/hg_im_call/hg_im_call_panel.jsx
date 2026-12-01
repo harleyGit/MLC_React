@@ -1,6 +1,6 @@
 import React from "react";
-import { hgIMSession } from "../../manager_antd/storage/hg_im_session";
-import { hgIMEndpoint } from "../../manager_antd/net_handle/hg_im_endpoint";
+import { hgIMSession } from "../../modules/storage/hg_im_session";
+import { hgIMEndpoint } from "../../modules/net_handle/hg_im_endpoint";
 import styles from "./hg_im_call.module.css";
 
 /** 单条 LiveKit 媒体轨道；track/local 均来自 Room，无默认值。 */

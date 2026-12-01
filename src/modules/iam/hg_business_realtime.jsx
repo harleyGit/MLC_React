@@ -1,4 +1,4 @@
-import { hgIMEndpoint } from "../../manager_antd/net_handle/hg_im_endpoint";
+import { hgIMEndpoint } from "../../modules/net_handle/hg_im_endpoint";
 import { hgIAMRealtimeGrant } from "./hg_iam_api";
 
 /** 业务提示必须使用可识别的版本化 event_type，未知类型由接收端安全忽略。 */

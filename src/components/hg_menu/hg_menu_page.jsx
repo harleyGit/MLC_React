@@ -3,7 +3,7 @@
  * @Date: 2026-05-24
  * @LastEditors: GangHuang harleysor@qq.com
  * @LastEditTime: 2026-05-24
- * @FilePath: /MLC_React/src/manager_antd/components/hg_menu/hg_menu_page.jsx
+ * @FilePath: /MLC_React/src/components/hg_menu/hg_menu_page.jsx
  * @Description: 自定义菜单组件，替代 antd Menu，支持图标、多级子菜单缩进、horizontal/inline 模式
  */
 import React from "react";

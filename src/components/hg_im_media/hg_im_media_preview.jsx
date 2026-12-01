@@ -1,5 +1,5 @@
 import React from "react";
-import { hgIMReadMedia } from "../../manager_antd/net_handle/hg_im_media";
+import { hgIMReadMedia } from "../../modules/net_handle/hg_im_media";
 import {
   HGBounceBars,
   HGRingSpinner,

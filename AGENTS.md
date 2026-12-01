@@ -13,19 +13,19 @@
 - 请求主链使用浏览器 `fetch`，不能因依赖中有 Axios 就改写请求层。
 
 ## 目录与架构
-- 入口：`src/main.jsx` 使用 `createRoot` 挂载 `src/App.jsx`；App 为类组件，通过 `RouterProvider` 加载 `src/manager_antd/router/hg_router.jsx`。
-- 路由采用 `createBrowserRouter`、鉴权守卫及部分 `lazy`/`Suspense` 页面；`src/manager_antd/router/hg_naviagion_hook.jsx` 的 `WithNavigation` 为类组件注入路由能力，沿用既有适配方式。
-- 管理页位于 `src/manager_antd/page_modules/`，按页面 `hg_xxx_page.jsx`、业务 VM `hg_xxx_vm.jsx`、样式 `hg_xxx.module.css` 分层。视频、采集等其他页面也在 `src/pages/`，不擅自迁移。
-- 管理请求主链：页面 VM -> `src/manager_antd/net_handle/hg_net_manager_vm.jsx` -> `src/api/hg_net_manager.jsx` -> `src/api/HttpManagerV1.js`。接口常量位于 `src/manager_antd/api/hg_api_constants.jsx`；其他业务 API 保留各自已有封装。
-- 鉴权在 `src/manager_antd/auth/`，存储在 `src/manager_antd/storage/`，日志在 `src/logger/hg_logger.jsx`，工具在 `src/utils/`。
-- 新组件放 `src/components/hg_xxx/`；组件 SVG 在 `src/components/hg_icon/svg/`，不是 `src/manager_antd/components/`。页面 SVG 在 `src/assets/icons/` 并通过 import 引入，图片在 `src/assets/`。
+- 入口：`src/main.jsx` 使用 `createRoot` 挂载 `src/App.jsx`；App 为类组件，通过 `RouterProvider` 加载 `src/modules/router/hg_router.jsx`。
+- 路由采用 `createBrowserRouter`、鉴权守卫及部分 `lazy`/`Suspense` 页面；`src/modules/router/hg_naviagion_hook.jsx` 的 `WithNavigation` 为类组件注入路由能力，沿用既有适配方式。
+- 页面统一位于 `src/modules/pages/`，按业务模块组织。管理页沿用 `hg_xxx_page.jsx` 页面、`hg_xxx_vm.jsx` 业务 VM 和 `hg_xxx.module.css` 样式的分层。
+- 管理请求主链：页面 VM -> `src/modules/net_handle/hg_net_manager_vm.jsx` -> `src/api/hg_net_manager.jsx` -> `src/api/HttpManagerV1.js`。接口常量位于 `src/modules/api/hg_api_constants.jsx`；其他业务 API 保留各自已有封装。
+- 鉴权在 `src/modules/auth/`，存储在 `src/modules/storage/`，日志在 `src/logger/hg_logger.jsx`，工具在 `src/utils/`。
+- 新组件放 `src/components/hg_xxx/`；组件 SVG 在 `src/components/hg_icon/svg/`。页面 SVG 在 `src/assets/icons/` 并通过 import 引入，图片在 `src/assets/`。
 
 ## 命名与组件约束
 - 默认使用 React Class Component，仅非常简单且无复杂业务状态的组件可使用函数组件。不主动把既有类组件改为函数组件或 hooks；既有函数组件和路由适配器也不批量反向迁移。
 - 新增目录、组件与业务文件沿用 `hg_` 前缀和 `.jsx` 后缀，样式使用 `.module.css`；现有纯函数 `.js` 与 `.test.js` 不批量改名。
 - React 组件类/JSX 标识符使用 `HGXxx` 大写形式，如 `HGTestModulePage`，不能改为小写 `hg_xxx` 导致 JSX 被识别为原生标签。
 - 复杂 JSX 不得集中写在 `render()` 中；按页面职责拆分为 `renderXxx()` 方法（例如页头、卡片、列表和空态），由 `render()` 负责组装调用，保持页面与 VM 职责、路由、状态流、请求方式和 props 契约稳定。
-- 不引入 antd 等第三方 UI 库，优先 React 原生 API 和现有自建组件；目录名 `manager_antd` 不代表允许新增 antd。自建组件提供与 antd 相近的 props，同时保留已有契约。
+- 不引入 antd 等第三方 UI 库，优先 React 原生 API 和现有自建组件。自建组件提供与 antd 相近的 props，同时保留已有契约。
 
 ## 工作边界与禁止事项
 - 仅在当前 workspace 及用户明确授权范围工作，不下载远程代码；不得擅自新增第三方依赖或组件。架构调整须先说明问题、建议、收益、风险并获同意。

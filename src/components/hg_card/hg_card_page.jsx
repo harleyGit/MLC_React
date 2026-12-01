@@ -3,7 +3,7 @@
  * @Date: 2026-05-24
  * @LastEditors: GangHuang harleysor@qq.com
  * @LastEditTime: 2026-05-24
- * @FilePath: /MLC_React/src/manager_antd/components/hg_card/hg_card_page.jsx
+ * @FilePath: /MLC_React/src/components/hg_card/hg_card_page.jsx
  * @Description: 自定义卡片组件，替代 antd Card，支持 title、extra 等属性
  */
 import React from "react";

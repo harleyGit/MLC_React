@@ -3,7 +3,7 @@ import {
   HG_IM_MIME,
   hgIMPrepareUpload,
   hgIMPut,
-} from "../../manager_antd/net_handle/hg_im_media";
+} from "../../modules/net_handle/hg_im_media";
 import HGIconPage from "../hg_icon/hg_icon_page.jsx";
 import styles from "./hg_chat_input.module.css";
 

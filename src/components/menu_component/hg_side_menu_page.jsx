@@ -3,7 +3,7 @@
  * @Date: 2026-05-24
  * @LastEditors: GangHuang harleysor@qq.com
  * @LastEditTime: 2026-05-24
- * @FilePath: /MLC_React/src/manager_antd/components/menu_component/hg_side_menu_page.jsx
+ * @FilePath: /MLC_React/src/components/menu_component/hg_side_menu_page.jsx
  * @Description: 侧边栏多级菜单组件，支持无限层级展开/折叠（antd v6 items 模式）
  */
 import HGMenuPage from "../hg_menu/hg_menu_page";

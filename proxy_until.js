@@ -41,8 +41,8 @@ export default function domainDetectMiddleware() {
       // CommonJS handler 不在 Vite 模块图中；文件变化时显式清理缓存，下一次请求加载新代码。
       // 仅修改时失效，保留正常请求间的命令路径缓存，避免每次请求重新初始化工具。
       const handlerPaths = [
-        require.resolve("./src/manager_antd/page_modules/domain_module/mtr_tool/mtrServerHandler.cjs"),
-        require.resolve("./src/manager_antd/page_modules/domain_module/traceroute_tool/tracerouteServerHandler.cjs"),
+        require.resolve("./src/modules/pages/domain_detect/mtr_tool/mtrServerHandler.cjs"),
+        require.resolve("./src/modules/pages/domain_detect/traceroute_tool/tracerouteServerHandler.cjs"),
       ];
       const invalidateHandler = (file) => {
         if (handlerPaths.includes(file)) delete require.cache[file];
@@ -70,11 +70,11 @@ export default function domainDetectMiddleware() {
           // 两个 handler 均返回可序列化报告；保留原有 ok/text/error 接口契约。
           const target = url.searchParams.get("target");
           const result = url.pathname === "/api/mtr"
-            ? await require("./src/manager_antd/page_modules/domain_module/mtr_tool/mtrServerHandler.cjs").runMTR({
+            ? await require("./src/modules/pages/domain_detect/mtr_tool/mtrServerHandler.cjs").runMTR({
                 target,
                 count: url.searchParams.get("count"),
               })
-            : await require("./src/manager_antd/page_modules/domain_module/traceroute_tool/tracerouteServerHandler.cjs").runTraceroute({
+            : await require("./src/modules/pages/domain_detect/traceroute_tool/tracerouteServerHandler.cjs").runTraceroute({
                 target,
                 maxHops: url.searchParams.get("maxHops"),
                 timeout: url.searchParams.get("timeout"),

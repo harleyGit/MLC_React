@@ -10,7 +10,7 @@
 // TODO: 拦截器：https://www.qianwen.com/chat/8be707867a6a45e28a20910026bb9354
 
 import { LogError } from "../logger/hg_logger";
-import { REFRESH_TOKEN_KEY, TOKEN_KEY } from "../manager_antd/auth/hg_auth";
+import { REFRESH_TOKEN_KEY, TOKEN_KEY } from "../modules/auth/hg_auth";
 import { joinApiURL } from "./hg_api_url";
 import { normalizeSignPath as normalizeHGSignPath } from "./hg_sign_path";
 import { redirectToLogin, showError, showWarning } from "./hg_ui_feedback";

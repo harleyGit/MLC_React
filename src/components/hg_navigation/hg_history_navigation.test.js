@@ -18,15 +18,15 @@ const realFiles = [
   "src/components/menu_component/hg_side_menu_vm.jsx",
   "src/components/hg_breadcrumb/hg_breadcrumb_page.jsx",
   "src/components/hg_breadcrumb/hg_menu_breadcrumb.jsx",
-  "src/manager_antd/router/hg_router_path.jsx",
-  "src/manager_antd/page_modules/home/hg_top_nav_selection.js",
-  "src/manager_antd/page_modules/operation_management/hg_operation_management_vm.jsx",
-  "src/manager_antd/page_modules/user/user_center/hg_user_center_vm.jsx",
-  "src/manager_antd/page_modules/test_module/hg_test_module_vm.jsx",
-  "src/manager_antd/page_modules/personal_center/hg_content_center_vm.jsx",
-  "src/manager_antd/page_modules/user/edit_user_info/hg_edit_user_page_vm.jsx",
-  "src/manager_antd/page_modules/user/edit_user_info/hg_account_security_page_vm.jsx",
-  "src/pages/crawler_platform/hg_crawler_platform_vm.jsx",
+  "src/modules/router/hg_router_path.jsx",
+  "src/modules/pages/home_module/hg_top_nav_selection.js",
+  "src/modules/pages/operation_management/hg_operation_management_vm.jsx",
+  "src/modules/pages/user/user_center/hg_user_center_vm.jsx",
+  "src/modules/pages/practice_test/hg_test_module_vm.jsx",
+  "src/modules/pages/personal_center/hg_content_center_vm.jsx",
+  "src/modules/pages/user/edit_user_info/hg_edit_user_page_vm.jsx",
+  "src/modules/pages/user/edit_user_info/hg_account_security_page_vm.jsx",
+  "src/modules/pages/crawler_platform/hg_crawler_platform_vm.jsx",
 ].map((path) => resolve(root, path));
 const HGStub = () => null;
 
@@ -78,9 +78,9 @@ function harness(path, t) {
 
 test("作用域列表 → 编辑 → 按钮返回/浏览器前进后退保持同一对象与运维 Tab", async (t) => {
   const h = harness("/home", t);
-  const Operation = load("src/manager_antd/page_modules/operation_management/hg_operation_management_page.jsx").default;
-  const Scope = load("src/manager_antd/page_modules/operation_management/scope_type/hg_scope_type_page.jsx").default;
-  const Layout = load("src/manager_antd/page_modules/home/hg_top_nav_layout.jsx").default;
+  const Operation = load("src/modules/pages/operation_management/hg_operation_management_page.jsx").default;
+  const Scope = load("src/modules/pages/operation_management/scope_type/hg_scope_type_page.jsx").default;
+  const Layout = load("src/modules/pages/home_module/hg_top_nav_layout.jsx").default;
   const operation = instance(Operation, h.props());
   const layout = instance(Layout, h.props());
   layout.updateCurrentPage();
@@ -117,8 +117,8 @@ test("作用域列表 → 编辑 → 按钮返回/浏览器前进后退保持同
 
 test("通知管理的发送与渠道菜单分别打开独立内容页，支持浏览器后退", async (t) => {
   const h = harness("/operation?menu=system_notify_channel", t);
-  const { OPERATION_MENU_ITEMS } = load("src/manager_antd/page_modules/operation_management/hg_operation_management_vm.jsx");
-  const Operation = load("src/manager_antd/page_modules/operation_management/hg_operation_management_page.jsx").default;
+  const { OPERATION_MENU_ITEMS } = load("src/modules/pages/operation_management/hg_operation_management_vm.jsx");
+  const Operation = load("src/modules/pages/operation_management/hg_operation_management_page.jsx").default;
   const children = OPERATION_MENU_ITEMS.find((item) => item.key === "system")
     .children.find((item) => item.key === "system_notify").children;
   assert.equal(children.find((item) => item.key === "system_notify_send")?.label, "发送通知");
@@ -138,7 +138,7 @@ test("通知管理的发送与渠道菜单分别打开独立内容页，支持�
 
 test("本人发送记录使用独立历史页，返回后仍高亮发送通知", async (t) => {
   const h = harness("/operation?menu=system_notify_send", t);
-  const Operation = load("src/manager_antd/page_modules/operation_management/hg_operation_management_page.jsx").default;
+  const Operation = load("src/modules/pages/operation_management/hg_operation_management_page.jsx").default;
   const page = instance(Operation, h.props());
   page.context = { status: "ready", snapshot: {} };
   await page.pushPage("system_notify_send_records");
@@ -155,7 +155,7 @@ test("文件场景新建和编辑共用独立表单路由，而不是在列表�
   const listKey = "resource_media_scenes";
   const editorKey = "resource_media_scene_edit";
   const h = harness(`/operation?menu=${listKey}`, t);
-  const Operation = load("src/manager_antd/page_modules/operation_management/hg_operation_management_page.jsx").default;
+  const Operation = load("src/modules/pages/operation_management/hg_operation_management_page.jsx").default;
   const page = instance(Operation, h.props());
   page.context = { status: "ready", snapshot: {} };
   const menus = page.render().props.children[0].props.menuItems;
@@ -191,7 +191,7 @@ test("文件场景新建和编辑共用独立表单路由，而不是在列表�
 
 test("共享详情页的 Tab 按历史项恢复，不被最近访问的栏目或头像浮层污染", async (t) => {
   const h = harness("/account/center?menu=review", t);
-  const Layout = load("src/manager_antd/page_modules/home/hg_top_nav_layout.jsx").default;
+  const Layout = load("src/modules/pages/home_module/hg_top_nav_layout.jsx").default;
   const layout = instance(Layout, h.props());
   layout.updateCurrentPage();
   h.router.subscribe(() => {
@@ -215,13 +215,13 @@ test("共享详情页的 Tab 按历史项恢复，不被最近访问的栏目或
 
 for (const [path, file, first, second, method, selected] of [
   ["/account/center", "user/user_center/hg_user_center_page", "review", "merchant", "handleMenuSelect", "getSelectedKey"],
-  ["/test", "test_module/hg_test_module_page", "css_loading", "theme_palette", "handleMenuSelect", "getSelectedKey"],
+  ["/test", "practice_test/hg_test_module_page", "css_loading", "theme_palette", "handleMenuSelect", "getSelectedKey"],
   ["/personal/center", "personal_center/hg_content_center_page", "course_list", "order_list", "handleMenuClick", "getActiveMenu"],
   ["/account/setting", "user/edit_user_info/hg_edit_user_page", "avatar", "security", "handleMenuClick", "getActiveMenuKey"],
 ]) {
   test(`${path} 子菜单支持按钮、浏览器前进/后退和直达恢复`, async (t) => {
     const h = harness(path, t);
-    const Type = load(`src/manager_antd/page_modules/${file}.jsx`).default;
+    const Type = load(`src/modules/pages/${file}.jsx`).default;
     const page = instance(Type, h.props());
     h.router.subscribe(() => { page.props = h.props(); });
     page[method](path === "/personal/center" ? { key: first } : first);
@@ -261,7 +261,7 @@ test("面包屑祖先是可导航链接，当前项标记 aria-current，修饰�
 
 test("采集任务的多个详情历史项不混用上下文，返回和前进恢复原任务", async (t) => {
   const h = harness("/crawler?menu=crawler_tasks", t);
-  const Type = load("src/pages/crawler_platform/hg_crawler_platform_page.jsx").default;
+  const Type = load("src/modules/pages/crawler_platform/hg_crawler_platform_page.jsx").default;
   const page = instance(Type, h.props());
   h.router.subscribe(() => { page.props = h.props(); });
   await page.pushPage("crawler_task_detail", { task: { id: 1 } });
@@ -279,8 +279,8 @@ test("采集任务的多个详情历史项不混用上下文，返回和前进�
 
 test("账号安全详情从 URL 恢复页面但不恢复敏感草稿，返回列表使用相同历史", async (t) => {
   const h = harness("/account/setting?menu=security", t);
-  const Parent = load("src/manager_antd/page_modules/user/edit_user_info/hg_edit_user_page.jsx").default;
-  const Security = load("src/manager_antd/page_modules/user/edit_user_info/hg_account_security_page.jsx").default;
+  const Parent = load("src/modules/pages/user/edit_user_info/hg_edit_user_page.jsx").default;
+  const Security = load("src/modules/pages/user/edit_user_info/hg_account_security_page.jsx").default;
   const parent = instance(Parent, h.props());
   h.router.subscribe(() => { parent.props = h.props(); });
   const key = h.router.state.location.key;

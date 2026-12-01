@@ -26,7 +26,7 @@ import { readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import process from "node:process";
 import { loadEnv } from "vite";
-import { validateHGWalletOrigin } from "./src/manager_antd/page_modules/user/wallet/hg_wallet_origin.js";
+import { validateHGWalletOrigin } from "./src/modules/pages/user/wallet/hg_wallet_origin.js";
 
 /** 从电脑的网卡中找到一个合适的局域网 IPv4 地址。
  * 仅自动选择常规物理网卡的 RFC1918 IPv4；不猜测 VPN、容器或多个网卡的路由。 

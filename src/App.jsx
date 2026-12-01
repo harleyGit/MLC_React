@@ -9,7 +9,7 @@
 import React, { Component } from "react";
 import { RouterProvider } from "react-router";
 import "./App.css";
-import HGRouter from "./manager_antd/router/hg_router";
+import HGRouter from "./modules/router/hg_router";
 import { HGIAMAccessProvider } from "./modules/iam/hg_iam_provider";
 
 class App extends Component {
@@ -53,7 +53,7 @@ function App() {
       <h1>Hello React</h1>
       <p>当前环境: {import.meta.env.VITE_APP_ENV}</p>
       <p>API 地址: {import.meta.env.VITE_API_URL}</p>
-    </div>import About from './manager_antd/page_modules/about/hg_about_page';
+    </div>import About from './modules/pages/about/hg_about_page';
 import { Redirect } from 'react-router-dom';
 import { Switch } from 'react-router-dom';
 
