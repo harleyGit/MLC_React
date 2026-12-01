@@ -14,6 +14,8 @@ export const HG_PERMISSIONS = Object.freeze({
   MEDIA_INVENTORY_READ: "media:inventory:read",
   MEDIA_ASSET_PREVIEW: "media:asset:preview",
   MEDIA_ASSET_DELETE: "media:asset:delete",
+  MEDIA_SCENE_READ: "media:scene:read",
+  MEDIA_SCENE_WRITE: "media:scene:write",
   OPS_MENU_READ: "ops:menu:read",
   OPS_TAG_READ: "ops:bilibili_tag:read",
   ASSET_BALANCE_READ: "asset:coin_balance:read",

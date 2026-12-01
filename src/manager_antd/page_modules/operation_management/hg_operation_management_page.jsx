@@ -41,6 +41,12 @@ const HGMediaInventoryPage = lazy(() =>
 const HGFileManagementPage = lazy(() =>
   import("./file_management/hg_file_management_page")
 );
+const HGMediaScenesPage = lazy(() =>
+  import("./file_management/hg_media_scenes/hg_media_scenes_page")
+);
+const HGMediaSceneEditorPage = lazy(() =>
+  import("./file_management/hg_media_scenes/hg_media_scene_editor_page")
+);
 const HGPermissionMenuPage = lazy(() => import("./hg_permission_menu_page"));
 const HGRoleCreatePage = lazy(() =>
   import("./role_create/hg_role_create_page")
@@ -256,6 +262,8 @@ const PAGE_MAP = {
   resource_file: HGFileManagementPage,
   resource_file_list: HGOwnerAssetLookupPage,
   resource_media_inventory: HGMediaInventoryPage,
+  resource_media_scenes: HGMediaScenesPage,
+  resource_media_scene_edit: HGMediaSceneEditorPage,
   bilibili_douga_tags: HGBilibiliTagPage,
   coin_operations: HGCoinOperationsPage,
   hg_recharge_sku: HGRechargeSkuPage,
@@ -273,6 +281,14 @@ const PAGE_MAP = {
  * - breadcrumb：面包屑兜底路径，结构与 HGSideMenuVM.findPathToKey 返回一致。
  */
 const HIDDEN_BREADCRUMB_PATHS = {
+  resource_media_scene_edit: {
+    parentKey: "resource_media_scenes",
+    breadcrumb: [
+      { key: "resource", label: "资源管理" },
+      { key: "resource_media_scenes", label: "文件场景分类" },
+      { key: "resource_media_scene_edit", label: "场景表单" },
+    ],
+  },
   system_notify_send_records: {
     parentKey: "system_notify_send",
     breadcrumb: [

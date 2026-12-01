@@ -229,6 +229,12 @@ export const HGMANAGER_API = {
   IM_MEDIA_STATUS: "/api/v1/im/media/status", // 上传者查询审核元数据
   IM_MEDIA_DELETE: "/api/v1/im/media/delete", // 上传者撤销附件
   MEDIA_UPLOAD_INIT: "/api/v1/media/uploads/init", // 本人按业务用途申请隔离上传
+  MEDIA_SCENES: "/api/v1/media/scenes", // 登录用户分页获取启用的上传场景
+  MEDIA_ADMIN_SCENE_LIST: "/api/v1/media/admin/scenes/list",
+  MEDIA_ADMIN_SCENE_DETAIL: "/api/v1/media/admin/scenes/detail",
+  MEDIA_ADMIN_SCENE_CREATE: "/api/v1/media/admin/scenes/create",
+  MEDIA_ADMIN_SCENE_UPDATE: "/api/v1/media/admin/scenes/update",
+  MEDIA_ADMIN_SCENE_DELETE: "/api/v1/media/admin/scenes/delete",
   MEDIA_UPLOAD_COMPLETE: "/api/v1/media/uploads/complete", // 本人确认对象大小，仅进入审核
   MEDIA_ASSET_STATUS: "/api/v1/media/assets/status", // 按 UUID 查询本人资源审核状态
   MEDIA_ASSET_DOWNLOAD: "/api/v1/media/assets/download", // 本人已审核低敏图片的短时读取授权

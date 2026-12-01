@@ -1,0 +1,144 @@
+import React, { Component } from "react";
+import HGButtonPage from "../../../../../components/hg_button/hg_button_page";
+import { hgMessage } from "../../../../../components/hg_message/hg_message_page";
+import HGSelectPage from "../../../../../components/hg_select/hg_select_page";
+import HGMediaScenesVM, { HG_SCENE_MIB, HG_SCENE_MODULES } from "./hg_media_scenes_vm";
+import styles from "./hg_media_scenes.module.css";
+
+const hgNewForm = Object.freeze({
+  purpose: "", // 新建时填写 custom_ 编码；编辑时不可改。
+  label: "", // 场景名称，初始未填写。
+  module: "", // 初始未选择模块；编辑时不可改。
+  mimeText: "", // 一行或逗号分隔，初始未填写。
+  maxMiB: "", // 以 MiB 输入；未填写时不允许保存。
+  enabled: true, // 新建场景默认启用。
+});
+
+/** 新建和编辑共用表单；编辑只从详情接口回填，不依赖过时的列表记录。 */
+export default class HGMediaSceneEditorPage extends Component {
+  static defaultProps = {
+    location: undefined, // 运维路由注入；无 purpose 查询参数时进入新建模式。
+    onBack: undefined, // 运维布局注入，保存成功或取消时返回分类列表。
+  };
+
+  state = {
+    form: hgNewForm, // 受控表单，通过复制更新，不修改默认对象。
+    storagePlan: null, // 编辑时展示服务端受控规划；新建时无已保存的规划。
+    version: 0, // 0 表示未加载版本或新建，编辑只能提交回填版本。
+    loadedPurpose: "", // 已回填详情的编码，防止 URL 变化时误用旧记录。
+    loading: false, // 正在回填详情。
+    saving: false, // 正在保存，禁止重复提交。
+    error: "", // 查询或保存失败文案。
+  };
+  hgMounted = false; // 卸载后不回写或跳转。
+  hgDetailRequest = null; // 当前详情请求，切换编码或离开时取消。
+
+  getPurpose = (props) => new URLSearchParams(props.location?.search).get("purpose") || "";
+
+  componentDidMount() {
+    this.hgMounted = true;
+    this.load(this.getPurpose(this.props));
+  }
+
+  componentDidUpdate(prevProps) {
+    const purpose = this.getPurpose(this.props); // 当前路由唯一的编辑目标。
+    if (purpose !== this.getPurpose(prevProps)) this.load(purpose);
+  }
+
+  componentWillUnmount() {
+    this.hgMounted = false;
+    this.hgDetailRequest?.abort();
+  }
+
+  load = async (purpose) => {
+    this.hgDetailRequest?.abort();
+    this.setState({ form: hgNewForm, storagePlan: null, version: 0, loadedPurpose: "", loading: Boolean(purpose), saving: false, error: "" });
+    if (!purpose) return;
+    const request = new AbortController(); // 仅本次详情可回填当前表单。
+    this.hgDetailRequest = request;
+    try {
+      const item = await HGMediaScenesVM.getDetail(purpose, request.signal);
+      if (!request.signal.aborted) this.setState({
+        form: { purpose: item.value, label: item.label, module: item.module, mimeText: item.mimes.join(", "),
+          maxMiB: String(item.max / HG_SCENE_MIB), enabled: item.enabled },
+        storagePlan: { bucket: item.bucket, prefix: item.object_prefix },
+        version: item.config_version, loadedPurpose: purpose,
+      });
+    } catch (error) {
+      if (!request.signal.aborted) this.setState({ error: error.message || "场景详情加载失败" });
+    } finally {
+      if (!request.signal.aborted) this.setState({ loading: false });
+    }
+  };
+
+  change = (field, value) => this.setState(({ form }) => ({ form: { ...form, [field]: value } }));
+
+  save = async (event) => {
+    event.preventDefault();
+    const { form, version, loadedPurpose, saving, loading } = this.state;
+    const purpose = this.getPurpose(this.props); // 空值表示新建，非空时必须先完成详情回填。
+    if (saving || loading || (purpose && (loadedPurpose !== purpose || version < 1))) return;
+    this.setState({ saving: true, error: "" });
+    try {
+      await HGMediaScenesVM.save(form, version);
+      if (this.hgMounted && purpose === this.getPurpose(this.props)) {
+        hgMessage.success("文件场景已保存");
+        this.props.onBack?.();
+      }
+    } catch (error) {
+      if (this.hgMounted && purpose === this.getPurpose(this.props))
+        this.setState({ error: error.message || "保存结果未确认，请返回列表查询" });
+    } finally {
+      if (this.hgMounted && purpose === this.getPurpose(this.props)) this.setState({ saving: false });
+    }
+  };
+
+  renderForm(editing) {
+    const { form, storagePlan, saving } = this.state;
+    return (
+      <form className={styles.editor} onSubmit={this.save}>
+        <fieldset disabled={saving} className={styles.fields}>
+          <label>场景编码 <input className={styles.input} value={form.purpose} readOnly={editing} required maxLength={32}
+            placeholder="例如 custom_campaign_image" onChange={(event) => this.change("purpose", event.target.value)} /></label>
+          <label>名称 <input className={styles.input} value={form.label} required maxLength={128}
+            onChange={(event) => this.change("label", event.target.value)} /></label>
+          <label>所属模块 <HGSelectPage options={HG_SCENE_MODULES} value={form.module} disabled={editing || saving}
+            placeholder="请选择模块" onChange={(value) => this.change("module", value || "")} /></label>
+          <label>允许的 MIME 类型 <textarea className={styles.input} value={form.mimeText} rows={3} required maxLength={2048}
+            placeholder="例如 image/jpeg, image/png" onChange={(event) => this.change("mimeText", event.target.value)} /></label>
+          <label>文件上限（MiB） <input className={styles.input} type="number" step="any" max={300} value={form.maxMiB}
+            required onChange={(event) => this.change("maxMiB", event.target.value)} /></label>
+          <label className={styles.check}><input type="checkbox" checked={form.enabled}
+            onChange={(event) => this.change("enabled", event.target.checked)} />允许新上传</label>
+        </fieldset>
+        {storagePlan && <p className={styles.description}>
+          规划目标：{storagePlan.bucket} / {storagePlan.prefix}（不影响当前隔离上传）
+        </p>}
+        <p className={styles.description}>类型和大小受审核能力限制。场景不能通过表单关闭审核或修改存储访问权限。</p>
+        <div className={styles.actions}>
+          <HGButtonPage type="primary" htmlType="submit" loading={saving}>保存</HGButtonPage>
+          <HGButtonPage onClick={this.props.onBack} disabled={saving}>取消</HGButtonPage>
+        </div>
+      </form>
+    );
+  }
+
+  render() {
+    const purpose = this.getPurpose(this.props); // 是否存在编辑目标，以路由为准。
+    const { loading, loadedPurpose, error } = this.state;
+    return (
+      <section className={styles.page}>
+        <h2>{purpose ? "编辑文件场景" : "新建文件场景"}</h2>
+        {loading && <p role="status">正在加载场景…</p>}
+        {error && <p role="alert">{error}</p>}
+        {(!purpose || loadedPurpose === purpose) && !loading && this.renderForm(Boolean(purpose))}
+        {purpose && loadedPurpose !== purpose && !loading && (
+          <div className={styles.actions}>
+            <HGButtonPage onClick={() => this.load(purpose)}>重新加载</HGButtonPage>
+            <HGButtonPage onClick={this.props.onBack}>返回列表</HGButtonPage>
+          </div>
+        )}
+      </section>
+    );
+  }
+}

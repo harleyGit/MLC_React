@@ -13,7 +13,6 @@ import { HGIAMContext } from "../../../../../modules/iam/hg_iam_provider";
 import { HG_PERMISSIONS } from "../../../../../modules/iam/hg_permission_codes";
 import HGFileManagementVM, {
   HG_MEDIA_INVENTORY_PAGE_SIZE,
-  SCENE_OPTIONS,
 } from "../hg_file_management_vm";
 import styles from "./hg_file_list.module.css";
 
@@ -400,8 +399,6 @@ class HGFileListPage extends Component {
       title: "业务用途",
       dataIndex: "purpose",
       minWidth: 130,
-      render: (value) =>
-        SCENE_OPTIONS.find((option) => option.value === value)?.label || value,
     },
     {
       title: "声明类型",

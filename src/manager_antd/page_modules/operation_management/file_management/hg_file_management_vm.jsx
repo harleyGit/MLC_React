@@ -2,20 +2,6 @@ import hgNet from "../../../net_handle/hg_net_manager_vm"; // 请求层默认导
 import { HGMANAGER_API } from "../../../api/hg_api_constants";
 import { hgIMEndpoint } from "../../../net_handle/hg_im_endpoint";
 
-// 仅展示审核器当前支持、且与媒体模块用途/MIME/大小白名单一致的业务用途。
-export const SCENE_OPTIONS = [
-  { value: "user_avatar", label: "本人头像（图片）", mimes: ["image/jpeg", "image/png", "image/webp"], max: 10 << 20 },
-  { value: "user_cover", label: "本人封面（图片）", mimes: ["image/jpeg", "image/png", "image/webp"], max: 10 << 20 },
-  { value: "product_main", label: "商品主图（图片）", mimes: ["image/jpeg", "image/png", "image/webp"], max: 10 << 20 },
-  { value: "product_detail", label: "商品详情图（图片）", mimes: ["image/jpeg", "image/png", "image/webp"], max: 10 << 20 },
-  { value: "product_sku", label: "商品 SKU 图（图片）", mimes: ["image/jpeg", "image/png", "image/webp"], max: 10 << 20 },
-  { value: "shop_logo", label: "店铺标识（图片）", mimes: ["image/jpeg", "image/png", "image/webp"], max: 10 << 20 },
-  { value: "video_cover", label: "视频封面（图片）", mimes: ["image/jpeg", "image/png", "image/webp"], max: 10 << 20 },
-  { value: "video_source", label: "视频源文件（≤50MB）", mimes: ["video/mp4", "video/quicktime"], max: 50 << 20 },
-  { value: "support_evidence", label: "客服凭证（图片/视频/PDF，≤20MB）", mimes: ["image/jpeg", "image/png", "image/webp", "video/mp4", "application/pdf"], max: 20 << 20 },
-  { value: "marketing_poster", label: "营销海报（图片）", mimes: ["image/jpeg", "image/png", "image/webp"], max: 10 << 20 },
-];
-
 export const HG_MEDIA_INVENTORY_PAGE_SIZE = 20; // 服务端游标每页固定 20 条。
 const hgUUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 // 与后端本人低敏图片用途一致；仅用于展示入口，最终仍由后端重新核验。
@@ -32,16 +18,16 @@ export default class HGFileManagementVM {
     return Number.isFinite(bytes) && bytes >= 0 ? `${(bytes / 1024 / 1024).toFixed(2)} MB` : "--";
   }
 
-  static validateFile(file, purpose) {
-    const policy = SCENE_OPTIONS.find((item) => item.value === purpose);
-    if (!policy || !file || !policy.mimes.includes(file.type) || file.size < 1 || file.size > policy.max) {
+  /** 按服务端返回的场景进行界面预检；init 仍以数据库当前配置为准。 */
+  static validateFile(file, scene) {
+    if (!scene?.enabled || !file || !scene.mimes.includes(file.type) || file.size < 1 || file.size > scene.max) {
       throw new Error("业务用途、文件类型或大小不符合上传策略");
     }
   }
 
-  /** 顺序执行：摘要最多处理 50MB；完成仅表示进入待审核，不代表可以引用。 */
-  static async uploadFile(file, purpose, hgOnInit, hgSignal) {
-    HGFileManagementVM.validateFile(file, purpose);
+  /** 顺序执行；完成仅表示进入待审核，不代表可以引用。 */
+  static async uploadFile(file, scene, hgOnInit, hgSignal) {
+    HGFileManagementVM.validateFile(file, scene);
     if (!globalThis.crypto?.subtle || !globalThis.crypto.randomUUID) {
       throw new Error("上传需要 HTTPS 或 localhost 安全上下文");
     }
@@ -49,7 +35,7 @@ export default class HGFileManagementVM {
     hgSignal?.throwIfAborted();
     const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
     const session = await hgNet.post(HGMANAGER_API.MEDIA_UPLOAD_INIT, {
-      purpose, mime_type: file.type, file_size: file.size, sha256, idempotency_key: crypto.randomUUID(),
+      purpose: scene.value, mime_type: file.type, file_size: file.size, sha256, idempotency_key: crypto.randomUUID(),
     }, { signal: hgSignal, timeout: 15000 });
     if (!hgUUID.test(session?.asset_id) || !hgUUID.test(session?.upload_id) || session.status !== "pending" ||
         session.method !== "PUT" || session.required_headers?.["Content-Type"] !== file.type || !session.upload_url) {

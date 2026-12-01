@@ -98,6 +98,11 @@ export const OPERATION_MENU_ITEMS = [
         label: "全部媒体资源",
         icon: <HGIconPage type="table" />,
       },
+      {
+        key: "resource_media_scenes",
+        label: "文件场景分类",
+        icon: <HGIconPage type="table" />,
+      },
     ],
   },
   {

@@ -19,6 +19,7 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
   resource_file: HG_PERMISSIONS.OPS_FILE_READ,
   resource_file_list: HG_PERMISSIONS.OPS_FILE_READ,
   resource_media_inventory: HG_PERMISSIONS.MEDIA_INVENTORY_READ,
+  resource_media_scenes: HG_PERMISSIONS.MEDIA_SCENE_READ,
   bilibili_douga_tags: HG_PERMISSIONS.OPS_TAG_READ,
   coin_operations: HG_PERMISSIONS.ASSET_BALANCE_READ,
   hg_recharge_sku: HG_PERMISSIONS.RECHARGE_READ,
@@ -40,6 +41,10 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
 
 /** 发送页允许创建、查询、审批或发布角色分别进入；各按钮仍受服务端独立权限保护。 */
 export function hgCanOpenOperation(snapshot, key) {
+  if (key === "resource_media_scene_edit") {
+    return [HG_PERMISSIONS.MEDIA_SCENE_READ, HG_PERMISSIONS.MEDIA_SCENE_WRITE]
+      .every((permission) => hgEvaluateAccess(snapshot, { permission }).allowed);
+  }
   const permission = HG_OPERATION_PERMISSIONS[key];
   return !permission || (Array.isArray(permission) ? permission : [permission])
     .some((code) => hgEvaluateAccess(snapshot, { permission: code }).allowed);
