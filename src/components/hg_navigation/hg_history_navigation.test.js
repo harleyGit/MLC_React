@@ -151,6 +151,39 @@ test("本人发送记录使用独立历史页，返回后仍高亮发送通知",
   assert.equal(page.getSelectedKey(), "system_notify_send");
 });
 
+test("文件场景新建和编辑共用独立表单路由，而不是在列表内切换", async (t) => {
+  const listKey = "resource_media_scenes";
+  const editorKey = "resource_media_scene_edit";
+  const h = harness(`/operation?menu=${listKey}`, t);
+  const Operation = load("src/manager_antd/page_modules/operation_management/hg_operation_management_page.jsx").default;
+  const page = instance(Operation, h.props());
+  page.context = { status: "ready", snapshot: {} };
+  const content = (key) => page.renderContent(key).props.children.props.children;
+  assert.notEqual(content(listKey).type, content(editorKey).type);
+  assert.equal(Operation.HIDDEN_PARENT_KEY[editorKey], listKey);
+  assert.equal(page.getSelectedKey(), listKey);
+  const originalLocation = h.router.state.location.key;
+
+  await page.pushPage(editorKey);
+  page.props = h.props();
+  assert.equal(page.getSelectedKey(), editorKey);
+  const create = content(editorKey);
+  assert.equal(new URLSearchParams(create.props.location.search).has("purpose"), false);
+  await create.props.onBack();
+  page.props = h.props();
+  assert.equal(h.router.state.location.key, originalLocation);
+
+  await page.pushPage(editorKey, { purpose: "user_avatar" });
+  page.props = h.props();
+  assert.equal(page.getSelectedKey(), editorKey);
+  const edit = content(editorKey);
+  assert.equal(edit.type, create.type);
+  assert.equal(new URLSearchParams(edit.props.location.search).get("purpose"), "user_avatar");
+  await h.router.navigate(-1);
+  page.props = h.props();
+  assert.equal(page.getSelectedKey(), listKey);
+});
+
 test("共享详情页的 Tab 按历史项恢复，不被最近访问的栏目或头像浮层污染", async (t) => {
   const h = harness("/account/center?menu=review", t);
   const Layout = load("src/manager_antd/page_modules/home/hg_top_nav_layout.jsx").default;

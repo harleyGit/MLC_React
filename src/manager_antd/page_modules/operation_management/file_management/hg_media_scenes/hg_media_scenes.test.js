@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { transformSync } from "@swc/core";
 import test from "node:test";
+import { hgTableColumns, hgTableProps } from "../../../../../components/hg_table/hg_table_contract.js";
 
 const hgRequire = createRequire(import.meta.url);
 const hgAPI = {
@@ -38,6 +39,47 @@ const hgItem = {
   value: "custom_demo", module: "marketing", label: "测试场景", mimes: ["image/png"], max: 2097152,
   enabled: true, config_version: 3, bucket: "mlc-temp", object_prefix: "upload/custom_demo",
 };
+
+test("23 个场景按服务端游标分为 20 条和 3 条，返回和筛选不会错用游标", async () => {
+  const items = Array.from({ length: 23 }, (_, index) => ({
+    ...hgItem, value: `custom_${String(index + 1).padStart(2, "0")}`,
+  }));
+  const calls = [];
+  const vm = hgVM({ get: async (path, params) => {
+    assert.equal(path, "/list");
+    calls.push(params);
+    const matching = items.filter((item) => item.value > params.cursor &&
+      item.value.startsWith(params.prefix) && (!params.module || item.module === params.module));
+    const rows = matching.slice(0, params.limit);
+    return { items: rows, next_cursor: matching.length > params.limit ? rows.at(-1).value : "" };
+  } });
+  const { default: List } = hgLoad("./hg_media_scenes_page.jsx", {
+    "./hg_media_scenes_vm": vm,
+    "../../../../../components/hg_table/hg_table_contract": { hgTableColumns, hgTableProps },
+    "../../../../../modules/iam/hg_iam_provider": { HGIAMContext: hgRequire("react").createContext(null) },
+    "../../../../../modules/iam/hg_menu_access": { hgCanOpenOperation: () => true },
+  });
+  const page = new List({});
+  page.setState = (next) => { page.state = { ...page.state, ...(typeof next === "function" ? next(page.state) : next) }; };
+  const table = () => page.renderTable().props;
+  await page.load(page.state.filters, "", 0);
+  assert.equal(table().dataSource.length, 20);
+  assert.deepEqual(table().pagination, { mode: "cursor", current: 1, pageSize: 20, hasPreviousPage: false, hasNextPage: true });
+  await table().onChange({ current: 2 });
+  assert.deepEqual(table().dataSource, items.slice(20));
+  assert.deepEqual(table().pagination, { mode: "cursor", current: 2, pageSize: 20, hasPreviousPage: true, hasNextPage: false });
+  await table().onChange({ current: 3 });
+  assert.equal(calls.length, 2);
+  await table().onChange({ current: 1 });
+  assert.deepEqual(table().dataSource, items.slice(0, 20));
+  await table().onChange({ current: 2 });
+  page.setState({ module: "marketing", prefix: " CUSTOM_2 " });
+  await page.search({ preventDefault() {} });
+  assert.deepEqual(table().dataSource, items.slice(19));
+  assert.equal(table().pagination.current, 1);
+  assert.deepEqual(calls.map(({ cursor }) => cursor), ["", "custom_20", "", "custom_20", ""]);
+  assert.deepEqual(calls.at(-1), { module: "marketing", prefix: "custom_2", cursor: "", limit: 20 });
+});
 
 test("启用选项使用有界查询，禁用项不能进入上传下拉", async () => {
   const { default: VM } = hgVM({ get: async (path, params) => {

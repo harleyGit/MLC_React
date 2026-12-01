@@ -74,15 +74,15 @@ export default class HGMediaScenesPage extends Component {
   search = (event) => {
     event.preventDefault();
     const { module, prefix, deleting } = this.state;
-    if (!deleting) this.load({ module, prefix: prefix.trim().toLowerCase() }, "", 0);
+    if (!deleting) return this.load({ module, prefix: prefix.trim().toLowerCase() }, "", 0);
   };
 
   turn = ({ current }) => {
     const { filters, index, cursors, historyBase, next, loading, deleting } = this.state;
     if (loading || deleting) return;
     const target = current - 1; // 表格对外页码从 1 开始。
-    if (target === index + 1 && next) this.load(filters, next, target);
-    if (target === index - 1 && target >= historyBase) this.load(filters, cursors[target - historyBase], target);
+    if (target === index + 1 && next) return this.load(filters, next, target);
+    if (target === index - 1 && target >= historyBase) return this.load(filters, cursors[target - historyBase], target);
   };
 
   closeDelete = () => {
@@ -175,7 +175,10 @@ export default class HGMediaScenesPage extends Component {
     return (
       <section className={styles.page}>
         <h2>文件场景分类</h2>
-        <p className={styles.description}>管理隔离上传可选的业务用途、允许类型及文件上限。已有文件不会随场景调整而迁移。</p>
+        <p className={styles.description}>
+          管理隔离上传的用途、文件类型和大小上限。每页 {HG_SCENE_LIMIT} 条，超过一页可在表格底部翻页。
+          调整场景不会迁移已有文件。
+        </p>
         {this.renderFilters()}
         {this.state.error && <p role="alert">{this.state.error}</p>}
         {this.renderTable()}
