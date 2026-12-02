@@ -54,6 +54,7 @@ class HGFileListPage extends Component {
     deleteTarget: null, // 待二次确认的单个新资源；null 表示未选择。
     deleting: false, // 正在提交删除，禁止翻页、退出确认弹窗或重复提交。
     deleteError: "", // 删除失败提示；空字符串表示尚无错误。
+    undoingId: null, // 正在撤销的资源 UUID；null 表示未发起撤销。
     previewAvailable: false, // 后端启用封存读签名，供预览和下载；仍须检查独立授权及记录状态。
     deleteAvailable: false, // 后端启用异步清理；仍须检查独立授权及记录状态。
   };
@@ -62,22 +63,45 @@ class HGFileListPage extends Component {
   hgAbort = null; // 当前列表请求取消信号；切换筛选或卸载时中断。
   hgPreviewAbort = null; // 当前预览请求；关闭、翻页或卸载时取消并清理签名。
   hgDownloadAbort = null; // 当前下载签名请求；翻页、切换筛选或卸载时取消。
+  hgUndoAbort = null; // 当前撤销请求；卸载时取消，非空时拒绝重复操作。
+  hgUndoExpiryTimer = null; // 当前页下一次撤销到期的定时器；没有有效窗口时为 null。
 
   componentDidMount() {
     this.hgMounted = true;
     this.loadInventory("", "", 0);
   }
+  componentDidUpdate(_props, previousState) {
+    if (previousState.items !== this.state.items) this.scheduleUndoExpiry();
+  }
+
   componentWillUnmount() {
     this.hgMounted = false;
     this.hgAbort?.abort();
     this.hgRequest += 1;
     this.hgPreviewAbort?.abort();
     this.hgDownloadAbort?.abort();
+    this.hgUndoAbort?.abort();
+    clearTimeout(this.hgUndoExpiryTimer);
   }
+
+  /** 只定时刷新当前页的按钮，不轮询后台清理状态。 */
+  scheduleUndoExpiry = () => {
+    clearTimeout(this.hgUndoExpiryTimer);
+    this.hgUndoExpiryTimer = null;
+    const now = Date.now(); // 浏览器时间仅用于界面提示，撤销由服务端裁决。
+    const deadlines = this.state.items // 当前页有效的服务端截止时间，单位 Unix 毫秒。
+      .filter((item) => HGFileManagementVM.canUndoAdminDelete(item, now))
+      .map((item) => item.undo_until_ms);
+    if (deadlines.length === 0) return;
+    this.hgUndoExpiryTimer = setTimeout(() => {
+      this.forceUpdate();
+      this.scheduleUndoExpiry();
+    }, Math.min(Math.min(...deadlines) - now, 15 * 60 * 1000));
+  };
 
   /** 列表由服务端先过滤再分页；任何失败均清空旧结果，不将其伪装成当前类别。 */
   loadInventory = async (kind, cursor, pageIndex) => {
-    if (this.state.deleting) return;
+    if (this.state.deleting || this.hgUndoAbort) return;
     this.closePreview();
     this.hgDownloadAbort?.abort();
     this.hgDownloadAbort = null;
@@ -270,7 +294,7 @@ class HGFileListPage extends Component {
   /** 二次确认后才发起请求；超时不自动重提，服务端会按资产状态去重。 */
   handleDelete = async () => {
     const { deleteTarget, deleting } = this.state; // 仅提交打开确认前选定的记录。
-    if (!deleteTarget || deleting || !this.canDelete(deleteTarget)) return;
+    if (!deleteTarget || deleting || this.hgUndoAbort || !this.canDelete(deleteTarget)) return;
     this.setState({ deleting: true, deleteError: "" });
     try {
       const result = await HGFileManagementVM.requestAdminDelete(deleteTarget);
@@ -279,12 +303,13 @@ class HGFileListPage extends Component {
         deleteTarget: null,
         items: items.map((item) =>
           item.source === "new" && item.id === result.asset_id
-            ? { ...item, status: result.status }
+            ? { ...item, status: result.status, undo_until_ms: result.undo_until_ms }
             : item
         ),
       }));
       message.success(
-        result.status === "deleted" ? "资源已清理" : "已提交删除，等待后台清理"
+        result.status === "deleted" ? "资源已清理"
+          : result.undo_until_ms ? "已提交删除，可在 15 分钟内撤销" : "已提交删除，等待后台清理"
       );
     } catch (error) {
       if (this.hgMounted)
@@ -297,8 +322,33 @@ class HGFileListPage extends Component {
     }
   };
 
+  /** 撤销成功后恢复该行的真实状态；失败不把资源伪装成可用。 */
+  handleUndoDelete = async (item) => {
+    if (this.hgUndoAbort || this.state.deleting || this.getDeleteUnavailableReason() ||
+        !HGFileManagementVM.canUndoAdminDelete(item)) return;
+    const abort = new AbortController(); // 与此行请求绑定，卸载后不更新页面。
+    this.hgUndoAbort = abort;
+    this.setState({ undoingId: item.id });
+    try {
+      const result = await HGFileManagementVM.undoAdminDelete(item, abort.signal);
+      if (abort.signal.aborted) return;
+      this.setState(({ items }) => ({
+        items: items.map((row) => row.source === "new" && row.id === result.asset_id
+          ? { ...row, status: result.status, undo_until_ms: undefined } : row),
+      }));
+      message.success("已撤销删除，文件保留");
+    } catch (error) {
+      if (!abort.signal.aborted) message.error(error.message || "撤销删除失败，请重新查看资源状态。");
+    } finally {
+      if (!abort.signal.aborted) {
+        this.hgUndoAbort = null;
+        this.setState({ undoingId: null });
+      }
+    }
+  };
+
   renderFilters() {
-    const { kind, deleting } = this.state; // 空字符串表示全部种类，切换时重新从第一页请求。
+    const { kind, deleting, undoingId } = this.state; // 空种类表示全部；有写入请求时不切页。
     return (
       <div className={styles.filterBar}>
         <label>
@@ -306,7 +356,7 @@ class HGFileListPage extends Component {
           <HGSelectPage
             value={kind}
             options={hgKindOptions}
-            disabled={deleting}
+            disabled={deleting || undoingId !== null}
             onChange={(value) => this.loadInventory(value || "", "", 0)}
           />
         </label>
@@ -329,10 +379,12 @@ class HGFileListPage extends Component {
 
   renderActions(item) {
     // 只在当前文件的签名请求中显示加载，其余文件同时禁用，防止重复触发浏览器下载。
-    const { downloadingId } = this.state;
+    const { downloadingId, undoingId, deleting } = this.state;
     const isFile = item.kind === "file"; // 普通文件只提供下载，不打开媒体预览弹窗。
     const readReason = this.getReadUnavailableReason(item); // 空值表示该行可发起读取。
     const deleteReason = this.getDeleteUnavailableReason(item); // 空值表示该行可打开删除确认。
+    const showUndo = undoingId === item.id || HGFileManagementVM.canUndoAdminDelete(item); // 只替换仍可撤销的行。
+    const actionReason = showUndo ? this.getDeleteUnavailableReason() : deleteReason; // 撤销共享操作权限，不检查 ready/failed。
     return (
       <div className={styles.rowActions}>
         <HGButtonPage
@@ -357,16 +409,17 @@ class HGFileListPage extends Component {
           </HGButtonPage>
         </span>
         <span
-          title={deleteReason || undefined}
-          aria-disabled={Boolean(deleteReason)}
+          title={actionReason || undefined}
+          aria-disabled={Boolean(actionReason)}
         >
           <HGButtonPage
             size="small"
-            danger
-            disabled={Boolean(deleteReason)}
-            onClick={() => this.openDelete(item)}
+            danger={!showUndo}
+            loading={undoingId === item.id}
+            disabled={Boolean(actionReason) || undoingId !== null || deleting}
+            onClick={() => showUndo ? this.handleUndoDelete(item) : this.openDelete(item)}
           >
-            删除
+            {showUndo ? "撤销删除" : "删除"}
           </HGButtonPage>
         </span>
       </div>
@@ -375,7 +428,7 @@ class HGFileListPage extends Component {
 
   /** 禁用的行即使收到点击事件，也不打开删除确认。 */
   openDelete = (item) => {
-    if (this.canDelete(item))
+    if (!this.hgUndoAbort && this.canDelete(item))
       this.setState({ deleteTarget: item, deleteError: "" });
   };
 
@@ -423,7 +476,7 @@ class HGFileListPage extends Component {
     {
       title: "操作",
       key: "action",
-      width: 206,
+      width: 230,
       render: (_, item) => this.renderActions(item),
     },
   ]);
@@ -439,6 +492,7 @@ class HGFileListPage extends Component {
       cursors,
       nextCursor,
       deleting,
+      undoingId,
     } = this.state;
     return (
       <>
@@ -468,8 +522,8 @@ class HGFileListPage extends Component {
               mode: "cursor",
               current: pageIndex + 1,
               pageSize: HG_MEDIA_INVENTORY_PAGE_SIZE,
-              hasPreviousPage: !deleting && pageIndex > historyBase,
-              hasNextPage: !deleting && Boolean(nextCursor),
+              hasPreviousPage: !deleting && undoingId === null && pageIndex > historyBase,
+              hasNextPage: !deleting && undoingId === null && Boolean(nextCursor),
             },
             onChange: this.handlePageChange,
           })}
@@ -602,7 +656,7 @@ class HGFileListPage extends Component {
       >
         <p>资源 ID：{deleteTarget.id}</p>
         <p>
-          若资源未被业务引用且不在保护期，提交后将无法再引用，并由后台延时清理。
+          提交后资源不可再引用，15 分钟内可在列表撤销。到期未撤销，后台将删除文件和资源记录。
         </p>
         {deleteError && <p role="alert">{deleteError}</p>}
       </HGModalPage>

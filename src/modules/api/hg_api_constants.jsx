@@ -243,6 +243,7 @@ export const HGMANAGER_API = {
   MEDIA_ADMIN_PREVIEW: "/api/v1/media/admin/assets/preview", // 额外需 media:asset:preview，只对合规封存资源签名
   MEDIA_ADMIN_DOWNLOAD: "/api/v1/media/admin/assets/download", // 额外需 media:asset:preview，只下载本人已审核且未绑定的合规附件
   MEDIA_ADMIN_DELETE: "/api/v1/media/admin/assets/delete", // 额外需 media:asset:delete，仅将单个新资源提交异步清理
+  MEDIA_ADMIN_UNDO_DELETE: "/api/v1/media/admin/assets/delete/undo", // 使用相同删除权限，只撤销尚未到期的管理删除申请
   IM_CALLS: "/api/v1/im/calls", // 创建/读取单聊呼叫
   IM_CALL_ACTION: "/api/v1/im/calls/action", // 接听/拒绝/取消/结束
   IM_CALL_TOKEN: "/api/v1/im/calls/token", // 已接听设备的 LiveKit 凭据

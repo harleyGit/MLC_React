@@ -16,6 +16,7 @@ const hgInventoryEndpoint = "/api/v1/media/admin/assets/list";
 const hgPreviewEndpoint = "/api/v1/media/admin/assets/preview";
 const hgDownloadEndpoint = "/api/v1/media/admin/assets/download";
 const hgDeleteEndpoint = "/api/v1/media/admin/assets/delete";
+const hgUndoEndpoint = "/api/v1/media/admin/assets/delete/undo";
 const hgDownloadResponse = { download_url: "https://store.example.invalid/file", mime_type: hgReadyFile.mime_type, expires_in: 30 };
 
 /** 加载实际页面与 VM，只替换样式、UI 叶子节点和请求传输层。 */
@@ -38,7 +39,7 @@ function hgLoadModule(file, dependencies, hgDocument) {
 function hgCreatePage(get, post, { hgDocument, onError } = {}) {
   const vm = hgLoadModule("../hg_file_management_vm.jsx", {
     "../../../net_handle/hg_net_manager_vm": { get, post },
-    "../../../api/hg_api_constants": { HGMANAGER_API: { MEDIA_ADMIN_INVENTORY: hgInventoryEndpoint, MEDIA_ADMIN_PREVIEW: hgPreviewEndpoint, MEDIA_ADMIN_DOWNLOAD: hgDownloadEndpoint, MEDIA_ADMIN_DELETE: hgDeleteEndpoint } },
+    "../../../api/hg_api_constants": { HGMANAGER_API: { MEDIA_ADMIN_INVENTORY: hgInventoryEndpoint, MEDIA_ADMIN_PREVIEW: hgPreviewEndpoint, MEDIA_ADMIN_DOWNLOAD: hgDownloadEndpoint, MEDIA_ADMIN_DELETE: hgDeleteEndpoint, MEDIA_ADMIN_UNDO_DELETE: hgUndoEndpoint } },
     "../../../net_handle/hg_im_endpoint": hgLoadModule("../../../../net_handle/hg_im_endpoint.jsx", {}),
   });
   const { default: Page } = hgLoadModule("./hg_file_list_page.jsx", {
@@ -280,14 +281,63 @@ test("所有行可看详情；有权限的新资源二次确认后才发出删�
   const deletion = confirmButton.props.onClick();
   await confirmButton.props.onClick();
   assert.deepEqual(calls, [{ url: hgDeleteEndpoint, params: { asset_id: hgID } }]);
-  finish({ asset_id: hgID, status: "deleting" });
+  const undoUntil = Date.now() + 900_000;
+  finish({ asset_id: hgID, status: "deleting", undo_until_ms: undoUntil });
   await deletion;
   assert.equal(page.state.items[0].status, "ready");
   assert.equal(page.state.items[1].status, "deleting");
+  assert.equal(page.state.items[1].undo_until_ms, undoUntil);
+  assert.equal(page.renderActions(page.state.items[1]).props.children[2].props.children.props.children, "撤销删除");
   assert.equal(page.renderDelete(), null);
 
   page.context.snapshot.grants = [];
   const [, read, remove] = page.renderActions(hgReadyImage).props.children;
   assert.equal(read.props.children.props.disabled, true);
   assert.equal(remove.props.children.props.disabled, true);
+});
+
+test("刷新后可撤销当前删除申请，只提交一次并恢复服务端返回的状态", async () => {
+  const pending = { ...hgReadyImage, status: "deleting", undo_until_ms: Date.now() + 300_000 };
+  const calls = [];
+  let finish;
+  const page = hgCreatePage(async () => ({
+    items: [pending], next_cursor: "", preview_available: true, delete_available: true,
+  }), (url, params) => {
+    calls.push({ url, params });
+    return new Promise((resolve) => { finish = resolve; });
+  });
+  await page.loadInventory("", "", 0);
+  const button = (row) => page.renderActions(row).props.children[2].props.children.props;
+  assert.equal(button({ ...pending, undo_until_ms: Date.now() - 1 }).children, "删除");
+  assert.equal(button({ ...pending, undo_until_ms: undefined }).disabled, true);
+  const undo = button(page.state.items[0]);
+  assert.equal(undo.children, "撤销删除");
+  const request = undo.onClick();
+  await undo.onClick();
+  assert.deepEqual(calls, [{ url: hgUndoEndpoint, params: { asset_id: hgID, undo_until_ms: pending.undo_until_ms } }]);
+  assert.equal(button(pending).loading, true);
+  finish({ asset_id: hgID, status: "failed" });
+  await request;
+  assert.equal(page.state.items[0].status, "failed");
+  assert.equal(page.state.items[0].undo_until_ms, undefined);
+});
+
+test("撤销必须有删除权限；后端拒绝时不伪造恢复状态", async () => {
+  const pending = { ...hgReadyImage, status: "deleting", undo_until_ms: Date.now() + 10_000 };
+  const errors = [];
+  let requests = 0;
+  const page = hgCreatePage(undefined, async () => {
+    requests++;
+    throw new Error("撤销期限已过");
+  }, { onError: (error) => errors.push(error) });
+  page.setState({ items: [pending] });
+  const grants = page.context.snapshot.grants;
+  page.context.snapshot.grants = [];
+  await page.handleUndoDelete(pending);
+  assert.equal(requests, 0);
+  page.context.snapshot.grants = grants;
+  await page.handleUndoDelete(pending);
+  assert.equal(requests, 1);
+  assert.equal(page.state.items[0].status, "deleting");
+  assert.deepEqual(errors, ["撤销期限已过"]);
 });

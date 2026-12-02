@@ -140,6 +140,23 @@ export default class HGFileManagementVM {
     return result;
   }
 
+  /** 仅服务端给出撤销截止时允许操作；旧来源和自动清理没有该字段。 */
+  static canUndoAdminDelete(asset, now = Date.now()) {
+    return HGFileManagementVM.canAdminActOn(asset) && asset.status === "deleting" &&
+      Number.isSafeInteger(asset.undo_until_ms) && asset.undo_until_ms > now;
+  }
+
+  /** 截止时间由服务端签发给当前删除申请；后端仍使用数据库时间复核。 */
+  static async undoAdminDelete(asset, signal) {
+    if (!HGFileManagementVM.canUndoAdminDelete(asset)) throw new Error("撤销期限已过或资源不可撤销");
+    const result = await hgNet.post(HGMANAGER_API.MEDIA_ADMIN_UNDO_DELETE,
+      { asset_id: asset.id, undo_until_ms: asset.undo_until_ms }, { signal, timeout: 12000 });
+    if (result?.asset_id !== asset.id || !["ready", "failed"].includes(result.status)) {
+      throw new Error("未能确认撤销结果，请重新进入列表核对资源状态");
+    }
+    return result;
+  }
+
   /** 下载授权仅供本人且已审核的低敏图片，后台不拥有跨用户预览权限。 */
   static async getImagePreviewURL(assetID, signal) {
     if (!hgUUID.test(assetID)) throw new Error("请输入有效的资源 ID");

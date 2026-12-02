@@ -82,7 +82,8 @@ export default class HGMediaSceneEditorPage extends Component {
       if (request.signal.aborted) return;
       const usingLegacyRules = response === null; // 保持新后端规则优先。
       const rules = response ?? HGMediaScenesVM.getLegacyRules(item);
-      if (rules.length === 0) throw new Error("旧后端无可用兼容类型，请重启后重新加载");
+      if (rules.length === 0)
+        throw new Error("旧后端无可用兼容类型，请重启后重新加载");
       if (!item) this.setState({ rules, usingLegacyRules });
       else
         this.setState({
@@ -181,10 +182,15 @@ export default class HGMediaSceneEditorPage extends Component {
       label: `${label ?? mime_type}（≤ ${max / HG_SCENE_MIB} MiB）`,
     }));
     for (const mime of mimes) {
-      if (!allowed.has(mime)) options.push({ value: mime, label: `${mime}（已不支持，可取消选中）` });
+      if (!allowed.has(mime))
+        options.push({ value: mime, label: `${mime}（已不支持，可取消选中）` });
     }
     return (
-      <div className={styles.mimeField} role="group" aria-label="允许的 MIME 类型">
+      <div
+        className={styles.mimeField}
+        role="group"
+        aria-label="允许的 MIME 类型"
+      >
         <span>允许的 MIME 类型</span>
         <HGDropdownSelector
           multiple
@@ -201,7 +207,8 @@ export default class HGMediaSceneEditorPage extends Component {
   }
 
   renderForm(editing) {
-    const { form, storagePlan, saving, error, rules, usingLegacyRules } = this.state;
+    const { form, storagePlan, saving, error, rules, usingLegacyRules } =
+      this.state;
     return (
       <form className={styles.editor} onSubmit={this.save} noValidate>
         <fieldset disabled={saving} className={styles.fields}>
