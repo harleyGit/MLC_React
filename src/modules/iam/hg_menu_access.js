@@ -30,16 +30,17 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
   mall_pending_edits: HG_PERMISSIONS.MALL_REVIEW,
   system_notify_channel: HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ,
   system_notify_template: HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ,
+  // 复核列表与模板页使用相同读取权限；提交发布另行检查发布权限。
+  system_notify_template_publish: HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ,
   system_notify_send: [
     HG_PERMISSIONS.NOTIFICATION_SEND_CREATE,
     HG_PERMISSIONS.NOTIFICATION_SEND_READ,
     HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE,
-    HG_PERMISSIONS.NOTIFICATION_TEMPLATE_PUBLISH,
   ],
   system_notify_send_records: HG_PERMISSIONS.NOTIFICATION_SEND_READ,
 });
 
-/** 发送页允许创建、查询、审批或发布角色分别进入；各按钮仍受服务端独立权限保护。 */
+/** 发送页允许创建、查询、审批角色分别进入；各操作仍受服务端独立权限保护。 */
 export function hgCanOpenOperation(snapshot, key) {
   if (key === "resource_media_scene_edit") {
     return [HG_PERMISSIONS.MEDIA_SCENE_READ, HG_PERMISSIONS.MEDIA_SCENE_WRITE]

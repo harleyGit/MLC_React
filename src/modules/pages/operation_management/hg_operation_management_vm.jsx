@@ -2,7 +2,7 @@
  * @Author: GangHuang harleysor@qq.com
  * @Date: 2026-05-24
  * @LastEditors: GangHuang harleysor@qq.com
- * @LastEditTime: 2026-11-14 22:51:17
+ * @LastEditTime: 2026-12-02 20:20:17
  * @FilePath: /MLC_React/src/modules/pages/operation_management/hg_operation_management_vm.jsx
  * @Description: 运维管理页面 ViewModel，管理菜单配置与页面切换逻辑
  */
@@ -225,6 +225,11 @@ export const OPERATION_MENU_ITEMS = [
             key: "system_notify_template",
             label: "通知模板",
             icon: <HGIconPage type="config" />,
+          },
+          {
+            key: "system_notify_template_publish",
+            label: "查询通知模板",
+            icon: <HGIconPage type="table" />,
           },
           {
             key: "system_notify_send",

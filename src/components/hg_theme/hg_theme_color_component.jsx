@@ -4,8 +4,9 @@ import paletteCss from "./hg_theme_palette.module.css?raw";
 const hgLightPalette = paletteCss.match(/\.palette\s*\{([\s\S]*?)\n\}/)?.[1];
 if (!hgLightPalette) throw new Error("主题色板缺少浅色变量容器");
 const hgPaletteColors = Object.fromEntries(
-  [...hgLightPalette.matchAll(/(--[\w-]+):\s*(#[\da-fA-F]{6})\s*;/g)]
-    .map(([, hgToken, hgHex]) => [hgToken, hgHex.toLowerCase()])
+  [...hgLightPalette.matchAll(/(--[\w-]+):\s*(#[\da-fA-F]{6})\s*;/g)].map(
+    ([, hgToken, hgHex]) => [hgToken, hgHex.toLowerCase()]
+  )
 );
 
 /** 从同一份 CSS 中取得原始 HEX，供换肤混色和既有 JS API 使用；缺失 token 不悄悄降级。 */
@@ -197,7 +198,9 @@ export default class HGThemeColorComponent {
 
   /** 归一化十六进制颜色；仅接受 #rgb / #rrggbb。 */
   static normalizeHex(hex) {
-    const raw = String(hex ?? "").trim().replace(/^#/, "");
+    const raw = String(hex ?? "")
+      .trim()
+      .replace(/^#/, "");
     if (/^[0-9a-fA-F]{3}$/.test(raw))
       return `#${raw
         .split("")
@@ -210,7 +213,7 @@ export default class HGThemeColorComponent {
 
   /** 将十六进制颜色拆为 0~255 的 RGB 通道。 */
   static hexToRgb(hex) {
-    const full = HGThemeColorComponent.normalizeHex(hex);
+    const full = HGColorComponent.normalizeHex(hex);
     return [
       parseInt(full.slice(1, 3), 16),
       parseInt(full.slice(3, 5), 16),
@@ -257,14 +260,26 @@ export default class HGThemeColorComponent {
     return {
       ...palette,
       primary,
-      primaryHover: isDefault ? palette.primaryHover : mix(primary, palette.textTitle, 0.1),
-      primaryActive: isDefault ? palette.primaryActive : mix(primary, palette.textTitle, 0.2),
-      primaryLight: isDefault ? palette.primarySoft : mix(primary, palette.surface, 0.9),
-      primaryBorder: isDefault ? palette.borderStrong : mix(primary, palette.surface, 0.7),
+      primaryHover: isDefault
+        ? palette.primaryHover
+        : mix(primary, palette.textTitle, 0.1),
+      primaryActive: isDefault
+        ? palette.primaryActive
+        : mix(primary, palette.textTitle, 0.2),
+      primaryLight: isDefault
+        ? palette.primarySoft
+        : mix(primary, palette.surface, 0.9),
+      primaryBorder: isDefault
+        ? palette.borderStrong
+        : mix(primary, palette.surface, 0.7),
       primaryGradient: `linear-gradient(120deg, ${primary} 0%, ${palette.accent} 55%, ${HGThemeColorComponent.GRADIENT_END} 100%)`,
       cssPrimary: primary,
-      cssPrimaryHover: isDefault ? palette.primaryHover : mix(primary, palette.textTitle, 0.1),
-      cssPrimaryActive: isDefault ? palette.primaryActive : mix(primary, palette.textTitle, 0.2),
+      cssPrimaryHover: isDefault
+        ? palette.primaryHover
+        : mix(primary, palette.textTitle, 0.1),
+      cssPrimaryActive: isDefault
+        ? palette.primaryActive
+        : mix(primary, palette.textTitle, 0.2),
     };
   }
 }

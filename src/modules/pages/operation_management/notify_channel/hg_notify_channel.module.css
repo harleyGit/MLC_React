@@ -321,9 +321,23 @@
   font-weight: 600;
 }
 
-.reviewRow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--color-border); }
 .reviewCopy { display: grid; gap: 4px; flex: 1 1 280px; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .taskDetail { display: grid; justify-items: start; gap: 8px; padding: 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg-surface); }
+
+/* 复核表格保留原文换行，长变量名和编码不能撑开表格列。 */
+.publishCell {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+}
+.publishHint { color: var(--color-text-secondary); font-size: 12px; }
+.publishWarning { color: var(--color-warning); }
+.publishError { color: var(--color-danger); }
+.publishPagination { margin-top: 12px; }
 
 /* ============ 发送预览弹窗 ============ */
 .previewCard {

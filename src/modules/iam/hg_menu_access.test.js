@@ -26,6 +26,7 @@ test("通知菜单递归过滤无权子项，发送页允许创建者或审批�
   const { hgCanOpenOperation, hgFilterOperationMenu } = hgLoadMenuAccess();
   const items = [{ key: "system", children: [{ key: "system_notify", children: [
     { key: "system_notify_send" }, { key: "system_notify_channel" },
+    { key: "system_notify_template_publish" },
   ] }] }];
   const snapshot = (permission) => ({
     expires_at: new Date(Date.now() + 60_000).toISOString(),
@@ -43,6 +44,15 @@ test("通知菜单递归过滤无权子项，发送页允许创建者或审批�
   assert.equal(hgCanOpenOperation(snapshot(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE), "system_notify_send_records"), false);
   assert.deepEqual(JSON.parse(JSON.stringify(hgFilterOperationMenu(items, snapshot(HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ)))), [{
     key: "system", children: [{ key: "system_notify", children: [{ key: "system_notify_channel" }] }],
+  }]);
+  const templateRead = snapshot(HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ);
+  const templatePublish = snapshot(HG_PERMISSIONS.NOTIFICATION_TEMPLATE_PUBLISH);
+  assert.equal(hgCanOpenOperation(templateRead, "system_notify_template_publish"), true);
+  assert.equal(hgCanOpenOperation(templatePublish, "system_notify_template_publish"), false);
+  assert.equal(hgCanOpenOperation(templatePublish, "system_notify_send"), false);
+  assert.equal(hgCanOpenOperation(snapshot(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE), "system_notify_template_publish"), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(hgFilterOperationMenu(items, templateRead))), [{
+    key: "system", children: [{ key: "system_notify", children: [{ key: "system_notify_template_publish" }] }],
   }]);
   assert.equal(hgFilterOperationMenu(items, snapshot(HG_PERMISSIONS.USER_READ)).length, 0);
 });

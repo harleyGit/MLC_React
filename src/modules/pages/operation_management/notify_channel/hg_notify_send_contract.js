@@ -14,6 +14,13 @@ export function hgPublishableSendTemplate(item) {
     Object.values(item.variablesSchema || {}).every((rule) => rule?.type === "string"));
 }
 
+/** 复核列表仅展示未删除的最新草稿，或已通用发布但尚不可用于站内发送的当前版本。 */
+export function hgIsSendPublishCandidate(item) {
+  return hgPublishableSendTemplate(item) && item.status !== "deleted" &&
+    ((item.publicationStatus === "draft" && item.publishedVersion !== item.version) ||
+      (item.publicationStatus === "published_general" && item.publishedVersion === item.version));
+}
+
 /** 将后端 snake_case 的最新版本快照映射为页面只读发送选项。 */
 export function hgNormalizeSendTemplate(item) {
   return {

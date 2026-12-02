@@ -30,7 +30,6 @@ import HGNotifyChannelVM, {
 import {
   hgBuildSendCommand,
   hgDefaultSendVariables,
-  hgPublishableSendTemplate,
   hgValidateSendInput,
   hgValidateSendSchedule,
 } from "./hg_notify_send_contract.js";
@@ -96,10 +95,8 @@ class HGNotifyChannelPage extends React.Component {
       form: null,
       saving: false,
       // ===== 发送通知任务（模板渲染 + 异步投递） =====
-      templates: [], // 模板列表快照；进入发送页自动读取一次，之后可点“刷新模板”重读。
-      reviewTemplates: [], // 最新草稿快照，单独于已发布版，防止混淆审核和发送内容。
+      templates: [], // 当前发布版快照；进入发送页自动读取一次，之后可点“刷新模板”重读。
       templateCursor: "", // 下一页发布版游标；空字符串表示无更多记录。
-      reviewTemplateCursor: "", // 下一页最新草稿游标；空字符串表示无更多记录。
       templatesLoading: false, // 模板查询请求进行中标记；true 时禁用下拉与刷新，防止重复请求。
       sendForm: {
         templateId: "", // 已选模板 ID；空字符串表示未选择，变量输入区不渲染。
@@ -131,7 +128,6 @@ class HGNotifyChannelPage extends React.Component {
       reviewDetail: null, // 服务端已渲染的待审文案；null 表示尚未查询。
       reviewDetailLoading: false, // 读取审核详情时禁止确认。
       approving: false, // 审批请求进行中禁止重复提交。
-      publishingId: "", // 正在复核发布的模板 ID；空字符串表示无发布请求。
     };
     this.hgMounted = false; // 卸载后丢弃异步请求结果。
     this.hgTemplateSequence = 0; // 模板请求代数，旧列表不得覆盖新选择。
@@ -206,9 +202,7 @@ class HGNotifyChannelPage extends React.Component {
         deliveriesLoading: false,
         refreshing: false,
         templates: [],
-        reviewTemplates: [],
         templateCursor: "",
-        reviewTemplateCursor: "",
         templatesLoading: false,
         task: null,
         taskIdInput: "",
@@ -226,7 +220,6 @@ class HGNotifyChannelPage extends React.Component {
         previewOpen: false,
         sending: false,
         taskLoading: false,
-        publishingId: "",
         taskCancelling: false,
         recipientPickerOpen: false,
         recipientRows: [],
@@ -510,11 +503,11 @@ class HGNotifyChannelPage extends React.Component {
   /* ================= 发送通知任务 ================= */
 
   /**
-   * 查询模板列表：local 返回示例模板，remote 请求 /admin/templates。
+   * 查询发送选择器的模板：local 返回示例模板，remote 只请求已发布快照。
    * options.silent 为 true 时（页面进入自动读取）不弹权限警告与成功提示，加载失败仍如实提示。
    */
   handleQueryTemplates = (options = {}) => {
-    const silent = options.silent === true;
+    const silent = options.silent === true; // 自动查询时不弹权限警告和成功提示。
     if (
       this.state.templatesLoading ||
       this.state.sending ||
@@ -528,29 +521,25 @@ class HGNotifyChannelPage extends React.Component {
     )
       return;
     if (!HGNotifyChannelVM.isRemote()) {
-      const templates = HGNotifyChannelVM.buildDemoTemplates();
+      const templates = HGNotifyChannelVM.buildDemoTemplates(); // 本地模式只展示示例，不读取远端模板。
       this.setState({ templates });
       if (!silent)
         message.success(`已加载 ${templates.length} 个示例模板（本地数据）`);
       return;
     }
-    const sequence = ++this.hgTemplateSequence;
-    const owner = this.hgOwner;
+    const sequence = ++this.hgTemplateSequence; // 请求代数；旧列表不可回填。
+    const owner = this.hgOwner; // 请求所属账号；换账号后不采用旧结果。
     this.setState({ templatesLoading: true });
-    // 草稿列表只用于复核；失败时不能阻断已发布模板进入发送选择器。
-    Promise.allSettled([
-      HGNotifyChannelVM.fetchPublishedTemplates(),
-      HGNotifyChannelVM.fetchTemplates(),
-    ]).then(([publishedResult, reviewResult]) => {
-      if (
-        !this.hgMounted ||
-        owner !== this.hgOwner ||
-        sequence !== this.hgTemplateSequence
-      )
-        return;
-      if (publishedResult.status === "fulfilled") {
-        const templates = publishedResult.value.list; // 当前发布版快照；不以草稿请求成败决定是否更新。
+    return HGNotifyChannelVM.fetchPublishedTemplates()
+      .then(({ list: templates, nextCursor }) => {
+        if (
+          !this.hgMounted ||
+          owner !== this.hgOwner ||
+          sequence !== this.hgTemplateSequence
+        )
+          return;
         const selected = this.state.sendForm.templateId; // 同一发布版刷新不能丢失结果未知请求的幂等键。
+        // 刷新前后的当前版本；只有同一份快照才保留原提交幂等键。
         const previous = this.state.templates.find(
           (item) => item.templateId === selected
         );
@@ -562,71 +551,53 @@ class HGNotifyChannelPage extends React.Component {
           JSON.stringify(previous) !== JSON.stringify(current)
         )
           this.hgRequest = null;
-      }
-      this.setState((state) => ({
-        templatesLoading: false,
-        ...(publishedResult.status === "fulfilled"
-          ? {
-              templates: publishedResult.value.list,
-              templateCursor: publishedResult.value.nextCursor || "",
-              sendForm: HGNotifyChannelVM.isSendable(
-                publishedResult.value.list.find(
-                  (item) =>
-                    item.templateId === state.sendForm.templateId &&
-                    item.version ===
-                      state.templates.find(
-                        (old) => old.templateId === state.sendForm.templateId
-                      )?.version
-                )
-              )
-                ? state.sendForm
-                : { ...state.sendForm, templateId: "", variables: {} },
-            }
-          : {}),
-        ...(reviewResult.status === "fulfilled"
-          ? {
-              reviewTemplates: reviewResult.value.list,
-              reviewTemplateCursor: reviewResult.value.nextCursor || "",
-            }
-          : {}),
-      }));
-      if (publishedResult.status === "fulfilled") {
-        const hasMore =
-          publishedResult.value.nextCursor ||
-          (reviewResult.status === "fulfilled" &&
-            reviewResult.value.nextCursor); // 仅成功的列表可继续翻页。
+        this.setState((state) => ({
+          templatesLoading: false,
+          templates,
+          templateCursor: nextCursor,
+          sendForm: HGNotifyChannelVM.isSendable(
+            templates.find(
+              (item) =>
+                item.templateId === state.sendForm.templateId &&
+                item.version ===
+                  state.templates.find(
+                    (old) => old.templateId === state.sendForm.templateId
+                  )?.version
+            )
+          )
+            ? state.sendForm
+            : { ...state.sendForm, templateId: "", variables: {} },
+        }));
         if (!silent)
           message.success(
-            `已读取 ${publishedResult.value.list.length} 个发布版${
-              hasMore ? "；可按需加载更多" : ""
-            }`
+            `已读取 ${templates.length} 个发布版${nextCursor ? "；可按需加载更多" : ""}`
           );
-      } else {
-        message.error(publishedResult.reason?.message || "已发布模板加载失败");
-      }
-      if (reviewResult.status === "rejected")
-        message.error(reviewResult.reason?.message || "待发布草稿加载失败");
-    });
+      })
+      .catch((error) => {
+        if (
+          this.hgMounted &&
+          owner === this.hgOwner &&
+          sequence === this.hgTemplateSequence
+        ) {
+          this.setState({ templatesLoading: false });
+          message.error(error?.message || "已发布模板加载失败");
+        }
+      });
   };
 
-  /** 两个列表各自按游标加载，不会将最新草稿混入发布版选择器。 */
-  hgLoadMoreTemplates = (published) => {
+  /** 按服务端发布版游标追加选项；不读取草稿或更改已选模板。 */
+  hgLoadMoreTemplates = () => {
     if (
       this.state.templatesLoading ||
       !this.hgRequire(HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ)
     )
       return;
-    const cursor = published
-      ? this.state.templateCursor
-      : this.state.reviewTemplateCursor;
+    const cursor = this.state.templateCursor; // 空游标表示已到末页。
     if (!cursor) return;
-    const owner = this.hgOwner;
-    const sequence = ++this.hgTemplateSequence;
+    const owner = this.hgOwner; // 此页只追加给发起请求的账号。
+    const sequence = ++this.hgTemplateSequence; // 过期的翻页响应不覆盖更新的快照。
     this.setState({ templatesLoading: true });
-    const request = published
-      ? HGNotifyChannelVM.fetchPublishedTemplates(cursor)
-      : HGNotifyChannelVM.fetchTemplates(undefined, cursor);
-    request
+    return HGNotifyChannelVM.fetchPublishedTemplates(cursor)
       .then((page) => {
         if (
           !this.hgMounted ||
@@ -634,19 +605,11 @@ class HGNotifyChannelPage extends React.Component {
           sequence !== this.hgTemplateSequence
         )
           return;
-        this.setState((state) =>
-          published
-            ? {
-                templates: [...state.templates, ...page.list],
-                templateCursor: page.nextCursor,
-                templatesLoading: false,
-              }
-            : {
-                reviewTemplates: [...state.reviewTemplates, ...page.list],
-                reviewTemplateCursor: page.nextCursor,
-                templatesLoading: false,
-              }
-        );
+        this.setState((state) => ({
+          templates: [...state.templates, ...page.list],
+          templateCursor: page.nextCursor,
+          templatesLoading: false,
+        }));
       })
       .catch((error) => {
         if (
@@ -1228,103 +1191,6 @@ class HGNotifyChannelPage extends React.Component {
           message.error(error?.message || "查询发送记录失败");
         }
       });
-  };
-
-  /** 按最新版本发布；仅活动全局超级管理员可自审，失败后保留列表供刷新核对。 */
-  hgPublishTemplate = (template) => {
-    if (
-      !this.hgRequire(HG_PERMISSIONS.NOTIFICATION_TEMPLATE_PUBLISH) ||
-      this.state.publishingId
-    )
-      return;
-    if (
-      !window.confirm(
-        `确认发布模板 ${template.templateName} v${template.version}？仅超级管理员可自审，其他账号须另一人复核。`
-      )
-    )
-      return;
-    const owner = this.hgOwner;
-    this.setState({ publishingId: template.templateId });
-    HGNotifyChannelVM.publishTemplate(template.templateId, template.version)
-      .then(() => {
-        if (this.hgMounted && owner === this.hgOwner) {
-          message.success("模板已发布，请刷新模板列表");
-          this.handleQueryTemplates();
-        }
-      })
-      .catch((error) => {
-        if (this.hgMounted && owner === this.hgOwner)
-          message.error(error?.message || "发布失败，请核对模板版本和创建人");
-      })
-      .finally(() => {
-        if (this.hgMounted && owner === this.hgOwner)
-          this.setState({ publishingId: "" });
-      });
-  };
-
-  /** 模板创建/编辑仍在现有模板页面完成；此处复核合规草稿及仅通用发布的当前版本。 */
-  renderPublishSection = () => {
-    const candidates = this.state.reviewTemplates.filter(
-      (item) =>
-        item.status !== "deleted" &&
-        ((item.publicationStatus === "draft" &&
-          item.publishedVersion !== item.version) ||
-          (item.publicationStatus === "published_general" &&
-            item.publishedVersion === item.version)) &&
-        hgPublishableSendTemplate(item)
-    );
-    return (
-      <HGCardPage
-        title="模板复核发布"
-        extra={
-          <span className={styles.cardExtraText}>
-            仅超级管理员可自审；只可发布符合要求的最新站内纯文本版本
-          </span>
-        }
-      >
-        {candidates.length ? (
-          candidates.map((item) => (
-            <div className={styles.reviewRow} key={item.templateId}>
-              <span>
-                {item.templateName} · {item.templateCode} · v{item.version}
-                {item.publicationStatus === "published_general"
-                  ? " · 仅通用发布，尚不可发送"
-                  : ""}
-              </span>
-              <div className={styles.reviewCopy}>
-                <strong>{item.titleTemplate}</strong>
-                <span>{item.bodyTemplate}</span>
-                <span className={styles.fieldHint}>
-                  变量声明：
-                  {Object.keys(item.variablesSchema || {}).join("、") || "无"}
-                </span>
-              </div>
-              <HGButtonPage
-                disabled={!!this.state.publishingId}
-                loading={this.state.publishingId === item.templateId}
-                onClick={() => this.hgPublishTemplate(item)}
-              >
-                {item.publicationStatus === "published_general"
-                  ? "复核发布供站内发送"
-                  : "复核并发布"}
-              </HGButtonPage>
-            </div>
-          ))
-        ) : (
-          <p className={styles.fieldHint}>
-            当前列表中没有待复核的站内模板；可刷新或加载更多。
-          </p>
-        )}
-        {this.state.reviewTemplateCursor ? (
-          <HGButtonPage
-            loading={this.state.templatesLoading}
-            onClick={() => this.hgLoadMoreTemplates(false)}
-          >
-            加载更多草稿
-          </HGButtonPage>
-        ) : null}
-      </HGCardPage>
-    );
   };
 
   /** 本人任务按主键游标追加卡片；只显示模板、状态与处理进度，不展示接收人或变量。 */
@@ -2016,7 +1882,7 @@ class HGNotifyChannelPage extends React.Component {
       ? "正在读取模板…"
       : sendableCount
       ? "选择已发布站内模板"
-      : "暂无可发送模板，可刷新重试或由有权限的管理员发布";
+      : "暂无可发送模板，可刷新或前往「模板复核发布」";
     return (
       <HGCardPage
         title="发送通知任务"
@@ -2052,7 +1918,7 @@ class HGNotifyChannelPage extends React.Component {
                 <HGButtonPage
                   size="small"
                   loading={templatesLoading}
-                  onClick={() => this.hgLoadMoreTemplates(true)}
+                  onClick={this.hgLoadMoreTemplates}
                 >
                   加载更多
                 </HGButtonPage>
@@ -2062,7 +1928,7 @@ class HGNotifyChannelPage extends React.Component {
               {templatesLoading
                 ? "正在读取服务端模板…"
                 : templates.length
-                ? `已读取 ${templates.length} 个模板，符合发送要求 ${sendableCount} 个；${generalCount ? `其中 ${generalCount} 个仅通用发布，符合站内发送规则的版本须复核发布供站内发送；` : ""}不可发送的模板已标注原因。`
+                ? `已读取 ${templates.length} 个模板，符合发送要求 ${sendableCount} 个；${generalCount ? `其中 ${generalCount} 个仅通用发布，符合站内发送要求的版本可在「模板复核发布」处理；` : ""}不可发送的模板已标注原因。`
                 : !this.hgCan(HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ)
                 ? `当前账号缺少 ${HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ} 权限，无法读取已发布模板；请申请授权。`
                 : "尚未读取到模板，可点击“刷新模板”重试。"}
@@ -2385,7 +2251,6 @@ class HGNotifyChannelPage extends React.Component {
             ) : null}
           </div>
           {this.renderSendSection()}
-          {this.renderPublishSection()}
           {this.renderApprovalSection()}
           {this.renderRecipientPicker()}
           {this.renderSendPreviewModal()}

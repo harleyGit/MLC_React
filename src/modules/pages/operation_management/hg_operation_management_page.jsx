@@ -68,6 +68,10 @@ const HGNotifySendRecordsPage = lazy(() =>
 const HGSystemNotifyTemplatePage = lazy(() =>
   import("./system_notification/hg_system_notify_template_page")
 );
+// 复核页独立加载最新模板；发送页只读取发布快照。
+const HGNotifyTemplatePublishPage = lazy(() =>
+  import("./notify_channel/hg_notify_template_publish_page")
+);
 const HGBilibiliTagPage = lazy(() =>
   import("./bilibili_tag/hg_bilibili_tag_page")
 );
@@ -253,6 +257,7 @@ const PAGE_MAP = {
   system_security_login: SystemSecurityLoginPage,
   system_security_password: SystemSecurityPasswordPage,
   system_notify_template: HGSystemNotifyTemplatePage,
+  system_notify_template_publish: HGNotifyTemplatePublishPage,
   // 发送通知与渠道总览分别进入独立菜单页，共用现有任务校验和渠道组件能力。
   system_notify_send: HGNotifySendPage,
   system_notify_send_records: HGNotifySendRecordsPage,

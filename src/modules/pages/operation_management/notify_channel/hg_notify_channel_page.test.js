@@ -4,13 +4,18 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "@swc/core";
 import React from "react";
+import { hgTableColumns, hgTableProps } from "../../../../components/hg_table/hg_table_contract.js";
+import { hgEvaluateAccess } from "../../../iam/hg_access_evaluator.js";
+import { HG_PERMISSIONS } from "../../../iam/hg_permission_codes.js";
 import {
-  hgBuildSendCommand, hgDefaultSendVariables, hgNormalizeSendTemplate, hgPublishableSendTemplate, hgSendableTemplate,
+  hgBuildSendCommand, hgDefaultSendVariables, hgIsSendPublishCandidate, hgNormalizeSendTemplate, hgSendableTemplate,
   hgValidateSendInput, hgValidateSendSchedule,
 } from "./hg_notify_send_contract.js";
 
+const HGTableStub = () => null; // 只核对真实页面传给 HGTable 的行和列，不渲染浏览器 DOM。
+
 /** 在内存中编译真实页面；网络和 UI 组件均用无副作用替身。 */
-function hgLoadPage(file, api, messages = []) {
+function hgLoadPage(file, api, messages = [], { currentUser = () => "ADMIN", confirm = () => true } = {}) {
   const source = readFileSync(new URL(file, import.meta.url), "utf8");
   const code = transformSync(source, {
     filename: file, jsc: { parser: { syntax: "ecmascript", jsx: true }, target: "es2022" },
@@ -19,26 +24,28 @@ function hgLoadPage(file, api, messages = []) {
   const module = { exports: {} };
   runInNewContext(code, {
     module, exports: module.exports, React,
-    window: { addEventListener() {}, removeEventListener() {}, confirm: () => true },
+    window: { addEventListener() {}, removeEventListener() {}, confirm },
     require(path) {
       if (path === "react") return React;
-      if (path === "./hg_notify_channel_page") return { __esModule: true, default: hgLoadPage("./hg_notify_channel_page.jsx", api, messages) };
+      if (path === "./hg_notify_channel_page") return {
+        __esModule: true, default: hgLoadPage("./hg_notify_channel_page.jsx", api, messages, { currentUser, confirm }),
+      };
       if (path === "./hg_notify_channel_vm") return {
         __esModule: true, default: api, CHANNEL_DATA_SOURCE: "remote",
         CHANNEL_PRIORITY_OPTIONS: [], RETRY_LADDER: [], TEMPLATE_CATEGORY_LABELS: {},
       };
       if (path.endsWith("hg_iam_provider")) return { HGIAMContext: React.createContext(null) };
-      if (path.endsWith("hg_iam_session")) return { hgCurrentIAMUser: () => "ADMIN" };
+      if (path.endsWith("hg_iam_session")) return { hgCurrentIAMUser: currentUser };
+      if (path.endsWith("hg_access_evaluator")) return { hgEvaluateAccess };
+      if (path.endsWith("hg_permission_codes")) return { HG_PERMISSIONS };
       if (path.endsWith("hg_message_page")) return { hgMessage: {
         error: (text) => messages.push(text), warning: (text) => messages.push(text),
         success: (text) => messages.push(text),
       } };
-       if (path.endsWith("hg_permission_codes")) return { HG_PERMISSIONS: {
-         USER_READ: "user:directory:read", NOTIFICATION_SEND_READ: "notification:send:read",
-         NOTIFICATION_TEMPLATE_READ: "notification:template:read",
-       } };
+      if (path.endsWith("hg_table_contract.js")) return { hgTableColumns, hgTableProps };
+      if (path.endsWith("hg_table_page")) return { __esModule: true, default: HGTableStub };
       if (path === "./hg_notify_send_contract.js") return {
-        hgBuildSendCommand, hgDefaultSendVariables, hgPublishableSendTemplate,
+        hgBuildSendCommand, hgDefaultSendVariables, hgIsSendPublishCandidate,
         hgValidateSendInput, hgValidateSendSchedule,
       };
       if (path.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
@@ -58,67 +65,248 @@ function hgInstance(Type, props) {
   return page;
 }
 
-test("接口返回通用发布版时下拉展示不可发送原因，并提供站内发送复核入口", () => {
+/** 捕获自动触发的真实查询，测试等待请求完成而不是猜测异步调度顺序。 */
+function hgCollectTemplateReads(page, method = "hgLoadTemplates") {
+  const requests = [];
+  const load = page[method];
+  page[method] = (...args) => {
+    const request = load(...args);
+    requests.push(request);
+    return request;
+  };
+  return requests;
+}
+
+/** 使用真实的权限求值逻辑；默认只提供测试用的全局授权和账号。 */
+function hgReadyIAM(permissions, userId = "ADMIN") {
+  return { status: "ready", snapshot: {
+    user_id: userId,
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    grants: permissions.map((permission) => ({ permission, scope_type: "global", scope_id: "" })),
+  } };
+}
+
+/** 供复核页使用的通用发布版；其他状态按用例覆盖。 */
+const hgGeneralTemplate = hgNormalizeSendTemplate({
+  id: "7", template_code: "system.notice", name: "系统通知", category: "system",
+  status: "published", version: 2, published_version: 2, publication_status: "published_general",
+  title_template: "系统通知", body_template: "正文\n请查收 {{name}}",
+  variables_schema: { name: { type: "string" } },
+  action_type: "none", action_config: {}, channels: ["in_app"],
+});
+
+/** 读取真实复核页的表格及行操作，不依赖卡片中其它内容的顺序。 */
+function hgPublishTable(page) {
+  const table = React.Children.toArray(page.render().props.children).find((child) => child.type === HGTableStub);
+  assert.ok(table, "复核列表应使用 HGTable");
+  return table.props;
+}
+
+test("发送下拉给出通用发布版不可发送的原因，并提示前往独立复核页面", () => {
   const Type = hgLoadPage("./hg_notify_send_page.jsx", { isRemote: () => true, isSendable: hgSendableTemplate });
   const page = hgInstance(Type, Type.defaultProps);
-  const general = {
-    templateId: "7", templateCode: "system.notice", templateName: "通用通知",
-    category: "system", status: "published", version: 2, publishedVersion: 2,
-    publicationStatus: "published_general", actionType: "none", actionConfig: {},
-    variablesSchema: {}, channels: ["in_app"],
-  };
-  page.setState({ templates: [general, { ...general, templateId: "8", templateName: "另一个通用通知" }],
-    reviewTemplates: [general] });
-  assert.equal(hgSendableTemplate(general), false);
+  page.setState({ templates: [hgGeneralTemplate, { ...hgGeneralTemplate, templateId: "8", templateName: "另一个通用通知" }] });
+  assert.equal(hgSendableTemplate(hgGeneralTemplate), false);
   const selector = page.renderSendSection().props.children[1].props.children[0].props.children[1].props.children[0];
   assert.equal(selector.props.options.length, 2);
   assert.ok(selector.props.options.every((item) => item.disabled && /通用发布/.test(item.label)));
-  assert.match(page.renderSendSection().props.children[1].props.children[0].props.children[2].props.children, /2 个仅通用发布/);
-  assert.equal(page.renderPublishSection().props.children[0][0].props.children[2].props.children, "复核发布供站内发送");
-  page.setState({ reviewTemplates: [{ ...general, status: "draft", version: 3, publicationStatus: "draft" }] });
-  assert.equal(page.renderPublishSection().props.children[0].length, 1, "新草稿仍允许进入原有复核列表");
+  const hint = page.renderSendSection().props.children[1].props.children[0].props.children[2];
+  assert.match(hint.props.children, /2 个仅通用发布.*模板复核发布/);
+  assert.ok(!page.render().props.children.some((child) => child?.props?.title === "模板复核发布"));
 });
 
-test("两个通用发布快照经站内发送复核后，只有获准版本可被选择", async () => {
-  const raw = {
-    id: "7", template_code: "system.notice", name: "系统通知", category: "system",
-    status: "published", version: 2, published_version: 2, publication_status: "published_general",
-    title_template: "系统通知", body_template: "正文", variables_schema: {},
-    action_type: "none", action_config: {}, channels: ["in_app"],
-  };
-  let upgraded = false;
+test("独立复核页提交所见版本后，重新进入发送页只允许选择获准的站内发送版", async () => {
+  let currentTemplate = hgGeneralTemplate;
   const calls = [];
+  const templateReads = [];
   const api = {
     isRemote: () => true, isSendable: hgSendableTemplate,
-    fetchPublishedTemplates: async () => ({
-      list: [hgNormalizeSendTemplate({ ...raw, publication_status: upgraded ? "published" : "published_general" }),
-        hgNormalizeSendTemplate({ ...raw, id: "8", name: "另一条系统通知" })],
-      nextCursor: "",
-    }),
-    fetchTemplates: async () => ({
-      list: [hgNormalizeSendTemplate({ ...raw, publication_status: upgraded ? "published" : "published_general" })],
-      nextCursor: "",
-    }),
-    publishTemplate: async (id, version) => { calls.push({ id, version }); upgraded = true; },
+    fetchPublishedTemplates: async () => {
+      templateReads.push("published");
+      return { list: [currentTemplate, { ...hgGeneralTemplate, templateId: "8" }], nextCursor: "" };
+    },
+    fetchTemplates: async () => {
+      templateReads.push("latest");
+      return { list: [currentTemplate], nextCursor: "" };
+    },
+    publishTemplate: async (id, version) => {
+      calls.push({ id, version });
+      currentTemplate = { ...currentTemplate, publicationStatus: "published" };
+    },
   };
-  const Type = hgLoadPage("./hg_notify_send_page.jsx", api);
-  const page = hgInstance(Type, Type.defaultProps);
-  page.hgMounted = true;
-  page.hgOwner = "ADMIN";
-  page.hgCan = () => true;
-  page.hgRequire = () => true;
-  page.handleQueryTemplates({ silent: true });
-  await new Promise((resolve) => globalThis.setImmediate(resolve));
-  const options = () => page.renderSendSection().props.children[1].props.children[0].props.children[1].props.children[0].props.options;
-  assert.equal(page.state.templates.length, 2);
-  assert.ok(options().every((item) => item.disabled));
-  page.renderPublishSection().props.children[0][0].props.children[2].props.onClick();
-  await new Promise((resolve) => globalThis.setImmediate(resolve));
-  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ id: "7", version: 2 }]);
-  assert.equal(options()[0].disabled, false);
-  assert.equal(options()[1].disabled, true);
-  page.handleSelectTemplate("7");
-  assert.equal(page.getSelectedTemplate().templateId, "7");
+  const sendType = hgLoadPage("./hg_notify_send_page.jsx", api);
+  const sendContext = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ, HG_PERMISSIONS.NOTIFICATION_SEND_CREATE]);
+  const options = (page) => page.renderSendSection().props.children[1].props.children[0].props.children[1].props.children[0].props.options;
+  const sendBefore = hgInstance(sendType, sendType.defaultProps);
+  sendBefore.context = sendContext;
+  const beforeReads = hgCollectTemplateReads(sendBefore, "handleQueryTemplates");
+  sendBefore.componentDidMount();
+  await beforeReads[0];
+  assert.equal(options(sendBefore).length, 2);
+  assert.ok(options(sendBefore).every((item) => item.disabled));
+  sendBefore.componentWillUnmount();
+
+  const publishType = hgLoadPage("./hg_notify_template_publish_page.jsx", api);
+  const publish = hgInstance(publishType, {});
+  publish.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ, HG_PERMISSIONS.NOTIFICATION_TEMPLATE_PUBLISH]);
+  const reviewReads = hgCollectTemplateReads(publish);
+  publish.componentDidMount();
+  await reviewReads[0];
+  const table = hgPublishTable(publish);
+  const action = table.columns.find((column) => column.key === "actions").render(null, table.dataSource[0]);
+  assert.equal(action.props.children, "复核发布供站内发送");
+  await action.props.onClick();
+  assert.deepEqual(calls, [{ id: "7", version: 2 }]);
+  assert.equal(hgPublishTable(publish).dataSource.length, 0, "发布成功后自动刷新，已发布版本退出复核列表");
+  publish.componentWillUnmount();
+
+  const sendAfter = hgInstance(sendType, sendType.defaultProps);
+  sendAfter.context = sendContext;
+  const afterReads = hgCollectTemplateReads(sendAfter, "handleQueryTemplates");
+  sendAfter.componentDidMount();
+  await afterReads[0];
+  assert.deepEqual(templateReads, ["published", "latest", "latest", "published"]);
+  assert.equal(options(sendAfter)[0].disabled, false);
+  assert.equal(options(sendAfter)[1].disabled, true);
+  sendAfter.handleSelectTemplate("7");
+  assert.equal(sendAfter.getSelectedTemplate().templateId, "7");
+  sendAfter.componentWillUnmount();
+});
+
+test("复核表保留最新草稿的文案、版本和变量声明，无候选的首屏仍可继续翻页", async () => {
+  const cursors = [];
+  let fail = false;
+  const draft = { ...hgGeneralTemplate, version: 3, publicationStatus: "draft" };
+  const api = {
+    isRemote: () => true,
+    fetchTemplates: async (_, cursor) => {
+      cursors.push(cursor);
+      if (fail) throw new Error("模板列表暂不可用");
+      return cursor ? { list: [draft], nextCursor: "" } : {
+        list: [
+          { ...hgGeneralTemplate, status: "deleted" },
+          { ...hgGeneralTemplate, channels: ["in_app", "email"] },
+          { ...hgGeneralTemplate, version: 3 },
+          { ...hgGeneralTemplate, publicationStatus: "published" },
+          { ...hgGeneralTemplate, publicationStatus: "draft" },
+        ],
+        nextCursor: "20",
+      };
+    },
+  };
+  const Type = hgLoadPage("./hg_notify_template_publish_page.jsx", api);
+  const page = hgInstance(Type, {});
+  const reads = hgCollectTemplateReads(page);
+  page.context = { status: "loading", snapshot: null };
+  page.componentDidMount();
+  assert.deepEqual(cursors, [], "IAM 就绪前不读取模板");
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ, HG_PERMISSIONS.NOTIFICATION_TEMPLATE_PUBLISH]);
+  page.componentDidUpdate();
+  await reads[0];
+  assert.equal(hgPublishTable(page).dataSource.length, 0);
+  const loadMore = page.render().props.children.at(-1).props.children;
+  await loadMore.props.onClick();
+  assert.deepEqual(cursors, ["", "20"]);
+  const table = hgPublishTable(page);
+  assert.equal(table.rowKey, "templateId");
+  assert.equal(table.pagination, false);
+  assert.equal(table.dataSource.length, 1);
+  const [row] = table.dataSource;
+  assert.equal(row.version, 3);
+  const copy = table.columns.find((column) => column.key === "copy").render(null, row);
+  assert.equal(copy.props.children[0].props.children, draft.titleTemplate);
+  assert.equal(copy.props.children[1].props.children, draft.bodyTemplate);
+  assert.equal(copy.props.children[2].props.children.join(""), "变量声明：name");
+  assert.equal(table.columns.at(-1).render(null, row).props.children, "复核并发布");
+  assert.equal(page.render().props.children.at(-1), null, "游标耗尽后不展示加载更多");
+
+  const refresh = page.render().props.extra.props.onClick;
+  fail = true;
+  await refresh();
+  assert.equal(hgPublishTable(page).dataSource[0], draft, "列表刷新失败时保留原候选");
+  const alert = page.render().props.children.find((child) => child?.props?.role === "alert");
+  assert.equal(alert.props.children, "模板列表暂不可用");
+  fail = false;
+  await refresh();
+  assert.equal(hgPublishTable(page).dataSource.length, 0);
+  assert.deepEqual(cursors, ["", "20", "", ""], "刷新和重试均从首屏重新读取");
+  page.componentWillUnmount();
+});
+
+test("复核页分别校验读取和发布权限，取消确认或重复点击不会提交", async () => {
+  let confirm = false;
+  let confirmed = 0;
+  let reads = 0;
+  let writes = 0;
+  let rejectPublish;
+  const messages = [];
+  const Type = hgLoadPage("./hg_notify_template_publish_page.jsx", {
+    isRemote: () => true,
+    fetchTemplates: async () => { reads += 1; return { list: [hgGeneralTemplate], nextCursor: "" }; },
+    publishTemplate: () => {
+      writes += 1;
+      return new Promise((_, reject) => { rejectPublish = reject; });
+    },
+  }, messages, { confirm: () => { confirmed += 1; return confirm; } });
+  const page = hgInstance(Type, {});
+  const requests = hgCollectTemplateReads(page);
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_TEMPLATE_PUBLISH]);
+  page.componentDidMount();
+  assert.equal(page.render().props.role, "alert");
+  assert.equal(reads, 0);
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ]);
+  page.componentDidUpdate();
+  await requests[0];
+  const readOnly = hgPublishTable(page);
+  assert.equal(readOnly.columns.at(-1).render(null, hgGeneralTemplate), "—");
+  await page.hgPublishTemplate(hgGeneralTemplate);
+  assert.equal(confirmed, 0);
+  assert.equal(writes, 0);
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ, HG_PERMISSIONS.NOTIFICATION_TEMPLATE_PUBLISH]);
+  await page.hgPublishTemplate(hgGeneralTemplate);
+  assert.equal(confirmed, 1);
+  assert.equal(writes, 0);
+  confirm = true;
+  const pending = page.hgPublishTemplate(hgGeneralTemplate);
+  await page.hgPublishTemplate(hgGeneralTemplate);
+  assert.equal(confirmed, 2);
+  assert.equal(writes, 1);
+  const table = hgPublishTable(page);
+  assert.equal(table.columns.at(-1).render(null, hgGeneralTemplate).props.loading, true);
+  rejectPublish(new Error("请由另一名管理员复核"));
+  await pending;
+  assert.deepEqual(messages, ["请由另一名管理员复核"]);
+  assert.equal(reads, 1, "发布失败不刷新或移除原行");
+  assert.equal(hgPublishTable(page).dataSource[0], hgGeneralTemplate);
+  page.componentWillUnmount();
+});
+
+test("切换到新账号时旧复核响应不会回填，也不会解除新请求的加载状态", async () => {
+  let owner = "ADMIN";
+  const resolvePages = [];
+  const Type = hgLoadPage("./hg_notify_template_publish_page.jsx", {
+    isRemote: () => true,
+    fetchTemplates: () => new Promise((resolve) => resolvePages.push(resolve)),
+  }, [], { currentUser: () => owner });
+  const page = hgInstance(Type, {});
+  const requests = hgCollectTemplateReads(page);
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ]);
+  page.componentDidMount();
+  owner = "OTHER";
+  page.hgOnAuthChanged();
+  assert.equal(page.render().props.role, "alert", "另一账号不能沿用旧 IAM 快照");
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ], owner);
+  page.componentDidUpdate();
+  resolvePages[0]({ list: [hgGeneralTemplate], nextCursor: "旧游标" });
+  await requests[0];
+  assert.equal(hgPublishTable(page).loading, true);
+  assert.equal(hgPublishTable(page).dataSource.length, 0);
+  const replacement = { ...hgGeneralTemplate, templateId: "12" };
+  resolvePages[1]({ list: [replacement], nextCursor: "" });
+  await requests[1];
+  assert.equal(hgPublishTable(page).loading, false);
+  assert.equal(hgPublishTable(page).dataSource[0], replacement);
+  page.componentWillUnmount();
 });
 
 test("投递列表请求失败时渠道仍展示服务端渠道卡片，发送表单不再出现在渠道页", async () => {
@@ -173,8 +361,9 @@ test("模板下拉按 title_template 展示，选择后回填默认变量并显�
   assert.match(JSON.stringify(summary), /您好 小明/);
 });
 
-test("草稿请求失败不影响已发布模板进入发送单选", async () => {
+test("已发布模板刷新失败保留原来的发送选项和选中版本", async () => {
   const errors = [];
+  let fail = false;
   const template = {
     templateId: "9007199254740993", templateCode: "system.notice", templateName: "站内通知",
     version: 2, status: "published", publishedVersion: 2, publicationStatus: "published", category: "system",
@@ -183,23 +372,26 @@ test("草稿请求失败不影响已发布模板进入发送单选", async () =>
   };
   const Type = hgLoadPage("./hg_notify_send_page.jsx", {
     isRemote: () => true, isSendable: hgSendableTemplate,
-    fetchPublishedTemplates: async () => ({ list: [template], nextCursor: "" }),
-    fetchTemplates: async () => { throw new Error("草稿接口不可用"); },
+    fetchPublishedTemplates: async () => {
+      if (fail) throw new Error("已发布模板接口不可用");
+      return { list: [template], nextCursor: "" };
+    },
   }, errors);
   const page = hgInstance(Type, Type.defaultProps);
   page.hgMounted = true;
   page.hgOwner = "ADMIN";
   page.hgCan = () => true;
-  page.handleQueryTemplates({ silent: true });
-  await new Promise((resolve) => globalThis.setImmediate(resolve));
+  await page.handleQueryTemplates({ silent: true });
   assert.equal(page.state.templatesLoading, false);
   assert.equal(page.state.templates.length, 1);
-  assert.equal(page.state.reviewTemplates.length, 0);
   assert.deepEqual(JSON.parse(JSON.stringify(page.renderSendSection().props.children[1].props.children[0].props.children[1].props.children[0].props.options)),
     [{ value: template.templateId, label: "服务通知（system.notice · v2）", disabled: false }]);
   page.handleSelectTemplate(template.templateId);
+  fail = true;
+  await page.handleQueryTemplates({ silent: true });
   assert.equal(page.getSelectedTemplate().templateId, template.templateId);
-  assert.ok(errors.some((text) => text.includes("草稿接口不可用")));
+  assert.equal(page.state.templatesLoading, false);
+  assert.deepEqual(errors, ["已发布模板接口不可用"]);
 });
 
 test("缺少模板读取权限时，发送页提示授权而非误报无已发布模板", () => {
@@ -315,10 +507,12 @@ test("发送页只显示任务和审批区域，挂载时不请求渠道与投�
   };
   const Type = hgLoadPage("./hg_notify_send_page.jsx", api);
   const page = hgInstance(Type, Type.defaultProps);
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE]);
   page.componentDidMount();
   assert.deepEqual(calls, []);
   const children = page.render().props.children;
   assert.ok(children.some((child) => child?.props?.title === "发送通知任务"));
+  assert.ok(children.some((child) => child?.props?.title === "双人审批"));
   assert.ok(!children.some((child) => child?.props?.title === "渠道总览"));
   page.componentWillUnmount();
 });
