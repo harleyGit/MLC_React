@@ -1,5 +1,6 @@
 import React from "react";
 import styles from "./hg_table.module.css";
+import HGEmptyState from "../hg_empty_state/hg_empty_state.jsx";
 import { syncHorizontalScroll } from "./hg_table_scroll.js";
 import { hgStartDrag, hgMoveDrag } from "../hg_drag_scroll/hg_drag_scroll.js";
 import {
@@ -349,6 +350,8 @@ class HGTablePage extends React.Component {
     renderRowAction: undefined,
     /** 斑马纹分组序号，默认 undefined 使用数据行号；返回相同序号可让父子行共用底色。 @type {((record: any, index: number) => number)|undefined} */
     getRowStripeIndex: undefined,
+    /** 空态占位节点，默认 undefined 使用内置插画空态；传入 ReactNode 可覆盖。 @type {React.ReactNode|undefined} */
+    empty: undefined,
     /** 根容器附加样式类，默认空字符串，仅保留组件样式。 */
     className: "",
   };
@@ -856,6 +859,19 @@ class HGTablePage extends React.Component {
   };
 
   /**
+   * 渲染空态占位图。
+   * 职责：无数据时用统一插画替代裸文本；调用方可通过 empty 覆盖，默认使用内置 HGEmptyState。
+   */
+  renderEmpty = (totalWidth) => {
+    const { empty } = this.props;
+    return (
+      <div className={styles.emptyCell} style={{ minWidth: totalWidth }}>
+        {empty ?? <HGEmptyState text="暂无数据" />}
+      </div>
+    );
+  };
+
+  /**
    * 渲染表头。
    */
   renderHeader = () => {
@@ -906,7 +922,7 @@ class HGTablePage extends React.Component {
     if (items.length === 0) {
       return (
         <div className={styles.bodyWrap} style={this.props.scroll?.y || this.hgUsesContainerHeight() ? { height: bodyHeight } : undefined} ref={this.scrollRef} onScroll={this.handleSectionScroll} {...this.hgBodyDragProps()}>
-          <div className={styles.emptyCell} style={{ minWidth: totalWidth }}>暂无数据</div>
+          {this.renderEmpty(totalWidth)}
         </div>
       );
     }
@@ -1048,7 +1064,7 @@ class HGTablePage extends React.Component {
     if (totalCount === 0) {
       return (
         <div className={styles.bodyWrap} style={this.props.scroll?.y || this.hgUsesContainerHeight() ? { height: bodyHeight } : undefined} ref={this.scrollRef} onScroll={this.handleScroll} {...this.hgBodyDragProps()}>
-          <div className={styles.emptyCell} style={{ minWidth: totalWidth }}>暂无数据</div>
+          {this.renderEmpty(totalWidth)}
         </div>
       );
     }
@@ -1128,7 +1144,7 @@ class HGTablePage extends React.Component {
           onScroll={this.handleAutoRowHeightScroll}
           {...this.hgBodyDragProps()}
         >
-          <div className={styles.emptyCell} style={{ minWidth: totalWidth }}>暂无数据</div>
+          {this.renderEmpty(totalWidth)}
         </div>
       );
     }

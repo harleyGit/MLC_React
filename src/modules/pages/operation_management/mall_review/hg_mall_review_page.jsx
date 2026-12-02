@@ -1,6 +1,7 @@
 import React, { Component } from "react";
 import HGButtonPage from "../../../../components/hg_button/hg_button_page";
 import HGCollectionView from "../../../../components/hg_collection_view/hg_collection_view";
+import HGEmptyState from "../../../../components/hg_empty_state/hg_empty_state.jsx";
 import { normalizeVideoCoverUrl } from "../../bilibili/hg_bili_media_url.js";
 import { HGFormatCoin } from "../../mall/hg_mall_amount.js";
 import HGMallVM from "../../mall/hg_mall_vm.js";
@@ -12,7 +13,8 @@ const HG_REVIEW_CONFIG = {
     description: "审核商家入驻申请；申请人不能审核自己的商家申请。",
     ariaLabel: "待审核商家列表",
     load: (cursor) => HGMallVM.pendingMerchants(cursor),
-    review: (item, approve) => HGMallVM.reviewMerchant(item.merchantId, approve),
+    review: (item, approve) =>
+      HGMallVM.reviewMerchant(item.merchantId, approve),
     getKey: (item) => item.merchantId,
     success: (approve) => (approve ? "商家已通过审核" : "商家申请已拒绝"),
   },
@@ -27,7 +29,8 @@ const HG_REVIEW_CONFIG = {
   },
   media: {
     title: "已上架商品补图审核",
-    description: "每张图片独立审核；通过后加入公开商品图片，不改变商品上架与订单状态。",
+    description:
+      "每张图片独立审核；通过后加入公开商品图片，不改变商品上架与订单状态。",
     ariaLabel: "已上架商品补图审核列表",
     load: (cursor) => HGMallVM.pendingMedia(cursor),
     review: (item, approve) => HGMallVM.reviewMedia(item.imageURL, approve),
@@ -41,7 +44,8 @@ const HG_REVIEW_CONFIG = {
     load: (cursor) => HGMallVM.pendingEdits(cursor),
     review: (item, approve) => HGMallVM.reviewEdit(item.productId, approve),
     getKey: (item) => item.productId,
-    success: (approve) => (approve ? "商品资料修改已公开" : "商品资料修改已拒绝"),
+    success: (approve) =>
+      approve ? "商品资料修改已公开" : "商品资料修改已拒绝",
   },
 };
 
@@ -97,7 +101,11 @@ class HGMallReviewListPage extends Component {
     const config = this.getConfig();
     const sequence = ++this.requestSequence;
     this.retryRequest = { cursor, append };
-    this.setState({ loading: true, error: "", notice: append ? this.state.notice : "" });
+    this.setState({
+      loading: true,
+      error: "",
+      notice: append ? this.state.notice : "",
+    });
     try {
       const page = this.normalizePage(await config.load(cursor), cursor);
       if (!this.mounted || sequence !== this.requestSequence) return;
@@ -109,10 +117,13 @@ class HGMallReviewListPage extends Component {
       }));
     } catch (error) {
       if (this.mounted && sequence === this.requestSequence) {
-        this.setState({ error: error?.message || "商城审核列表加载失败，请重试" });
+        this.setState({
+          error: error?.message || "商城审核列表加载失败，请重试",
+        });
       }
     } finally {
-      if (this.mounted && sequence === this.requestSequence) this.setState({ loading: false });
+      if (this.mounted && sequence === this.requestSequence)
+        this.setState({ loading: false });
     }
   };
 
@@ -153,7 +164,12 @@ class HGMallReviewListPage extends Component {
     return (
       <div className={styles.imageGrid}>
         {imageURLs.map((imageURL) => (
-          <img key={imageURL} src={normalizeVideoCoverUrl(imageURL)} alt={alt} loading="lazy" />
+          <img
+            key={imageURL}
+            src={normalizeVideoCoverUrl(imageURL)}
+            alt={alt}
+            loading="lazy"
+          />
         ))}
       </div>
     );
@@ -170,7 +186,9 @@ class HGMallReviewListPage extends Component {
   renderProductDetails = (item) => (
     <div className={styles.details}>
       <h3>{item.title || "未命名商品"}</h3>
-      <p>店铺：{item.shopName || "—"} · 商品 ID：{item.productId || "—"}</p>
+      <p>
+        店铺：{item.shopName || "—"} · 商品 ID：{item.productId || "—"}
+      </p>
       <p>价格：{HGFormatCoin(item.amount)} M币</p>
       <p>简介：{item.summary || "—"}</p>
       <p className={styles.multiline}>介绍：{item.description || "—"}</p>
@@ -181,15 +199,22 @@ class HGMallReviewListPage extends Component {
   renderMediaDetails = (item) => (
     <div className={styles.details}>
       <h3>{item.title || "未命名商品"}</h3>
-      <p>店铺：{item.shopName || "—"} · 商品 ID：{item.productId || "—"}</p>
-      {this.renderImages(item.imageURL ? [item.imageURL] : [], `${item.title || "商品"} 待审补图`)}
+      <p>
+        店铺：{item.shopName || "—"} · 商品 ID：{item.productId || "—"}
+      </p>
+      {this.renderImages(
+        item.imageURL ? [item.imageURL] : [],
+        `${item.title || "商品"} 待审补图`
+      )}
     </div>
   );
 
   renderEditDetails = (item) => (
     <div className={styles.details}>
       <h3>{item.title || "未命名商品"}</h3>
-      <p>店铺：{item.shopName || "—"} · 商品 ID：{item.productId || "—"}</p>
+      <p>
+        店铺：{item.shopName || "—"} · 商品 ID：{item.productId || "—"}
+      </p>
       <p>新简介：{item.summary || "—"}</p>
       <p className={styles.multiline}>新介绍：{item.description || "—"}</p>
     </div>
@@ -210,10 +235,22 @@ class HGMallReviewListPage extends Component {
       <article className={styles.reviewCard}>
         {detailRenderers[this.props.reviewType](item)}
         <div className={styles.actions}>
-          <HGButtonPage type="primary" loading={reviewing} disabled={!!this.state.reviewingKey}
-            onClick={() => this.reviewItem(item, true)}>通过</HGButtonPage>
-          <HGButtonPage danger loading={reviewing} disabled={!!this.state.reviewingKey}
-            onClick={() => this.reviewItem(item, false)}>拒绝</HGButtonPage>
+          <HGButtonPage
+            type="primary"
+            loading={reviewing}
+            disabled={!!this.state.reviewingKey}
+            onClick={() => this.reviewItem(item, true)}
+          >
+            通过
+          </HGButtonPage>
+          <HGButtonPage
+            danger
+            loading={reviewing}
+            disabled={!!this.state.reviewingKey}
+            onClick={() => this.reviewItem(item, false)}
+          >
+            拒绝
+          </HGButtonPage>
         </div>
       </article>
     );
@@ -224,10 +261,18 @@ class HGMallReviewListPage extends Component {
       {this.state.error && (
         <p className={styles.error} role="alert">
           {this.state.error}
-          {this.retryRequest && <button type="button" onClick={this.retryLoad}>重试加载</button>}
+          {this.retryRequest && (
+            <button type="button" onClick={this.retryLoad}>
+              重试加载
+            </button>
+          )}
         </p>
       )}
-      {this.state.notice && <p className={styles.notice} role="status">{this.state.notice}</p>}
+      {this.state.notice && (
+        <p className={styles.notice} role="status">
+          {this.state.notice}
+        </p>
+      )}
     </>
   );
 
@@ -235,14 +280,15 @@ class HGMallReviewListPage extends Component {
     const config = this.getConfig();
     const busy = this.state.loading || !!this.state.reviewingKey;
     return (
-      <section className={styles.container} aria-labelledby={`hg-${this.props.reviewType}-review-title`}>
+      <section
+        className={styles.container}
+        aria-labelledby={`hg-${this.props.reviewType}-review-title`}
+      >
         <header className={styles.header}>
-          <div>
-            <span>MLC MALL REVIEW</span>
-            <h2 id={`hg-${this.props.reviewType}-review-title`}>{config.title}</h2>
-            <p>{config.description}</p>
-          </div>
-          <HGButtonPage disabled={busy} onClick={() => this.loadPage("", false)}>刷新</HGButtonPage>
+          <h2 id={`hg-${this.props.reviewType}-review-title`}>
+            {config.title}
+          </h2>
+          <p>{config.description}</p>
         </header>
         {this.renderFeedback()}
         <HGCollectionView
@@ -254,6 +300,7 @@ class HGMallReviewListPage extends Component {
           resetKey={this.state.resetKey}
           onLoadMore={() => this.loadPage(this.state.nextCursor, true)}
           onRefresh={() => this.loadPage("", false)}
+          empty={<HGEmptyState text="暂无待审核内容" description="顶部下拉可刷新" />}
           ariaLabel={config.ariaLabel}
         />
       </section>
@@ -263,17 +310,25 @@ class HGMallReviewListPage extends Component {
 
 /** 四个菜单分别挂载独立类组件，使菜单切换时列表状态和请求生命周期互不干扰。 */
 export class HGPendingMerchantReviewPage extends Component {
-  render() { return <HGMallReviewListPage reviewType="merchant" />; }
+  render() {
+    return <HGMallReviewListPage reviewType="merchant" />;
+  }
 }
 
 export class HGPendingProductReviewPage extends Component {
-  render() { return <HGMallReviewListPage reviewType="product" />; }
+  render() {
+    return <HGMallReviewListPage reviewType="product" />;
+  }
 }
 
 export class HGPendingMediaReviewPage extends Component {
-  render() { return <HGMallReviewListPage reviewType="media" />; }
+  render() {
+    return <HGMallReviewListPage reviewType="media" />;
+  }
 }
 
 export class HGPendingEditReviewPage extends Component {
-  render() { return <HGMallReviewListPage reviewType="edit" />; }
+  render() {
+    return <HGMallReviewListPage reviewType="edit" />;
+  }
 }

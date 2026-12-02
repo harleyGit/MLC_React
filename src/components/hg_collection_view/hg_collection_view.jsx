@@ -38,6 +38,7 @@ const HG_PULL_THRESHOLD = 70; // 触摸从顶部下拉超过此像素数才刷�
  * @property {string|number} [pageKey] 展示页身份；变化时仅回到顶部并保留高度缓存。
  * @property {string} [ariaLabel="列表"] 辅助技术读取的列表名称，业务页面应按场景覆盖。
  * @property {React.ReactNode} [emptyText="暂无数据"] 无记录且未加载时的占位内容。
+ * @property {React.ReactNode} [empty] 无记录且未加载时的占位图/节点；传入后优先于 emptyText 展示。
  * @property {React.ReactNode} [loadedText="已加载全部订单"] 非分页列表全部加载完成后的提示。
  * @property {(item: any, index: number) => React.Key} getKey 必传，无默认值；返回稳定业务主键，重排和复用时用于隔离子组件状态。
  * @property {(item: any, index: number) => React.ReactNode} renderCell 必传，无默认值；将一条数据渲染为卡片，行高由实际内容测量。
@@ -98,6 +99,8 @@ export default class HGCollectionView extends React.Component {
     ariaLabel: "列表",
     /** 无记录且未加载时的占位文案，默认“暂无数据”。 @type {React.ReactNode} */
     emptyText: "暂无数据",
+    /** 无记录且未加载时的占位图/节点，默认 undefined 回落到 emptyText；传入 ReactNode 可展示插画空态。 @type {React.ReactNode} */
+    empty: undefined,
     /** 非分页列表全部加载完成后的提示，默认沿用订单场景文案。 @type {React.ReactNode} */
     loadedText: "已加载全部订单",
     /** 自然高度模式的最小列宽（px）；默认 undefined 保持单列，传入后按 auto-fill 自动分列。仅 fillHeight=false 且无 height 时生效。 @type {number|undefined} */
@@ -431,7 +434,7 @@ export default class HGCollectionView extends React.Component {
   render() {
     const {
       items, getKey, loading, hasMore, pagination,
-      width, height, fillHeight, ariaLabel, emptyText, loadedText, // 默认值和用途统一见 defaultProps。
+      width, height, fillHeight, ariaLabel, emptyText, empty, loadedText, // 默认值和用途统一见 defaultProps。
     } = this.props;
     const usesViewport = this.hgUsesViewport(); // 填充/固定视口需要复用池，自然高度时完整渲染。
     const fillsParent = fillHeight && height == null; // 显式 height 优先，避免被父级弹性拉伸。
@@ -471,7 +474,7 @@ export default class HGCollectionView extends React.Component {
               {this.renderSlots(offsets)}
             </div>
           )}
-          {!items.length && <div className={styles.status}>{loading ? "加载中…" : emptyText}</div>}
+          {!items.length && <div className={styles.status}>{loading ? "加载中…" : empty ?? emptyText}</div>}
           {!usesViewport && <div ref={(node) => { this.hgLoadSentinel = node; }} aria-hidden="true" />}
         </div>
         {items.length > 0 && !pagination && <div className={styles.status} role="status">
