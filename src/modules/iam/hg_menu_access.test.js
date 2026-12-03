@@ -36,6 +36,7 @@ test("通知菜单递归过滤无权子项，发送记录、渠道和待审核�
   });
   const sender = snapshot(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE);
   assert.equal(hgCanOpenOperation(sender, "system_notify_send"), true);
+  assert.equal(hgCanOpenOperation(sender, "system_notify_send_create"), true);
   assert.equal(hgCanOpenOperation(sender, "system_notify_channel"), false);
   assert.equal(hgCanOpenOperation(sender, "system_notify_send_review"), false);
   assert.deepEqual(JSON.parse(JSON.stringify(hgFilterOperationMenu(items, sender))), [{
@@ -44,6 +45,7 @@ test("通知菜单递归过滤无权子项，发送记录、渠道和待审核�
   const recordsReader = snapshot(HG_PERMISSIONS.NOTIFICATION_SEND_READ);
   assert.equal(hgCanOpenOperation(recordsReader, "system_notify_channel"), false);
   assert.equal(hgCanOpenOperation(recordsReader, "system_notify_send"), true);
+  assert.equal(hgCanOpenOperation(recordsReader, "system_notify_send_create"), false);
   assert.equal(hgCanOpenOperation(recordsReader, "system_notify_send_review"), false);
   assert.deepEqual(JSON.parse(JSON.stringify(hgFilterOperationMenu(items, recordsReader))), [{
     key: "system", children: [{ key: "system_notify", children: [{ key: "system_notify_send" }] }],
@@ -52,6 +54,7 @@ test("通知菜单递归过滤无权子项，发送记录、渠道和待审核�
   const reviewer = snapshot(HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE);
   assert.equal(hgCanOpenOperation(reviewer, "system_notify_send_review"), true);
   assert.equal(hgCanOpenOperation(reviewer, "system_notify_send"), false);
+  assert.equal(hgCanOpenOperation(reviewer, "system_notify_send_create"), false);
   assert.equal(hgCanOpenOperation(reviewer, "system_notify_channel"), false);
   assert.deepEqual(JSON.parse(JSON.stringify(hgFilterOperationMenu(items, reviewer))), [{
     key: "system", children: [{ key: "system_notify", children: [{ key: "system_notify_send_review" }] }],

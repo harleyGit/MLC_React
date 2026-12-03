@@ -33,11 +33,12 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
   system_notify_template: HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ,
   // 复核列表与模板页使用相同读取权限；提交发布另行检查发布权限。
   system_notify_template_publish: HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ,
-  // 查看本人记录不需要发送权限；发送表单在页面内部单独校验。
+  // 本人记录入口仍对仅有创建权限或仅有记录权限的账号可见。
   system_notify_send: [
     HG_PERMISSIONS.NOTIFICATION_SEND_CREATE,
     HG_PERMISSIONS.NOTIFICATION_SEND_READ,
   ],
+  system_notify_send_create: HG_PERMISSIONS.NOTIFICATION_SEND_CREATE,
   system_notify_send_review: HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE,
 });
 

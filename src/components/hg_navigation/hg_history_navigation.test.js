@@ -193,6 +193,47 @@ test("发送通知保留原菜单入口，没有独立的本人发送记录子�
   assert.equal(page.getSelectedKey(), "system_notify_send");
 });
 
+test("发送通知任务是隐藏子页，原菜单高亮，按钮返回和深链均可回到列表", async (t) => {
+  const listKey = "system_notify_send";
+  const createKey = "system_notify_send_create";
+  const h = harness(`/operation?menu=${listKey}`, t);
+  const Operation = load("src/modules/pages/operation_management/hg_operation_management_page.jsx").default;
+  const page = instance(Operation, h.props());
+  page.context = { status: "ready", snapshot: {} };
+  const content = (key) => page.renderContent(key).props.children.props.children;
+  assert.notEqual(content(createKey).type, content(listKey).type);
+  const listLocation = h.router.state.location.key;
+
+  await content(listKey).props.pushPage(createKey);
+  page.props = h.props();
+  assert.equal(h.router.state.location.search, `?menu=${createKey}`);
+  assert.equal(page.getSelectedKey(), createKey);
+  const [sideMenu] = page.render().props.children;
+  assert.equal(sideMenu.props.selectedKey, listKey);
+  const menus = sideMenu.props.menuItems;
+  const notify = menus.find((item) => item.key === "system").children.find((item) => item.key === "system_notify");
+  assert.ok(!notify.children.some((item) => item.key === createKey));
+  const breadcrumb = page.renderBreadcrumb(createKey, menus).props.hiddenPath;
+  assert.deepEqual(Array.from(breadcrumb, (item) => item.key), ["system", "system_notify", listKey, createKey]);
+
+  await content(createKey).props.onBack();
+  page.props = h.props();
+  assert.equal(page.getSelectedKey(), listKey);
+  assert.equal(h.router.state.location.key, listLocation);
+  await h.router.navigate(1);
+  page.props = h.props();
+  assert.equal(page.getSelectedKey(), createKey);
+  await h.router.navigate(-1);
+  assert.equal(instance(Operation, h.props()).getSelectedKey(), listKey);
+
+  const direct = harness(`/operation?menu=${createKey}`, t);
+  const reopened = instance(Operation, direct.props());
+  assert.equal(reopened.getSelectedKey(), createKey);
+  await reopened.back();
+  assert.equal(direct.router.state.location.search, `?menu=${listKey}`);
+  assert.equal(direct.router.state.historyAction, "REPLACE");
+});
+
 test("文件场景新建和编辑共用独立表单路由，而不是在列表内切换", async (t) => {
   const listKey = "resource_media_scenes";
   const editorKey = "resource_media_scene_edit";

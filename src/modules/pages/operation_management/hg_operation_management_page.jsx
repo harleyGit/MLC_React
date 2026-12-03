@@ -65,7 +65,11 @@ const HGNotifyDeliveryRecordsPage = lazy(() =>
 const HGNotifySendPage = lazy(() =>
   import("./notify_channel/hg_notify_send_page")
 );
-// 待审核页单独加载，发送表单不再读取待审文案或执行审批。
+// 列表和创建子页分别挂载，只有进入创建页才加载发送表单。
+const HGNotifySendCreatePage = lazy(() =>
+  import("./notify_channel/hg_notify_send_create_page")
+);
+// 待审核页独立读取待审文案并处理审批。
 const HGNotifySendReviewPage = lazy(() =>
   import("./notify_channel/hg_notify_send_review_page")
 );
@@ -217,7 +221,7 @@ class SystemSecurityPasswordPage extends Component {
 
 /**
  * 菜单 key 到页面组件的映射表
- * 约束：key 需与 OPERATION_MENU_ITEMS 中的叶子节点 key 一致
+ * 约束：key 对应 OPERATION_MENU_ITEMS 的叶子节点或已登记的隐藏子页
  *
  * 工作机制：
  * 1. 左侧菜单点击后，HGSideMenuPage 通过 onSelect 回调把菜单 key 传给 handleMenuSelect。
@@ -226,7 +230,7 @@ class SystemSecurityPasswordPage extends Component {
  * 4. 如果找到组件，就渲染 <PageComponent />；如果没找到，则显示“请选择菜单项”。
  *
  * 维护注意：
- * - PAGE_MAP 的 key 必须和 hg_operation_management_vm.jsx 中 OPERATION_MENU_ITEMS 的叶子节点 key 完全一致。
+ * - 左侧菜单 key 来自 OPERATION_MENU_ITEMS，隐藏子页通过 HIDDEN_BREADCRUMB_PATHS 标注其父菜单。
  * - 这里保存的是组件类型本身，不是 JSX 实例；因此写 HGUserProfilePage，而不是 <HGUserProfilePage />。
  * - 新增菜单页面时，只需要新增页面组件 import，并在这里增加 key -> Component 的映射。
  * - user_list 当前对应真实的 HGUserProfilePage，用于替代原先的 UserListPage 占位页面。
@@ -262,8 +266,9 @@ const PAGE_MAP = {
   system_security_password: SystemSecurityPasswordPage,
   system_notify_template: HGSystemNotifyTemplatePage,
   system_notify_template_publish: HGNotifyTemplatePublishPage,
-  // 发送通知与渠道总览分别进入独立菜单页，共用现有任务校验和渠道组件能力。
+  // 本人记录保留原菜单；创建任务从页头进入隐藏子页。
   system_notify_send: HGNotifySendPage,
+  system_notify_send_create: HGNotifySendCreatePage,
   system_notify_send_review: HGNotifySendReviewPage,
   system_notify_channel: HGNotifyChannelPage,
   system_notify_delivery_records: HGNotifyDeliveryRecordsPage,
@@ -291,6 +296,15 @@ const PAGE_MAP = {
  * - breadcrumb：面包屑兜底路径，结构与 HGSideMenuVM.findPathToKey 返回一致。
  */
 const HIDDEN_BREADCRUMB_PATHS = {
+  system_notify_send_create: {
+    parentKey: "system_notify_send",
+    breadcrumb: [
+      { key: "system", label: "系统设置" },
+      { key: "system_notify", label: "通知管理" },
+      { key: "system_notify_send", label: "发送通知" },
+      { key: "system_notify_send_create", label: "发送通知任务" },
+    ],
+  },
   resource_media_scene_edit: {
     parentKey: "resource_media_scenes",
     breadcrumb: [

@@ -11,6 +11,9 @@
 /* 运维布局填满剩余高度时，不拉伸发送页的网格行。 */
 .sendPage { align-content: start; }
 
+/* 独立行内让导航按钮保持内容宽度，并贴页面左侧。 */
+.sendPageAction { justify-self: start; }
+
 /* ============ Hero ============ */
 .hero {
   position: relative;
