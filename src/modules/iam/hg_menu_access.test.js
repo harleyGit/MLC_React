@@ -22,28 +22,49 @@ function hgLoadMenuAccess() {
   return module.exports;
 }
 
-test("通知菜单递归过滤无权子项，发送页允许创建者或审批人进入", () => {
+test("通知菜单递归过滤无权子项，发送记录、渠道和待审核权限独立", () => {
   const { hgCanOpenOperation, hgFilterOperationMenu } = hgLoadMenuAccess();
   const items = [{ key: "system", children: [{ key: "system_notify", children: [
     { key: "system_notify_send" }, { key: "system_notify_channel" },
     { key: "system_notify_template_publish" },
+    { key: "system_notify_send_review" },
+    { key: "system_notify_delivery_records" },
   ] }] }];
   const snapshot = (permission) => ({
     expires_at: new Date(Date.now() + 60_000).toISOString(),
     grants: [{ permission, scope_type: "global", scope_id: "" }],
   });
-  for (const permission of [HG_PERMISSIONS.NOTIFICATION_SEND_CREATE, HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE]) {
-    const allowed = snapshot(permission);
-    assert.equal(hgCanOpenOperation(allowed, "system_notify_send"), true);
-    assert.deepEqual(JSON.parse(JSON.stringify(hgFilterOperationMenu(items, allowed))), [{
-      key: "system", children: [{ key: "system_notify", children: [{ key: "system_notify_send" }] }],
-    }]);
-  }
+  const sender = snapshot(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE);
+  assert.equal(hgCanOpenOperation(sender, "system_notify_send"), true);
+  assert.equal(hgCanOpenOperation(sender, "system_notify_channel"), false);
+  assert.equal(hgCanOpenOperation(sender, "system_notify_send_review"), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(hgFilterOperationMenu(items, sender))), [{
+    key: "system", children: [{ key: "system_notify", children: [{ key: "system_notify_send" }] }],
+  }]);
+  const recordsReader = snapshot(HG_PERMISSIONS.NOTIFICATION_SEND_READ);
+  assert.equal(hgCanOpenOperation(recordsReader, "system_notify_channel"), false);
+  assert.equal(hgCanOpenOperation(recordsReader, "system_notify_send"), true);
+  assert.equal(hgCanOpenOperation(recordsReader, "system_notify_send_review"), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(hgFilterOperationMenu(items, recordsReader))), [{
+    key: "system", children: [{ key: "system_notify", children: [{ key: "system_notify_send" }] }],
+  }]);
   assert.equal(hgCanOpenOperation(snapshot(HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ), "system_notify_send"), false);
-  assert.equal(hgCanOpenOperation(snapshot(HG_PERMISSIONS.NOTIFICATION_SEND_READ), "system_notify_send_records"), true);
-  assert.equal(hgCanOpenOperation(snapshot(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE), "system_notify_send_records"), false);
+  const reviewer = snapshot(HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE);
+  assert.equal(hgCanOpenOperation(reviewer, "system_notify_send_review"), true);
+  assert.equal(hgCanOpenOperation(reviewer, "system_notify_send"), false);
+  assert.equal(hgCanOpenOperation(reviewer, "system_notify_channel"), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(hgFilterOperationMenu(items, reviewer))), [{
+    key: "system", children: [{ key: "system_notify", children: [{ key: "system_notify_send_review" }] }],
+  }]);
   assert.deepEqual(JSON.parse(JSON.stringify(hgFilterOperationMenu(items, snapshot(HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ)))), [{
     key: "system", children: [{ key: "system_notify", children: [{ key: "system_notify_channel" }] }],
+  }]);
+  const deliveryReader = snapshot(HG_PERMISSIONS.NOTIFICATION_DELIVERY_READ);
+  assert.equal(hgCanOpenOperation(deliveryReader, "system_notify_delivery_records"), true);
+  assert.equal(hgCanOpenOperation(deliveryReader, "system_notify_channel"), false);
+  assert.equal(hgCanOpenOperation(snapshot(HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ), "system_notify_delivery_records"), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(hgFilterOperationMenu(items, deliveryReader))), [{
+    key: "system", children: [{ key: "system_notify", children: [{ key: "system_notify_delivery_records" }] }],
   }]);
   const templateRead = snapshot(HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ);
   const templatePublish = snapshot(HG_PERMISSIONS.NOTIFICATION_TEMPLATE_PUBLISH);

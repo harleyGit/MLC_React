@@ -386,6 +386,7 @@ class HGTopNavLayout extends Component {
             HG_PERMISSIONS.RECHARGE_READ,
             HG_PERMISSIONS.MALL_REVIEW,
             HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ,
+            HG_PERMISSIONS.NOTIFICATION_DELIVERY_READ,
           ].some(
             (permission) =>
               hgEvaluateAccess(this.context.snapshot, { permission }).allowed

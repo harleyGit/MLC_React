@@ -237,9 +237,19 @@ export const OPERATION_MENU_ITEMS = [
             icon: <HGIconPage type="file" />,
           },
           {
+            key: "system_notify_send_review",
+            label: "待审核通知",
+            icon: <HGIconPage type="table" />,
+          },
+          {
             key: "system_notify_channel",
             label: "通知渠道",
             icon: <HGIconPage type="config" />,
+          },
+          {
+            key: "system_notify_delivery_records",
+            label: "站内通知记录",
+            icon: <HGIconPage type="table" />,
           },
           {
             key: "system_notify_sms",

@@ -21,6 +21,7 @@ export const HG_PERMISSIONS = Object.freeze({
   ASSET_BALANCE_READ: "asset:coin_balance:read",
   RECHARGE_READ: "payment:recharge_sku:read",
   NOTIFICATION_CHANNEL_READ: "notification:channel:read",
+  NOTIFICATION_DELIVERY_READ: "notification:delivery:read",
   NOTIFICATION_TEMPLATE_READ: "notification:template:read",
   NOTIFICATION_TEMPLATE_CREATE: "notification:template:create",
   NOTIFICATION_TEMPLATE_UPDATE: "notification:template:update",

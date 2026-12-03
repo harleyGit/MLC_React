@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
@@ -13,6 +14,7 @@ import {
 } from "./hg_notify_send_contract.js";
 
 const HGTableStub = () => null; // 只核对真实页面传给 HGTable 的行和列，不渲染浏览器 DOM。
+const HGModalStub = () => null; // 检查弹窗显示、标题、内容及关闭回调。
 
 /** 在内存中编译真实页面；网络和 UI 组件均用无副作用替身。 */
 function hgLoadPage(file, api, messages = [], { currentUser = () => "ADMIN", confirm = () => true } = {}) {
@@ -23,7 +25,8 @@ function hgLoadPage(file, api, messages = [], { currentUser = () => "ADMIN", con
   }).code;
   const module = { exports: {} };
   runInNewContext(code, {
-    module, exports: module.exports, React,
+    module, exports: module.exports, React, AbortController,
+    crypto: { randomUUID },
     window: { addEventListener() {}, removeEventListener() {}, confirm },
     require(path) {
       if (path === "react") return React;
@@ -32,7 +35,10 @@ function hgLoadPage(file, api, messages = [], { currentUser = () => "ADMIN", con
       };
       if (path === "./hg_notify_channel_vm") return {
         __esModule: true, default: api, CHANNEL_DATA_SOURCE: "remote",
-        CHANNEL_PRIORITY_OPTIONS: [], RETRY_LADDER: [], TEMPLATE_CATEGORY_LABELS: {},
+        CHANNEL_PRIORITY_OPTIONS: [], HG_NOTIFY_TASK_PAGE_SIZE: 20, RETRY_LADDER: [], TEMPLATE_CATEGORY_LABELS: {},
+      };
+      if (path === "./hg_notify_delivery_records_vm") return {
+        __esModule: true, default: api, HG_NOTIFY_DELIVERY_PAGE_SIZE: 20,
       };
       if (path.endsWith("hg_iam_provider")) return { HGIAMContext: React.createContext(null) };
       if (path.endsWith("hg_iam_session")) return { hgCurrentIAMUser: currentUser };
@@ -44,6 +50,7 @@ function hgLoadPage(file, api, messages = [], { currentUser = () => "ADMIN", con
       } };
       if (path.endsWith("hg_table_contract.js")) return { hgTableColumns, hgTableProps };
       if (path.endsWith("hg_table_page")) return { __esModule: true, default: HGTableStub };
+      if (path.endsWith("hg_modal_page")) return { __esModule: true, default: HGModalStub };
       if (path === "./hg_notify_send_contract.js") return {
         hgBuildSendCommand, hgDefaultSendVariables, hgIsSendPublishCandidate,
         hgValidateSendInput, hgValidateSendSchedule,
@@ -66,7 +73,7 @@ function hgInstance(Type, props) {
 }
 
 /** 捕获自动触发的真实查询，测试等待请求完成而不是猜测异步调度顺序。 */
-function hgCollectTemplateReads(page, method = "hgLoadTemplates") {
+function hgCollectRequests(page, method = "hgLoadTemplates") {
   const requests = [];
   const load = page[method];
   page[method] = (...args) => {
@@ -139,7 +146,7 @@ test("独立复核页提交所见版本后，重新进入发送页只允许选�
   const options = (page) => page.renderSendSection().props.children[1].props.children[0].props.children[1].props.children[0].props.options;
   const sendBefore = hgInstance(sendType, sendType.defaultProps);
   sendBefore.context = sendContext;
-  const beforeReads = hgCollectTemplateReads(sendBefore, "handleQueryTemplates");
+  const beforeReads = hgCollectRequests(sendBefore, "handleQueryTemplates");
   sendBefore.componentDidMount();
   await beforeReads[0];
   assert.equal(options(sendBefore).length, 2);
@@ -149,7 +156,7 @@ test("独立复核页提交所见版本后，重新进入发送页只允许选�
   const publishType = hgLoadPage("./hg_notify_template_publish_page.jsx", api);
   const publish = hgInstance(publishType, {});
   publish.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ, HG_PERMISSIONS.NOTIFICATION_TEMPLATE_PUBLISH]);
-  const reviewReads = hgCollectTemplateReads(publish);
+  const reviewReads = hgCollectRequests(publish);
   publish.componentDidMount();
   await reviewReads[0];
   const table = hgPublishTable(publish);
@@ -162,7 +169,7 @@ test("独立复核页提交所见版本后，重新进入发送页只允许选�
 
   const sendAfter = hgInstance(sendType, sendType.defaultProps);
   sendAfter.context = sendContext;
-  const afterReads = hgCollectTemplateReads(sendAfter, "handleQueryTemplates");
+  const afterReads = hgCollectRequests(sendAfter, "handleQueryTemplates");
   sendAfter.componentDidMount();
   await afterReads[0];
   assert.deepEqual(templateReads, ["published", "latest", "latest", "published"]);
@@ -196,7 +203,7 @@ test("复核表保留最新草稿的文案、版本和变量声明，无候选�
   };
   const Type = hgLoadPage("./hg_notify_template_publish_page.jsx", api);
   const page = hgInstance(Type, {});
-  const reads = hgCollectTemplateReads(page);
+  const reads = hgCollectRequests(page);
   page.context = { status: "loading", snapshot: null };
   page.componentDidMount();
   assert.deepEqual(cursors, [], "IAM 就绪前不读取模板");
@@ -249,7 +256,7 @@ test("复核页分别校验读取和发布权限，取消确认或重复点击�
     },
   }, messages, { confirm: () => { confirmed += 1; return confirm; } });
   const page = hgInstance(Type, {});
-  const requests = hgCollectTemplateReads(page);
+  const requests = hgCollectRequests(page);
   page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_TEMPLATE_PUBLISH]);
   page.componentDidMount();
   assert.equal(page.render().props.role, "alert");
@@ -289,7 +296,7 @@ test("切换到新账号时旧复核响应不会回填，也不会解除新请�
     fetchTemplates: () => new Promise((resolve) => resolvePages.push(resolve)),
   }, [], { currentUser: () => owner });
   const page = hgInstance(Type, {});
-  const requests = hgCollectTemplateReads(page);
+  const requests = hgCollectRequests(page);
   page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ]);
   page.componentDidMount();
   owner = "OTHER";
@@ -309,28 +316,213 @@ test("切换到新账号时旧复核响应不会回填，也不会解除新请�
   page.componentWillUnmount();
 });
 
-test("投递列表请求失败时渠道仍展示服务端渠道卡片，发送表单不再出现在渠道页", async () => {
-  const errors = [];
+test("通知渠道只渲染渠道概览，即使有记录权限也不读取本人任务", async () => {
+  const recordReads = [];
   const api = {
     isRemote: () => true,
     fetchChannels: async () => ({ channels: [{ code: "in_app", name: "站内信", providers: [], enabled: true,
       tone: "blue", successRate: 0, primaryMetricLabel: "投递量", p95: "--", desc: "已接入" }], providers: [] }),
-    fetchDeliveries: async () => { throw new Error("投递记录不可用"); },
+    taskPage: async () => { recordReads.push("list"); },
+    taskDetail: async () => { recordReads.push("detail"); },
     getHealthTone: () => "neutral",
   };
-  const Type = hgLoadPage("./hg_notify_channel_page.jsx", api, errors);
-  const page = hgInstance(Type, { hgView: "channel" });
-  page.hgMounted = true;
-  page.hgOwner = "ADMIN";
-  await page.loadRemoteData();
+  const Type = hgLoadPage("./hg_notify_channel_page.jsx", api);
+  const page = hgInstance(Type, Type.defaultProps);
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ, HG_PERMISSIONS.NOTIFICATION_SEND_READ]);
+  const loads = hgCollectRequests(page, "loadRemoteData");
+  page.componentDidMount();
+  await loads[0];
+  page.componentDidUpdate();
+  await page.hgLoadTasks();
+  await page.hgLoadTask("10");
   assert.equal(page.state.channels.length, 1);
   assert.equal(page.state.channelError, "");
   assert.equal(page.state.loading, false);
-  assert.deepEqual(errors, ["投递记录不可用"]);
+  assert.deepEqual(recordReads, []);
+  assert.equal(hgTaskList(page), undefined);
+  assert.equal(hgTaskModal(page), undefined);
   const cards = page.renderChannelSection().props.children;
   assert.equal(cards.props.children.length, 1);
   assert.equal(cards.props.children[0].key, "in_app");
   assert.ok(!page.render().props.children.some((child) => child?.props?.title === "发送通知任务"));
+  page.componentWillUnmount();
+});
+
+test("进入和刷新通知渠道不请求或渲染独立的站内通知记录", async (t) => {
+  const calls = [];
+  const api = {
+    isRemote: () => true,
+    fetchChannels: async () => { calls.push("channels"); return { channels: [], providers: [] }; },
+    fetchDeliveries: async () => { calls.push("deliveries"); },
+    fetchPage: async () => { calls.push("deliveries"); },
+  };
+  const Type = hgLoadPage("./hg_notify_channel_page.jsx", api);
+  const page = hgInstance(Type, Type.defaultProps);
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ, HG_PERMISSIONS.NOTIFICATION_DELIVERY_READ]);
+  const requests = hgCollectRequests(page, "loadRemoteData");
+  page.componentDidMount();
+  t.after(() => page.componentWillUnmount());
+  await requests[0];
+  await page.handleRefresh();
+  assert.deepEqual(calls, ["channels", "channels"]);
+  assert.equal(page.state.refreshing, false);
+  assert.ok(!React.Children.toArray(page.render().props.children).some((child) =>
+    ["站内通知记录", "最近站内通知记录"].includes(child.props.title)));
+});
+
+/** 取得独立页实际渲染的表格配置；加载或未授权时没有表格。 */
+function hgDeliveryTable(page) {
+  return React.Children.toArray(page.render()?.props.children)
+    .find((child) => child.type === HGTableStub)?.props;
+}
+
+test("站内通知记录等权限就绪后首查，每页替换数据，支持前后翻页和刷新首页", async (t) => {
+  const calls = [];
+  let resolveNext;
+  const first = { deliveryId: "90", eventId: "event-A", receiverId: "USER-A", channel: "in_app", status: "sent" };
+  const second = { ...first, deliveryId: "70" };
+  const api = {
+    isRemote: () => true,
+    fetchPage: (cursor) => {
+      calls.push(cursor);
+      if (!cursor) return Promise.resolve({ list: [first], nextCursor: "90" });
+      if (!resolveNext) return new Promise((resolve) => { resolveNext = resolve; });
+      return Promise.resolve({ list: [second], nextCursor: "" });
+    },
+  };
+  const Type = hgLoadPage("./hg_notify_delivery_records_page.jsx", api);
+  const page = hgInstance(Type);
+  const reads = hgCollectRequests(page, "hgLoadPage");
+  const table = () => hgDeliveryTable(page);
+  page.context = { status: "loading" };
+  page.componentDidMount();
+  t.after(() => page.componentWillUnmount());
+  assert.deepEqual(calls, []);
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_DELIVERY_READ]);
+  page.componentDidUpdate();
+  assert.equal(page.renderDeliveryTable().props.role, "status");
+  await reads[0];
+  assert.equal(page.render().props.title, "站内通知记录");
+  assert.equal(table().rowKey, "deliveryId");
+  assert.equal(table().pagination.mode, "cursor");
+  assert.equal(table().pagination.pageSize, 20);
+  assert.equal(table().pagination.current, 1);
+  assert.equal(table().pagination.hasPreviousPage, false);
+  assert.equal(table().columns.find((col) => col.dataIndex === "status").render("sent").props.children, "已入箱");
+
+  const next = table().onChange({ current: 2 });
+  assert.equal(table().loading, true);
+  await table().onChange({ current: 2 });
+  assert.deepEqual(calls, ["", "90"]);
+  resolveNext({ list: [second], nextCursor: "" });
+  await next;
+  assert.deepEqual(table().dataSource, [second]);
+  assert.equal(table().pagination.current, 2);
+  assert.equal(table().pagination.hasPreviousPage, true);
+  assert.equal(table().pagination.hasNextPage, false);
+  assert.equal(table().onChange({ current: 3 }), undefined);
+  await table().onChange({ current: 1 });
+  assert.deepEqual(table().dataSource, [first]);
+  await table().onChange({ current: 2 });
+  await page.render().props.extra.props.onClick();
+  assert.equal(table().pagination.current, 1);
+  assert.equal(table().pagination.hasPreviousPage, false);
+  assert.deepEqual(calls, ["", "90", "", "90", ""]);
+});
+
+test("站内通知记录翻页失败保留当前页，重试使用原游标，空末页仍可以回退", async (t) => {
+  const calls = [];
+  const api = {
+    isRemote: () => true,
+    fetchPage: async (cursor) => {
+      calls.push(cursor);
+      if (calls.length === 2) throw new Error("查询超时");
+      return cursor ? { list: [], nextCursor: "" } : { list: [{ deliveryId: "90" }], nextCursor: "90" };
+    },
+  };
+  const page = hgInstance(hgLoadPage("./hg_notify_delivery_records_page.jsx", api));
+  const reads = hgCollectRequests(page, "hgLoadPage");
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_DELIVERY_READ]);
+  page.componentDidMount();
+  t.after(() => page.componentWillUnmount());
+  await reads[0];
+
+  await hgDeliveryTable(page).onChange({ current: 2 });
+  assert.equal(hgDeliveryTable(page).pagination.current, 1);
+  assert.equal(hgDeliveryTable(page).dataSource[0].deliveryId, "90");
+  const [error, retry] = page.renderFailure().props.children;
+  assert.equal(error.props.role, "alert");
+  assert.equal(error.props.children, "查询超时");
+  await retry.props.onClick();
+  assert.deepEqual(calls, ["", "90", "90"]);
+  const table = hgDeliveryTable(page);
+  assert.equal(table.pagination.current, 2);
+  assert.equal(table.pagination.hasPreviousPage, true);
+  assert.equal(table.pagination.hasNextPage, false);
+  assert.equal(table.dataSource.length, 0);
+  assert.equal(table.empty.props.children, "暂无站内通知记录");
+});
+
+test("站内通知记录收到服务端 403 时清除已展示数据", async (t) => {
+  let denied = false;
+  const api = {
+    isRemote: () => true,
+    fetchPage: async () => {
+      if (denied) throw { status: 403, message: "无权限" };
+      return { list: [{ deliveryId: "90" }], nextCursor: "" };
+    },
+  };
+  const page = hgInstance(hgLoadPage("./hg_notify_delivery_records_page.jsx", api));
+  const reads = hgCollectRequests(page, "hgLoadPage");
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_DELIVERY_READ]);
+  page.componentDidMount();
+  t.after(() => page.componentWillUnmount());
+  await reads[0];
+  assert.equal(hgDeliveryTable(page).dataSource.length, 1);
+  denied = true;
+  await page.render().props.extra.props.onClick();
+  assert.equal(hgDeliveryTable(page), undefined);
+  assert.match(page.renderFailure().props.children[0].props.children, /读取权限已失效/);
+});
+
+test("站内通知记录拒绝仅渠道权限和错账号快照，切换账号或离开时作废在途读取", async () => {
+  let owner = "ADMIN";
+  const pending = [];
+  const api = {
+    isRemote: () => true,
+    fetchPage: (cursor, signal) => new Promise((resolve) => { pending.push({ cursor, signal, resolve }); }),
+  };
+  const page = hgInstance(hgLoadPage("./hg_notify_delivery_records_page.jsx", api, [], { currentUser: () => owner }));
+  const reads = hgCollectRequests(page, "hgLoadPage");
+  const delivery = HG_PERMISSIONS.NOTIFICATION_DELIVERY_READ;
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ]);
+  page.componentDidMount();
+  assert.equal(page.render().props.role, "alert");
+  page.context = hgReadyIAM([delivery], "OTHER");
+  page.componentDidUpdate();
+  assert.equal(pending.length, 0);
+
+  page.context = hgReadyIAM([delivery]);
+  page.componentDidUpdate();
+  owner = "OTHER";
+  page.hgSyncAccess();
+  assert.equal(pending[0].signal.aborted, true);
+  page.context = hgReadyIAM([delivery], owner);
+  page.componentDidUpdate();
+  pending[0].resolve({ list: [{ deliveryId: "90" }], nextCursor: "90" });
+  await reads[0];
+  assert.equal(page.renderDeliveryTable().props.role, "status");
+  assert.equal(pending[1].cursor, "");
+
+  pending[1].resolve({ list: [{ deliveryId: "88" }], nextCursor: "" });
+  await reads[1];
+  assert.equal(hgDeliveryTable(page).dataSource[0].deliveryId, "88");
+  const refresh = page.render().props.extra.props.onClick();
+  page.componentWillUnmount();
+  assert.equal(pending[2].signal.aborted, true);
+  pending[2].resolve({ list: [{ deliveryId: "89" }], nextCursor: "" });
+  await refresh;
+  assert.equal(hgDeliveryTable(page).dataSource[0].deliveryId, "88");
 });
 
 test("模板下拉按 title_template 展示，选择后回填默认变量并显示标题正文", () => {
@@ -477,43 +669,375 @@ test("关窗后过期用户请求不能回填，超出 100 人不更改草稿", 
   assert.ok(warnings.some((text) => text.includes("100")));
 });
 
-test("记录独立页使用 HGCollectionView，任务列表按本人游标读取", async () => {
-  const api = { isRemote: () => true, taskPage: async () => ({
-    list: [{ taskId: "10", templateId: "1", templateVersion: 2,
-      status: "pending", processed: 0, total: 2 }], nextCursor: "",
-  }) };
-  const Type = hgLoadPage("./hg_notify_send_records_page.jsx", api);
+/** 样例任务使用超过 JS 安全整数的字符串 ID，避免翻页或查看详情时丢失精度。 */
+const hgTask = {
+  taskId: "9007199254740993", templateId: "1", templateVersion: 2,
+  status: "pending", processed: 0, total: 2, attempts: 1,
+  createdAt: "2026-11-01T10:00:00Z",
+};
+
+/** 查找本人记录卡片，不与渠道概览或站内投递记录混淆。 */
+function hgTaskList(page) {
+  return React.Children.toArray(page.render().props.children)
+    .find((child) => child.props.title === "本人发送记录");
+}
+
+/** 获取页面中的真实行操作配置，不依赖卡片里的提示文案顺序。 */
+function hgTaskTable(page) {
+  const list = hgTaskList(page);
+  assert.ok(list, "页面应展示本人发送记录");
+  return React.Children.toArray(list.props.children).find((item) => item.type === HGTableStub).props;
+}
+
+/** 若打开了详情，弹窗在列表卡片之外，不替换列表或改变分页。 */
+function hgTaskModal(page) {
+  return React.Children.toArray(page.render().props.children).find((child) => child.type === HGModalStub);
+}
+
+test("发送通知的本人记录使用 HGTable 相邻游标分页，翻页失败保留原列表", async () => {
+  const cursors = [];
+  const older = { ...hgTask, taskId: "10" };
+  let failNext = true;
+  const Type = hgLoadPage("./hg_notify_send_page.jsx", {
+    isRemote: () => true,
+    isSendable: hgSendableTemplate,
+    taskPage: async (cursor) => {
+      cursors.push(cursor);
+      if (cursor && failNext) throw new Error("发送记录暂不可用");
+      return cursor ? { list: [older], nextCursor: "" } : { list: [hgTask], nextCursor: hgTask.taskId };
+    },
+  });
   const page = hgInstance(Type, Type.defaultProps);
-  page.hgRequire = () => true;
+  const pending = hgCollectRequests(page, "hgLoadTasks");
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_SEND_CREATE]);
   page.componentDidMount();
-  await Promise.resolve();
-  assert.equal(page.state.tasks[0].taskId, "10");
-  assert.equal(page.state.tasksLoaded, true);
-  const list = page.renderTaskList();
-  const collection = list.props.children[0];
-  assert.equal(collection.props.ariaLabel, "本人发送记录");
-  assert.equal(collection.props.items.length, 1);
-  assert.ok(!page.render().props.children.some((child) => child?.props?.title === "发送通知任务"));
+  assert.equal(hgTaskList(page).props.extra, null);
+  const restricted = hgTaskTable(page);
+  assert.equal(restricted.dataSource.length, 0);
+  assert.equal(restricted.pagination, false);
+  assert.match(restricted.empty.props.children.join(""), /notification:send:read/);
+  assert.deepEqual(cursors, []);
+
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_SEND_CREATE, HG_PERMISSIONS.NOTIFICATION_SEND_READ]);
+  page.componentDidUpdate();
+  await pending[0];
+  assert.equal(hgTaskTable(page).rowKey, "taskId");
+  assert.deepEqual({ ...hgTaskTable(page).pagination }, {
+    mode: "cursor", current: 1, pageSize: 20, hasPreviousPage: false, hasNextPage: true,
+  });
+  assert.equal(hgTaskTable(page).dataSource[0], hgTask);
+  assert.equal(hgTaskModal(page), undefined);
+
+  await hgTaskTable(page).onChange({ current: 2 });
+  assert.equal(hgTaskTable(page).pagination.current, 1, "失败后保持当前页");
+  assert.equal(hgTaskTable(page).dataSource[0], hgTask);
+  assert.match(hgTaskList(page).props.children[0].props.children, /发送记录暂不可用/);
+  failNext = false;
+  await hgTaskTable(page).onChange({ current: 2 });
+  assert.deepEqual({ ...hgTaskTable(page).pagination }, {
+    mode: "cursor", current: 2, pageSize: 20, hasPreviousPage: true, hasNextPage: false,
+  });
+  assert.deepEqual(hgTaskTable(page).dataSource, [older], "翻页替换而不是追加历史行");
+  await hgTaskTable(page).onChange({ current: 3 });
+  await hgTaskTable(page).onChange({ current: 1 });
+  assert.equal(hgTaskTable(page).dataSource[0], hgTask);
+  assert.deepEqual(cursors, ["", hgTask.taskId, hgTask.taskId, ""]);
   page.componentWillUnmount();
 });
 
-test("发送页只显示任务和审批区域，挂载时不请求渠道与投递列表", () => {
+test("发送通知页权限核验后查询本人记录，成功空页才展示暂无记录", async () => {
+  const resolvePages = [];
+  const Type = hgLoadPage("./hg_notify_send_page.jsx", {
+    isRemote: () => true,
+    taskPage: () => new Promise((resolve) => resolvePages.push(resolve)),
+  });
+  const page = hgInstance(Type, Type.defaultProps);
+  const pending = hgCollectRequests(page, "hgLoadTasks");
+  const ready = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_SEND_READ]);
+  const loading = { status: "loading", snapshot: null };
+  page.context = loading;
+  page.componentDidMount();
+  assert.match(hgTaskTable(page).empty.props.children, /正在核验读取权限/);
+  assert.equal(resolvePages.length, 0);
+
+  page.context = ready;
+  page.componentDidUpdate();
+  assert.equal(hgTaskTable(page).loading, true);
+  assert.match(hgTaskTable(page).empty.props.children, /正在查询本人发送记录/);
+
+  page.context = loading;
+  resolvePages[0]({ list: [hgTask], nextCursor: "" });
+  await pending[0];
+  assert.equal(hgTaskTable(page).dataSource.length, 0);
+  assert.match(hgTaskTable(page).empty.props.children, /正在核验读取权限/);
+
+  page.context = ready;
+  page.componentDidUpdate();
+  assert.equal(resolvePages.length, 2, "首查因权限复核作废后要重新读取");
+  resolvePages[1]({ list: [], nextCursor: "" });
+  await pending[1];
+  assert.equal(hgTaskTable(page).loading, false);
+  assert.equal(hgTaskTable(page).empty.props.text, "暂无本人发送记录");
+  page.componentDidUpdate();
+  assert.equal(resolvePages.length, 2, "成功空页不会反复查询");
+  page.componentWillUnmount();
+});
+
+test("只有记录权限也能在发送通知页翻页、查看进度并按权限取消", async () => {
+  const cursors = [];
+  const details = [];
+  const cancelled = [];
+  const unrelatedReads = [];
+  let status = "pending";
+  let resolveCancel;
+  const Type = hgLoadPage("./hg_notify_send_page.jsx", {
+    isRemote: () => true,
+    fetchChannels: async () => { unrelatedReads.push("channels"); },
+    fetchPublishedTemplates: async () => { unrelatedReads.push("templates"); },
+    taskPage: async (cursor) => {
+      cursors.push(cursor);
+      return cursor
+        ? { list: [{ ...hgTask, status }], nextCursor: "" }
+        : { list: [{ ...hgTask, taskId: "9007199254740994" }], nextCursor: "9007199254740994" };
+    },
+    taskDetail: async (id) => {
+      details.push(id);
+      return { ...hgTask, status, taskId: id };
+    },
+    cancelTask: (id) => {
+      cancelled.push(id);
+      return new Promise((resolve) => { resolveCancel = resolve; });
+    },
+  });
+  const page = hgInstance(Type, Type.defaultProps);
+  const pending = hgCollectRequests(page, "hgLoadTasks");
+  page.context = hgReadyIAM([
+    HG_PERMISSIONS.NOTIFICATION_SEND_READ,
+    HG_PERMISSIONS.NOTIFICATION_SEND_CANCEL,
+    HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ,
+  ]);
+  page.componentDidMount();
+  await pending[0];
+  await page.handleRefresh();
+  assert.deepEqual(unrelatedReads, [], "仅记录权限不读取渠道或发送模板");
+  assert.ok(!page.render().props.children.some((child) => child?.props?.title === "发送通知任务"));
+  await hgTaskTable(page).onChange({ current: 2 });
+
+  const table = hgTaskTable(page);
+  const action = table.columns.at(-1).render(null, table.dataSource[0]);
+  assert.equal(action.props.children, "查看进度");
+  await action.props.onClick();
+  const modal = hgTaskModal(page);
+  assert.equal(modal.props.title, "发送任务进度");
+  assert.equal(modal.props.children[1].props.children[0].props.value, hgTask.taskId);
+  assert.match(JSON.stringify(modal.props.children), /当前连续失败/);
+  const cancel = modal.props.children.at(-1).props.children.at(-1);
+  assert.equal(cancel.props.children, "取消剩余投递");
+  const cancelling = cancel.props.onClick();
+  modal.props.onClose();
+  await cancel.props.onClick();
+  assert.ok(hgTaskModal(page), "取消请求中不可关闭");
+  assert.deepEqual(cancelled, [hgTask.taskId]);
+  status = "cancelled";
+  resolveCancel();
+  await cancelling;
+  assert.equal(hgTaskTable(page).pagination.current, 2);
+  assert.equal(hgTaskTable(page).dataSource[0].status, "cancelled");
+  assert.deepEqual(cursors, ["", "9007199254740994", "9007199254740994"]);
+  assert.deepEqual(details, [hgTask.taskId, hgTask.taskId]);
+  hgTaskModal(page).props.onClose();
+  assert.equal(hgTaskModal(page), undefined);
+  page.componentWillUnmount();
+});
+
+test("发送通知页关闭进度弹窗或切换账号后，迟到详情不会回填", async () => {
+  let owner = "ADMIN";
+  const resolveDetails = [];
+  const Type = hgLoadPage("./hg_notify_send_page.jsx", {
+    isRemote: () => true,
+    taskPage: async () => ({ list: [hgTask], nextCursor: "" }),
+    taskDetail: () => new Promise((resolve) => resolveDetails.push(resolve)),
+  }, [], { currentUser: () => owner });
+  const page = hgInstance(Type, Type.defaultProps);
+  const pending = hgCollectRequests(page, "hgLoadTasks");
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_SEND_READ]);
+  page.componentDidMount();
+  await pending[0];
+
+  const table = hgTaskTable(page);
+  const action = table.columns.at(-1).render(null, table.dataSource[0]);
+  const first = action.props.onClick();
+  hgTaskModal(page).props.onClose();
+  resolveDetails[0](hgTask);
+  await first;
+  assert.equal(hgTaskModal(page), undefined);
+  assert.equal(page.state.task, null);
+
+  const second = action.props.onClick();
+  owner = "OTHER";
+  page.hgOnAuthChanged();
+  resolveDetails[1](hgTask);
+  await second;
+  assert.equal(hgTaskTable(page).dataSource.length, 0, "新账号不能使用旧 IAM 快照");
+  assert.equal(hgTaskTable(page).pagination, false);
+  assert.match(hgTaskTable(page).empty.props.children, /权限信息不可用/);
+  assert.equal(hgTaskModal(page), undefined);
+  assert.equal(page.state.tasks.length, 0);
+  assert.equal(page.state.task, null);
+  page.componentWillUnmount();
+});
+
+test("待审核页独立校验审批权限，读取服务端文案并经确认审批", async () => {
+  const calls = [];
+  let allowConfirm = false;
+  let approved = false;
+  let resolveApproval;
+  const row = { ...hgTask, status: "pending_approval" };
+  const older = { ...row, taskId: "10" };
+  const Type = hgLoadPage("./hg_notify_send_review_page.jsx", {
+    isRemote: () => true,
+    reviewPage: async (cursor) => {
+      calls.push(["list", cursor]);
+      if (approved) return { list: [older], nextCursor: "" };
+      return cursor ? { list: [older], nextCursor: "" } : { list: [row], nextCursor: row.taskId };
+    },
+    reviewDetail: async (id) => {
+      calls.push(["detail", id]);
+      return { ...row, title: "维护通知", body: "服务端渲染正文", category: "system" };
+    },
+    approveTask: (id) => {
+      calls.push(["approve", id]);
+      return new Promise((resolve) => { resolveApproval = resolve; });
+    },
+  }, [], { confirm: () => allowConfirm });
+  const page = hgInstance(Type, {});
+  const pendingReads = hgCollectRequests(page, "hgLoadReviews");
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_SEND_READ]);
+  page.componentDidMount();
+  assert.equal(page.render().props.role, "alert");
+  assert.deepEqual(calls, []);
+
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE]);
+  page.componentDidUpdate();
+  await pendingReads[0];
+  const tableCard = page.render();
+  const loadMore = tableCard.props.children[3].props.children;
+  assert.equal(loadMore.props.children, "加载更多待审");
+  await loadMore.props.onClick();
+  const table = React.Children.toArray(page.render().props.children).find((child) => child.type === HGTableStub).props;
+  assert.deepEqual(Array.from(table.dataSource, ({ taskId }) => taskId), [row.taskId, older.taskId]);
+  await table.columns.at(-1).render(null, table.dataSource[0]).props.onClick();
+  const detail = page.render().props.children.at(-1);
+  assert.match(JSON.stringify(detail.props.children), /服务端渲染正文/);
+  const approve = detail.props.children.at(-1);
+  await approve.props.onClick();
+  assert.equal(calls.length, 3, "取消确认不发起修改");
+  allowConfirm = true;
+  const submitting = approve.props.onClick();
+  await approve.props.onClick();
+  approved = true;
+  resolveApproval();
+  await submitting;
+  assert.deepEqual(calls, [["list", ""], ["list", row.taskId], ["detail", row.taskId], ["approve", row.taskId], ["list", ""]]);
+  assert.deepEqual(page.state.reviews, [older], "已审批的任务退出待审列表");
+  assert.equal(page.state.reviewDetail, null);
+  page.componentWillUnmount();
+});
+
+test("发送通知视图在本页渲染本人记录和进度弹窗，不请求渠道或待审核", async () => {
   const calls = [];
   const api = {
     isRemote: () => true,
     isSendable: () => false,
     fetchChannels: () => { calls.push("channels"); },
     fetchDeliveries: () => { calls.push("deliveries"); },
+    reviewPage: () => { calls.push("review"); },
+    taskPage: async () => {
+      calls.push("records");
+      return { list: [hgTask], nextCursor: "" };
+    },
+    taskDetail: async (id) => {
+      calls.push(["detail", id]);
+      return hgTask;
+    },
   };
   const Type = hgLoadPage("./hg_notify_send_page.jsx", api);
   const page = hgInstance(Type, Type.defaultProps);
-  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE]);
+  page.context = hgReadyIAM([
+    HG_PERMISSIONS.NOTIFICATION_SEND_CREATE,
+    HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ,
+    HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE,
+  ]);
+  const requests = hgCollectRequests(page, "hgLoadTasks");
+  assert.match(hgTaskTable(page).empty.props.children.join(""), /notification:send:read/);
   page.componentDidMount();
   assert.deepEqual(calls, []);
+  assert.equal(hgTaskTable(page).dataSource.length, 0);
+  assert.equal(hgTaskTable(page).pagination, false);
+  assert.match(hgTaskTable(page).empty.props.children.join(""), /notification:send:read/);
+
+  page.context = hgReadyIAM([
+    HG_PERMISSIONS.NOTIFICATION_SEND_CREATE,
+    HG_PERMISSIONS.NOTIFICATION_SEND_READ,
+    HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ,
+    HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE,
+  ]);
+  page.componentDidUpdate();
+  await requests[0];
   const children = page.render().props.children;
   assert.ok(children.some((child) => child?.props?.title === "发送通知任务"));
-  assert.ok(children.some((child) => child?.props?.title === "双人审批"));
+  assert.ok(!children.some((child) => child?.props?.title === "待审核通知"));
+  assert.ok(!children.some((child) => child?.props?.title === "双人审批"));
   assert.ok(!children.some((child) => child?.props?.title === "渠道总览"));
+  const table = hgTaskTable(page);
+  assert.equal(table.dataSource[0], hgTask);
+  assert.equal(hgTaskModal(page), undefined);
+  const view = table.columns.at(-1).render(null, hgTask);
+  await view.props.onClick();
+  assert.equal(hgTaskModal(page).props.title, "发送任务进度");
+  assert.deepEqual(calls, ["records", ["detail", hgTask.taskId]]);
+  page.componentWillUnmount();
+});
+
+test("发送成功后在本页重查记录，较早的列表响应不能覆盖新任务", async () => {
+  const reads = [];
+  let resolveOldPage;
+  let accepted = false;
+  const Type = hgLoadPage("./hg_notify_send_page.jsx", {
+    isRemote: () => true,
+    isSendable: hgSendableTemplate,
+    renderTemplate: () => ({ title: "系统通知", content: "示例正文" }),
+    taskPage: (cursor) => {
+      reads.push(cursor);
+      return accepted
+        ? Promise.resolve({ list: [hgTask], nextCursor: "" })
+        : new Promise((resolve) => { resolveOldPage = resolve; });
+    },
+    createSendTask: async () => {
+      accepted = true;
+      return { taskId: hgTask.taskId, status: hgTask.status };
+    },
+  });
+  const page = hgInstance(Type, Type.defaultProps);
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_SEND_CREATE, HG_PERMISSIONS.NOTIFICATION_SEND_READ]);
+  const requests = hgCollectRequests(page, "hgLoadTasks");
+  page.componentDidMount();
+  page.setState({
+    templates: [{ ...hgGeneralTemplate, publicationStatus: "published" }],
+    sendForm: {
+      ...page.state.sendForm,
+      templateId: hgGeneralTemplate.templateId,
+      recipients: [{ id: "USER1", name: "示例收件人" }],
+      variables: { name: "示例收件人" },
+    },
+  });
+  await page.submitSendTask();
+  await requests[1];
+  assert.deepEqual(reads, ["", ""]);
+  assert.equal(hgTaskTable(page).dataSource[0], hgTask);
+  resolveOldPage({ list: [], nextCursor: "" });
+  await requests[0];
+  assert.equal(hgTaskTable(page).dataSource[0], hgTask);
   page.componentWillUnmount();
 });
 
@@ -522,10 +1046,10 @@ test("连续刷新时旧渠道响应不能覆盖新渠道列表", async () => {
   const api = {
     isRemote: () => true,
     fetchChannels: () => new Promise((resolve) => resolveChannels.push(resolve)),
-    fetchDeliveries: async () => ({ list: [] }),
   };
   const Type = hgLoadPage("./hg_notify_channel_page.jsx", api);
   const page = hgInstance(Type, { hgView: "channel" });
+  page.context = hgReadyIAM([HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ]);
   page.hgMounted = true;
   page.hgOwner = "ADMIN";
   const oldRequest = page.loadRemoteData();

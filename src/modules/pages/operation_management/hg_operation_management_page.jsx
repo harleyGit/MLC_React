@@ -59,11 +59,15 @@ const HGSmsTemplatePage = lazy(() =>
 const HGNotifyChannelPage = lazy(() =>
   import("./notify_channel/hg_notify_channel_page")
 );
+const HGNotifyDeliveryRecordsPage = lazy(() =>
+  import("./notify_channel/hg_notify_delivery_records_page")
+);
 const HGNotifySendPage = lazy(() =>
   import("./notify_channel/hg_notify_send_page")
 );
-const HGNotifySendRecordsPage = lazy(() =>
-  import("./notify_channel/hg_notify_send_records_page")
+// 待审核页单独加载，发送表单不再读取待审文案或执行审批。
+const HGNotifySendReviewPage = lazy(() =>
+  import("./notify_channel/hg_notify_send_review_page")
 );
 const HGSystemNotifyTemplatePage = lazy(() =>
   import("./system_notification/hg_system_notify_template_page")
@@ -260,8 +264,9 @@ const PAGE_MAP = {
   system_notify_template_publish: HGNotifyTemplatePublishPage,
   // 发送通知与渠道总览分别进入独立菜单页，共用现有任务校验和渠道组件能力。
   system_notify_send: HGNotifySendPage,
-  system_notify_send_records: HGNotifySendRecordsPage,
+  system_notify_send_review: HGNotifySendReviewPage,
   system_notify_channel: HGNotifyChannelPage,
+  system_notify_delivery_records: HGNotifyDeliveryRecordsPage,
   system_notify_sms: HGSmsTemplatePage,
   // 资源管理：本人上传、本人查询和全平台盘点入口独立。
   resource_file: HGFileManagementPage,
@@ -292,15 +297,6 @@ const HIDDEN_BREADCRUMB_PATHS = {
       { key: "resource", label: "资源管理" },
       { key: "resource_media_scenes", label: "文件场景分类" },
       { key: "resource_media_scene_edit", label: "场景表单" },
-    ],
-  },
-  system_notify_send_records: {
-    parentKey: "system_notify_send",
-    breadcrumb: [
-      { key: "system", label: "系统设置" },
-      { key: "system_notify", label: "通知管理" },
-      { key: "system_notify_send", label: "发送通知" },
-      { key: "system_notify_send_records", label: "本人发送记录" },
     ],
   },
   role_scope_type_create: {

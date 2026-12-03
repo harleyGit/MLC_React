@@ -252,7 +252,7 @@ export const HGMANAGER_API = {
   // 运维后台：通知渠道中心。
   ADMIN_NOTIFY_CHANNELS: "/admin/v1/notification/channels", // 渠道与 Provider 适配器状态
   ADMIN_NOTIFY_CHANNEL_UPDATE: "/admin/v1/notification/channels/update", // 更新渠道配置
-  ADMIN_NOTIFY_DELIVERIES: "/admin/v1/notification/deliveries", // 投递任务与失败重试
+  ADMIN_NOTIFY_DELIVERIES: "/admin/v1/notification/deliveries", // 已入箱的站内通知记录，按主键游标分页
   ADMIN_NOTIFY_TEST_SEND: "/admin/v1/notification/test-send", // 管理员本人站内试通知
   ADMIN_NOTIFY_TEMPLATE_LIST: "/api/v1/admin/notification/templates", // 模板游标列表；发送页仅选择当前已发布版
   ADMIN_NOTIFY_TEMPLATE_PUBLISHED: "/api/v1/admin/notification/templates/published", // 当前通用或发送发布版快照；须按 publication_status 区分发送资格

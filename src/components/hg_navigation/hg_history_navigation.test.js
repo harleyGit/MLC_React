@@ -115,7 +115,7 @@ test("作用域列表 → 编辑 → 按钮返回/浏览器前进后退保持同
   assert.match(JSON.stringify(instance(Scope, { selectedKey: "role_scope_type_edit", location: { search: "?code=" } }).render()), /缺少有效/);
 });
 
-test("通知管理的发送、渠道和模板复核菜单分别打开独立内容页，支持浏览器后退", async (t) => {
+test("待审核通知有独立菜单和内容页，切换后支持浏览器后退", async (t) => {
   const h = harness("/operation?menu=system_notify_channel", t);
   const { OPERATION_MENU_ITEMS } = load("src/modules/pages/operation_management/hg_operation_management_vm.jsx");
   const Operation = load("src/modules/pages/operation_management/hg_operation_management_page.jsx").default;
@@ -123,21 +123,24 @@ test("通知管理的发送、渠道和模板复核菜单分别打开独立内�
     .children.find((item) => item.key === "system_notify").children;
   assert.equal(children.find((item) => item.key === "system_notify_send")?.label, "发送通知");
   const publishKey = "system_notify_template_publish";
-  assert.equal(children.find((item) => item.key === publishKey)?.label, "模板复核发布");
+  const reviewKey = "system_notify_send_review";
+  assert.equal(children.find((item) => item.key === publishKey)?.label, "查询通知模板");
+  assert.equal(children.find((item) => item.key === reviewKey)?.label, "待审核通知");
   const page = instance(Operation, h.props());
   page.context = { status: "ready", snapshot: {} };
   const channel = page.renderContent("system_notify_channel").props.children.props.children.type;
   const send = page.renderContent("system_notify_send").props.children.props.children.type;
   const publish = page.renderContent(publishKey).props.children.props.children.type;
-  assert.equal(new Set([channel, send, publish]).size, 3);
+  const review = page.renderContent(reviewKey).props.children.props.children.type;
+  assert.equal(new Set([channel, send, publish, review]).size, 4);
   page.handleMenuSelect("system_notify_send");
   assert.equal(h.router.state.location.search, "?menu=system_notify_send");
   page.props = h.props();
   assert.equal(page.getSelectedKey(), "system_notify_send");
-  page.handleMenuSelect(publishKey);
-  assert.equal(h.router.state.location.search, `?menu=${publishKey}`);
+  page.handleMenuSelect(reviewKey);
+  assert.equal(h.router.state.location.search, `?menu=${reviewKey}`);
   page.props = h.props();
-  assert.equal(page.getSelectedKey(), publishKey);
+  assert.equal(page.getSelectedKey(), reviewKey);
   await h.router.navigate(-1);
   page.props = h.props();
   assert.equal(page.getSelectedKey(), "system_notify_send");
@@ -146,17 +149,46 @@ test("通知管理的发送、渠道和模板复核菜单分别打开独立内�
   assert.equal(page.getSelectedKey(), "system_notify_channel");
 });
 
-test("本人发送记录使用独立历史页，返回后仍高亮发送通知", async (t) => {
+test("站内通知记录菜单打开独立页，支持深链及浏览器前进后退", async (t) => {
+  const channelKey = "system_notify_channel";
+  const deliveryKey = "system_notify_delivery_records";
+  const h = harness(`/operation?menu=${channelKey}`, t);
+  const { OPERATION_MENU_ITEMS } = load("src/modules/pages/operation_management/hg_operation_management_vm.jsx");
+  const Operation = load("src/modules/pages/operation_management/hg_operation_management_page.jsx").default;
+  const menus = OPERATION_MENU_ITEMS.find((item) => item.key === "system")
+    .children.find((item) => item.key === "system_notify").children;
+  assert.equal(menus.find((item) => item.key === deliveryKey)?.label, "站内通知记录");
+  const page = instance(Operation, h.props());
+  page.context = { status: "ready", snapshot: {} };
+  const content = (key) => page.renderContent(key).props.children?.props.children;
+  assert.ok(content(deliveryKey));
+  assert.notEqual(content(deliveryKey).type, content(channelKey).type);
+
+  page.handleMenuSelect(deliveryKey);
+  page.props = h.props();
+  assert.equal(h.router.state.location.search, `?menu=${deliveryKey}`);
+  assert.equal(page.getSelectedKey(), deliveryKey);
+  await h.router.navigate(-1);
+  page.props = h.props();
+  assert.equal(page.getSelectedKey(), channelKey);
+  await h.router.navigate(1);
+  assert.equal(instance(Operation, h.props()).getSelectedKey(), deliveryKey);
+});
+
+test("发送通知保留原菜单入口，没有独立的本人发送记录子页", async (t) => {
   const h = harness("/operation?menu=system_notify_send", t);
   const Operation = load("src/modules/pages/operation_management/hg_operation_management_page.jsx").default;
   const page = instance(Operation, h.props());
   page.context = { status: "ready", snapshot: {} };
-  await page.pushPage("system_notify_send_records");
+  assert.equal(Operation.HIDDEN_PARENT_KEY.system_notify_send_records, undefined);
+  const retired = page.renderContent("system_notify_send_records").props.children;
+  assert.equal(retired.type, "p");
+  assert.equal(retired.props.children, "请选择菜单项");
+  page.handleMenuSelect("system_notify_channel");
   page.props = h.props();
-  assert.equal(page.getSelectedKey(), "system_notify_send_records");
-  assert.equal(Operation.HIDDEN_PARENT_KEY.system_notify_send_records, "system_notify_send");
-  assert.ok(page.renderContent("system_notify_send_records").props.children.props.children);
-  await page.back();
+  assert.equal(page.getSelectedKey(), "system_notify_channel");
+  assert.ok(page.renderContent("system_notify_channel").props.children.props.children);
+  await h.router.navigate(-1);
   page.props = h.props();
   assert.equal(page.getSelectedKey(), "system_notify_send");
 });

@@ -1,11 +1,10 @@
 /*
  * @Description: 通知渠道中心运维页面。统一管理站内信/短信/邮件/Push/WebSocket 五个渠道、
- *               Provider 适配器、失败重试队列与死信任务。
+ *               Provider 适配器和本地重试策略示例；真实站内投递记录在独立页面查询。
  */
 import React from "react";
 import HGButtonPage from "../../../../components/hg_button/hg_button_page";
 import HGCardPage from "../../../../components/hg_card/hg_card_page";
-import HGCollectionView from "../../../../components/hg_collection_view/hg_collection_view";
 import HGIconPage from "../../../../components/hg_icon/hg_icon_page";
 import HGInputPage, {
   HGInputTextArea,
@@ -24,6 +23,7 @@ import styles from "./hg_notify_channel.module.css";
 import HGNotifyChannelVM, {
   CHANNEL_DATA_SOURCE,
   CHANNEL_PRIORITY_OPTIONS,
+  HG_NOTIFY_TASK_PAGE_SIZE,
   RETRY_LADDER,
   TEMPLATE_CATEGORY_LABELS,
 } from "./hg_notify_channel_vm";
@@ -51,8 +51,8 @@ const PROVIDER_STATUS_MAP = {
   error: { tone: "error", label: "异常" },
 };
 
-/** 投递状态样式类映射。 */
-const DELIVERY_STATUS_CLASS_MAP = {
+/** 本地重试示例的状态样式；真实站内记录不使用外部渠道的重试状态。 */
+const HG_DEMO_DELIVERY_STATUS_CLASSES = {
   pending: "statusPending",
   sent: "statusSent",
   retrying: "statusRetrying",
@@ -60,9 +60,38 @@ const DELIVERY_STATUS_CLASS_MAP = {
   dead_letter: "statusDeadLetter",
 };
 
+/** 本人记录只保存最近 100 页的入口游标，不缓存前页记录。 */
+const HG_TASK_CURSOR_HISTORY_LIMIT = 100;
+
+/** 这些任务仍有未完成的投递；后端会再次核对状态和所有权。 */
+const HG_TASK_CANCELLABLE_STATUSES = new Set([
+  "pending",
+  "queued",
+  "leased",
+  "pending_approval",
+]);
+
+/** 本人记录与进度弹窗的初始状态，切换账号时整体清空。 */
+const HG_EMPTY_TASK_RECORDS = {
+  tasks: [], // 当前页的任务摘要；不包含接收人或变量。
+  taskCursors: [""], // 可返回页的入口游标；空字符串是首页。
+  taskCursorBase: 0, // 当前保留的第一条游标对应的零基页码。
+  taskPageIndex: 0, // 当前页的零基页码，对表格传入时加一。
+  taskCursor: "", // 服务端返回的续页游标；空字符串表示没有下一页。
+  tasksLoaded: false, // 至少成功读取过一次后才展示“暂无记录”。
+  tasksLoading: false, // 查询任一页时暂时禁止翻页。
+  taskListError: "", // 列表读取失败提示；空字符串表示无错误。
+  taskModalOpen: false, // 仅由查看进度操作打开弹窗。
+  taskIdInput: "", // 弹窗内查询的任务 ID；空字符串表示未输入。
+  task: null, // 服务端任务详情；null 表示尚未取得。
+  taskLoading: false, // 当前任务详情读取中。
+  taskError: "", // 查询或取消失败提示；空字符串表示无错误。
+  taskCancelling: false, // 取消剩余投递请求中，不允许关闭弹窗或切换任务。
+};
+
 /**
  * 通知管理共用页面组件。
- * 职责：渠道页展示渠道与投递链路；发送页复用任务校验和审批入口；记录页只展示本人任务。
+ * 职责：本页展示渠道概览；发送页复用通知任务逻辑并单独渲染本人记录。
  * 约束：
  * - 密钥只展示环境变量名，页面不允许读取或回填密钥值；
  * - 渠道开关与配置仅做前端可见性控制，最终权限由后端 RBAC 判定；
@@ -71,24 +100,18 @@ const DELIVERY_STATUS_CLASS_MAP = {
 class HGNotifyChannelPage extends React.Component {
   static contextType = HGIAMContext;
   static defaultProps = {
-    location: undefined, // 父布局传入的路由位置；本页不依赖路由状态。
-    onMenuSelect: undefined, // 父布局菜单回调；本页不主动切换菜单。
-    pushPage: undefined, // 父布局导航入口；send 页用于进入本人发送记录，缺省不导航。
-    onBack: undefined, // 父布局返回动作；records 页用于回到发送页，缺省不导航。
-    selectedKey: undefined, // 当前菜单键；本页不用于请求。
-    hgView: "channel", // 默认只显示渠道总览；send/records 由各自页面传入，不加载渠道数据。
+    hgView: "channel", // 默认只加载渠道；send 标识发送页，仅该视图加载本人记录。
   };
 
   constructor(props) {
     super(props);
     this.state = {
-      loading: true,
-      deliveriesLoading: false, // 投递记录单独加载；失败或慢请求不阻塞渠道卡片。
+      loading: true, // 当前渠道快照未加载时展示加载状态。
       channelError: "", // 渠道请求失败提示；空字符串表示当前无错误。
-      refreshing: false,
-      channels: [],
-      providers: [],
-      deliveries: [],
+      refreshing: false, // 点击刷新渠道后到请求完成前为 true。
+      channels: [], // 当前渠道状态；空数组表示尚未读取或没有渠道。
+      providers: [], // 渠道接口返回的适配器；未接入供应商时为空。
+      demoRetryRecords: [], // 仅 local 模式展示的失败重试与死信示例，不发起投递记录请求。
       summary: { totalSent: 0, successRate: 0, retrying: 0, deadLetter: 0 },
       togglingCode: "",
       configCode: "",
@@ -114,32 +137,21 @@ class HGNotifyChannelPage extends React.Component {
       sending: false, // 发送任务提交中标记；true 时预览弹窗按钮 loading 且禁止关闭。
       previewOpen: false, // 发送预览弹窗开关；确认后才持久化任务。
       lastTaskResult: "", // 最近一次任务创建结果文案；空字符串表示尚未提交过任务。
-      taskIdInput: "", // 手动查询任务 ID；空字符串表示未输入。
-      task: null, // 本人任务的服务端进度；null 表示未查询成功。
-      taskLoading: false, // 任务详情查询中。
-      taskCancelling: false, // 取消请求中，禁止重复操作。
-      tasks: [], // 本人最近发送任务页；空数组表示尚未查询或没有记录。
-      taskCursor: "", // 下一页主键游标；空字符串表示没有下一页。
-      tasksLoaded: false, // 已完成过一次任务列表查询；区分未加载与空列表。
-      tasksLoading: false, // 本人任务列表查询中。
-      reviews: [], // 待审任务列表仅含他人任务摘要。
-      reviewCursor: "", // 待审任务下一页主键；空值表示没有更多记录。
-      reviewsLoading: false, // 待审列表请求标记。
-      reviewDetail: null, // 服务端已渲染的待审文案；null 表示尚未查询。
-      reviewDetailLoading: false, // 读取审核详情时禁止确认。
-      approving: false, // 审批请求进行中禁止重复提交。
+      ...HG_EMPTY_TASK_RECORDS,
+      dataOwner: hgCurrentIAMUser(), // 本页数据所属账号；空字符串表示未登录。
     };
     this.hgMounted = false; // 卸载后丢弃异步请求结果。
     this.hgTemplateSequence = 0; // 模板请求代数，旧列表不得覆盖新选择。
-    this.hgTaskSequence = 0; // 任务详情请求代数，避免旧 ID 的响应覆盖新任务。
-    this.hgTasksSequence = 0; // 任务列表请求代数，刷新与翻页不互相覆盖。
-    this.hgReviewSequence = 0; // 审批列表与详情请求代数，账号切换清理。
-    this.hgChannelSequence = 0; // 渠道与投递记录的请求代数；刷新或换账号后丢弃旧响应。
+    this.hgTasksRequest = null; // 列表页请求标记，阻止重复翻页；换账号或卸载后作废。
+    this.hgTaskRequest = null; // 详情请求标记，关窗或改查另一任务后作废。
+    this.hgTaskCancelRequest = null; // 取消请求的同步锁；null 表示没有在途取消。
+    this.hgChannelSequence = 0; // 渠道请求代数；刷新或换账号后丢弃旧响应。
     this.hgRecipientSequence = 0; // 用户目录请求代数；关窗、换账号、卸载后忽略过期响应。
     this.hgRequest = null; // 待确认提交的幂等键与请求内容；失败时保留以安全重试。
     this.hgSending = false; // 同步提交锁，阻止 setState 生效前的双击。
     this.hgOwner = ""; // 当前 JWT 账号；切换时清除任务进度与发送表单。
     this.hgTemplateAutoLoaded = false; // 发送页已自动读取过模板的标记；账号切换后重置以便重读。
+    this.hgChannelAutoLoaded = false; // 当前账号是否已自动查询渠道，只有渠道读取权限才能触发。
   }
 
   componentDidMount() {
@@ -147,25 +159,29 @@ class HGNotifyChannelPage extends React.Component {
     this.hgOwner = hgCurrentIAMUser();
     window.addEventListener("hg:auth-changed", this.hgOnAuthChanged);
     window.addEventListener("storage", this.hgOnAuthChanged);
-    if (this.props.hgView !== "channel") {
+    if (this.state.dataOwner !== this.hgOwner)
+      this.setState({ ...HG_EMPTY_TASK_RECORDS, dataOwner: this.hgOwner });
+    if (this.props.hgView === "send") {
       if (!HGNotifyChannelVM.isRemote())
         this.setState({
           ...HGNotifyChannelVM.buildDemoState(),
           loading: false,
         });
       this.hgTryAutoLoadTemplates();
+      this.hgTryAutoLoadTasks();
       return;
     }
-    if (HGNotifyChannelVM.isRemote()) {
-      this.loadRemoteData();
-      return;
-    }
-    this.setState({ ...HGNotifyChannelVM.buildDemoState(), loading: false });
+    this.hgTryAutoLoadChannels();
   }
 
-  /** IAM 快照就绪后自动读取发送页模板；每次挂载或账号切换最多自动尝试一次。 */
+  /** 各入口等待相应权限就绪后再触发首次读取。 */
   componentDidUpdate() {
-    this.hgTryAutoLoadTemplates();
+    if (this.props.hgView === "send") {
+      this.hgTryAutoLoadTemplates();
+      this.hgTryAutoLoadTasks();
+    } else {
+      this.hgTryAutoLoadChannels();
+    }
   }
 
   componentWillUnmount() {
@@ -173,9 +189,10 @@ class HGNotifyChannelPage extends React.Component {
     window.removeEventListener("hg:auth-changed", this.hgOnAuthChanged);
     window.removeEventListener("storage", this.hgOnAuthChanged);
     this.hgTemplateSequence += 1;
-    this.hgTaskSequence += 1;
-    this.hgTasksSequence += 1;
-    this.hgReviewSequence += 1;
+    this.hgTasksRequest = null;
+    this.hgTaskRequest = null;
+    this.hgTaskCancelRequest = null;
+    this.hgChannelAutoLoaded = false;
     this.hgChannelSequence += 1;
     this.hgRecipientSequence += 1;
   }
@@ -186,75 +203,55 @@ class HGNotifyChannelPage extends React.Component {
     this.hgOwner = owner;
     this.hgTemplateAutoLoaded = false;
     this.hgTemplateSequence += 1;
-    this.hgTaskSequence += 1;
-    this.hgTasksSequence += 1;
-    this.hgReviewSequence += 1;
+    this.hgTasksRequest = null;
+    this.hgTaskRequest = null;
+    this.hgTaskCancelRequest = null;
+    this.hgChannelAutoLoaded = false;
     this.hgChannelSequence += 1;
     this.hgRecipientSequence += 1;
     this.hgRequest = null;
-    this.setState(
-      (state) => ({
-        channels: [],
-        providers: [],
-        deliveries: [],
-        channelError: "",
-        loading: false,
-        deliveriesLoading: false,
-        refreshing: false,
-        templates: [],
-        templateCursor: "",
-        templatesLoading: false,
-        task: null,
-        taskIdInput: "",
-        lastTaskResult: "",
-        tasks: [],
-        taskCursor: "",
-        tasksLoaded: false,
-        tasksLoading: false,
-        reviews: [],
-        reviewCursor: "",
-        reviewsLoading: false,
-        reviewDetail: null,
-        reviewDetailLoading: false,
-        approving: false,
-        previewOpen: false,
-        sending: false,
-        taskLoading: false,
-        taskCancelling: false,
-        recipientPickerOpen: false,
-        recipientRows: [],
-        recipientCursor: "",
-        recipientLoading: false,
-        recipientError: "",
-        recipientDraft: [],
-        sendForm: {
-          ...state.sendForm,
-          templateId: "",
-          recipients: [],
-          variables: {},
-          scheduleType: "immediate",
-          scheduledAt: "",
-        },
-      }),
-      () => {
-        if (
-          this.hgMounted &&
-          this.props.hgView === "channel" &&
-          HGNotifyChannelVM.isRemote()
-        )
-          this.loadRemoteData();
-        if (this.hgMounted && this.props.hgView === "send")
-          this.hgTryAutoLoadTemplates();
-      }
-    );
+    this.setState((state) => ({
+      channels: [],
+      providers: [],
+      demoRetryRecords: [],
+      summary: { totalSent: 0, successRate: 0, retrying: 0, deadLetter: 0 },
+      togglingCode: "",
+      configCode: "",
+      form: null,
+      saving: false,
+      channelError: "",
+      loading: false,
+      refreshing: false,
+      templates: [],
+      templateCursor: "",
+      templatesLoading: false,
+      ...HG_EMPTY_TASK_RECORDS,
+      dataOwner: owner,
+      lastTaskResult: "",
+      previewOpen: false,
+      sending: false,
+      recipientPickerOpen: false,
+      recipientRows: [],
+      recipientCursor: "",
+      recipientLoading: false,
+      recipientError: "",
+      recipientDraft: [],
+      sendForm: {
+        ...state.sendForm,
+        templateId: "",
+        recipients: [],
+        variables: {},
+        scheduleType: "immediate",
+        scheduledAt: "",
+      },
+    }));
   };
 
   /** 发送页进入或账号切换后自动读取一次模板；IAM 未就绪时等就绪后由 componentDidUpdate 触发。 */
   hgTryAutoLoadTemplates = () => {
     if (
       this.hgTemplateAutoLoaded ||
-      this.props.hgView !== "send" ||
-      this.context?.status !== "ready"
+      !this.hgCanCreateTasks()
     )
       return;
     // 无论有无读取权限都只自动尝试一次；无权限时静默跳过，由“刷新模板”给出明确提示。
@@ -273,19 +270,45 @@ class HGNotifyChannelPage extends React.Component {
     return false;
   };
 
-  /** 渠道与投递记录独立结算；投递接口失败不能隐藏已成功获取的渠道。 */
+  /** 只按当前账号的 IAM 快照判断权限，首次渲染不依赖已经挂载。 */
+  hgCanReadPageData = (permission) => {
+    const { dataOwner } = this.state; // 与列表数据一起切换，防止换账号期间显示旧结果。
+    return (
+      dataOwner !== "" &&
+      dataOwner === hgCurrentIAMUser() &&
+      this.context?.snapshot?.user_id === dataOwner &&
+      this.hgCan(permission)
+    );
+  };
+
+  /** 只有渠道视图能读取渠道数据，且不借用本人记录的权限。 */
+  hgCanReadChannels = () =>
+    this.hgMounted &&
+    this.props.hgView === "channel" &&
+    this.hgCanReadPageData(HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ);
+
+  /** IAM 就绪后只读取有权访问的渠道区域，失败后由刷新按钮重试。 */
+  hgTryAutoLoadChannels = () => {
+    if (this.hgChannelAutoLoaded || !this.hgCanReadChannels()) return;
+    this.hgChannelAutoLoaded = true;
+    if (HGNotifyChannelVM.isRemote()) return this.loadRemoteData();
+    this.setState({ ...HGNotifyChannelVM.buildDemoState(), loading: false });
+  };
+
+  /** 此处只读取渠道状态与 Provider；实际站内投递列表由独立页面读取。 */
   loadRemoteData = () => {
+    if (!this.hgCanReadChannels()) return;
     const owner = this.hgOwner; // 当前登录管理员；账号切换后忽略旧请求结果。
     const sequence = ++this.hgChannelSequence; // 连续刷新只接纳最新一次结果。
-    this.setState({ loading: true, deliveriesLoading: true, channelError: "" });
-    const channelRequest = HGNotifyChannelVM.fetchChannels()
+    const hgIsCurrent = () =>
+      this.hgCanReadChannels() &&
+      owner === this.hgOwner &&
+      sequence === this.hgChannelSequence;
+    this.setState({ loading: true, channelError: "" });
+    return HGNotifyChannelVM.fetchChannels()
       .then((channelResult) => {
-        if (
-          !this.hgMounted ||
-          owner !== this.hgOwner ||
-          sequence !== this.hgChannelSequence
-        )
-          return;
+        if (!hgIsCurrent()) return;
+        // 同时兼容已有的 channels/list 响应字段，缺省渠道配置使用空对象。
         const channels = (
           channelResult?.channels ||
           channelResult?.list ||
@@ -294,61 +317,29 @@ class HGNotifyChannelPage extends React.Component {
           ...item,
           config: item.config || {},
         }));
-        const providers = channelResult?.providers || [];
+        const providers = channelResult?.providers || []; // 未接入适配器时得到空列表。
         this.setState({
           channels,
           providers,
           loading: false,
+          refreshing: false,
         });
       })
       .catch((error) => {
-        if (
-          !this.hgMounted ||
-          owner !== this.hgOwner ||
-          sequence !== this.hgChannelSequence
-        )
-          return;
+        if (!hgIsCurrent()) return;
+        const channelError = error?.message || "通知渠道数据加载失败"; // 渠道失败不影响其他页面。
         this.setState({
           loading: false,
-          channelError: error?.message || "通知渠道数据加载失败",
+          refreshing: false,
+          channelError,
         });
-        message.error(error?.message || "通知渠道数据加载失败");
+        message.error(channelError);
       });
-    const deliveryRequest = HGNotifyChannelVM.fetchDeliveries()
-      .then((deliveryResult) => {
-        if (
-          !this.hgMounted ||
-          owner !== this.hgOwner ||
-          sequence !== this.hgChannelSequence
-        )
-          return;
-        this.setState({
-          deliveries: deliveryResult?.list || deliveryResult?.deliveries || [],
-          deliveriesLoading: false,
-        });
-      })
-      .catch((error) => {
-        if (
-          !this.hgMounted ||
-          owner !== this.hgOwner ||
-          sequence !== this.hgChannelSequence
-        )
-          return;
-        this.setState({ deliveriesLoading: false });
-        message.error(error?.message || "投递记录加载失败");
-      });
-    return Promise.allSettled([channelRequest, deliveryRequest]).then(() => {
-      if (
-        this.hgMounted &&
-        owner === this.hgOwner &&
-        sequence === this.hgChannelSequence
-      )
-        this.setState({ refreshing: false });
-    });
   };
 
-  /** 刷新：local 模式提示数据来源，remote 模式分别重新拉取渠道与投递记录。 */
+  /** 刷新：local 模式提示数据来源，remote 模式只重新拉取渠道。 */
   handleRefresh = () => {
+    if (!this.hgCanReadChannels()) return;
     if (!HGNotifyChannelVM.isRemote()) {
       message.info(
         "当前展示本地示例数据，接入 /admin/v1/notification 接口后刷新会读取真实链路"
@@ -356,11 +347,12 @@ class HGNotifyChannelPage extends React.Component {
       return;
     }
     this.setState({ refreshing: true });
-    this.loadRemoteData();
+    return this.loadRemoteData();
   };
 
   /** 渠道启用/停用：安全类通知禁止整体关闭，后端会再次拦截。 */
   handleToggleChannel = (channel) => {
+    if (!this.hgCanReadChannels()) return;
     if (HGNotifyChannelVM.isRemote()) {
       message.info("渠道启停尚未接入投递策略，不支持在此修改");
       return;
@@ -408,6 +400,7 @@ class HGNotifyChannelPage extends React.Component {
 
   /** 打开渠道配置弹窗，表单取自当前渠道快照。 */
   openConfig = (channel) => {
+    if (!this.hgCanReadChannels()) return;
     if (HGNotifyChannelVM.isRemote()) {
       message.info("渠道限流和配额未接入服务端，暂不开放配置");
       return;
@@ -427,6 +420,7 @@ class HGNotifyChannelPage extends React.Component {
 
   /** 保存渠道配置；DailyQuota 为 0 表示不限制。 */
   saveConfig = () => {
+    if (!this.hgCanReadChannels()) return;
     const { configCode, form } = this.state;
     const channel = this.state.channels.find(
       (item) => item.code === configCode
@@ -476,6 +470,7 @@ class HGNotifyChannelPage extends React.Component {
 
   /** 试发送：提示将向当前运营账号发出一条测试投递。 */
   handleTestSend = (channel) => {
+    if (!this.hgCanReadChannels()) return;
     if (HGNotifyChannelVM.isRemote()) {
       if (channel.code !== "in_app" || !channel.available) {
         message.warning("该渠道未接入，不会向供应商发送请求");
@@ -570,7 +565,9 @@ class HGNotifyChannelPage extends React.Component {
         }));
         if (!silent)
           message.success(
-            `已读取 ${templates.length} 个发布版${nextCursor ? "；可按需加载更多" : ""}`
+            `已读取 ${templates.length} 个发布版${
+              nextCursor ? "；可按需加载更多" : ""
+            }`
           );
       })
       .catch((error) => {
@@ -862,7 +859,7 @@ class HGNotifyChannelPage extends React.Component {
         requestId: `send-${crypto.randomUUID()}`,
       };
     }
-    HGNotifyChannelVM.createSendTask({
+    return HGNotifyChannelVM.createSendTask({
       ...payload,
       requestId: this.hgRequest.requestId,
     })
@@ -872,18 +869,21 @@ class HGNotifyChannelPage extends React.Component {
         this.setState({
           sending: false,
           previewOpen: false,
-          taskIdInput: result.taskId || "",
           lastTaskResult: `任务 ${result.taskId || "--"} 已受理：${
             result.status || "pending"
           }，共 ${result.estimatedRecipients ?? payload.userIds.length} 人`,
         });
         this.hgRequest = null;
-        if (result.taskId) this.hgLoadTask(result.taskId);
         message.success(
           result.status === "pending_approval"
             ? "任务已保存，须由另一名授权管理员审批后才能投递"
             : "任务已持久化；pending 不代表通知已送达"
         );
+        if (this.hgCanReadTasks() && !this.hgTaskCancelRequest) {
+          // 提交前的列表请求可能读不到新任务；重查首页并丢弃较旧结果。
+          this.hgTasksRequest = null;
+          void this.hgLoadTasks();
+        }
       })
       .catch((error) => {
         if (!this.hgMounted || owner !== this.hgOwner) return;
@@ -897,419 +897,268 @@ class HGNotifyChannelPage extends React.Component {
       });
   };
 
-  /** 待审列表只读取另一管理员创建的任务；失败或账号切换丢弃旧响应。 */
-  hgLoadReviews = (refresh = false) => {
-    if (
-      !HGNotifyChannelVM.isRemote() ||
-      !this.hgRequire(HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE)
-    )
-      return;
-    if (this.state.approving) return; // 审批结果未确定前不清空正在复核的文案。
-    if (!refresh && (this.state.reviewsLoading || !this.state.reviewCursor))
-      return;
-    const owner = this.hgOwner;
-    const sequence = ++this.hgReviewSequence;
-    const cursor = refresh ? "" : this.state.reviewCursor;
-    this.setState({
-      reviewsLoading: true,
-      reviewDetail: null,
-      reviewDetailLoading: false,
-    });
-    HGNotifyChannelVM.reviewPage(cursor)
-      .then((page) => {
-        if (
-          !this.hgMounted ||
-          owner !== this.hgOwner ||
-          sequence !== this.hgReviewSequence
-        )
-          return;
-        if (!Array.isArray(page?.list) || page.list.length > 20)
-          throw new Error("待审记录格式错误");
-        this.setState((state) => ({
-          reviews: refresh ? page.list : [...state.reviews, ...page.list],
-          reviewCursor: page.nextCursor || "",
-          reviewsLoading: false,
-        }));
-      })
-      .catch((error) => {
-        if (
-          this.hgMounted &&
-          owner === this.hgOwner &&
-          sequence === this.hgReviewSequence
-        ) {
-          this.setState({ reviewsLoading: false });
-          message.error(error?.message || "待审记录查询失败");
-        }
-      });
-  };
+  /* ================= 本人发送记录及进度弹窗 ================= */
 
-  /** 审核前单独读取服务端最终渲染文案，不从本地模板缓存推导任务内容。 */
-  hgOpenReview = (id) => {
-    if (
-      !HGNotifyChannelVM.isRemote() ||
-      !this.hgRequire(HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE) ||
-      this.state.approving
-    )
-      return;
-    const owner = this.hgOwner;
-    const sequence = ++this.hgReviewSequence;
-    this.setState({
-      reviewDetail: null,
-      reviewDetailLoading: true,
-      reviewsLoading: false,
-    });
-    HGNotifyChannelVM.reviewDetail(id)
-      .then((item) => {
-        if (
-          this.hgMounted &&
-          owner === this.hgOwner &&
-          sequence === this.hgReviewSequence
-        )
-          this.setState({ reviewDetail: item, reviewDetailLoading: false });
-      })
-      .catch((error) => {
-        if (
-          this.hgMounted &&
-          owner === this.hgOwner &&
-          sequence === this.hgReviewSequence
-        ) {
-          this.setState({ reviewDetailLoading: false });
-          message.error(error?.message || "复核文案读取失败");
-        }
-      });
-  };
+  /** 仅发送页有创建表单；只读记录账号不加载表单所需的模板。 */
+  hgCanCreateTasks = () =>
+    this.props.hgView === "send" &&
+    this.hgCanReadPageData(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE);
 
-  /** 审批人只确认当前待审任务；服务端再次校验创建人不同、模板仍已发布。 */
-  hgApproveTask = () => {
-    const item = this.state.reviewDetail;
-    if (
-      !HGNotifyChannelVM.isRemote() ||
-      !item ||
-      this.state.approving ||
-      !this.hgRequire(HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE)
-    )
-      return;
-    const owner = this.hgOwner;
-    this.setState({ approving: true });
-    HGNotifyChannelVM.approveTask(item.taskId)
-      .then(() => {
-        if (!this.hgMounted || owner !== this.hgOwner) return;
-        this.setState({ reviewDetail: null, approving: false }, () =>
-          this.hgLoadReviews(true)
-        );
-        message.success("审批完成，任务将在计划时间后由后台处理");
-      })
-      .catch((error) => {
-        if (this.hgMounted && owner === this.hgOwner)
-          message.error(
-            error?.message || "审批结果不明，请刷新待审记录核对，不要重复提交"
-          );
-      })
-      .finally(() => {
-        if (this.hgMounted && owner === this.hgOwner)
-          this.setState({ approving: false });
-      });
-  };
-
-  /** 待审任务只展示人数、服务端渲染文案及时间；不暴露接收人列表。 */
-  renderApprovalSection = () =>
+  /** 本人记录只在发送页查询，读取权限独立于创建权限。 */
+  hgCanReadTasks = () =>
+    this.props.hgView === "send" &&
     HGNotifyChannelVM.isRemote() &&
-    this.hgCan(HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE) ? (
-      <HGCardPage
-        title="双人审批"
-        extra={
-          <HGButtonPage
-            loading={this.state.reviewsLoading}
-            onClick={() => this.hgLoadReviews(true)}
-          >
-            查询待审任务
-          </HGButtonPage>
-        }
-      >
-        <HGTablePage
-          rowKey="taskId"
-          pagination={false}
-          loading={this.state.reviewsLoading}
-          columns={[
-            { title: "任务 ID", dataIndex: "taskId" },
-            {
-              title: "模板版本",
-              dataIndex: "templateVersion",
-              render: (version, row) => `${row.templateId} v${version}`,
-            },
-            { title: "接收人数", dataIndex: "total" },
-            {
-              title: "操作",
-              dataIndex: "taskId",
-              render: (id) => (
-                <HGButtonPage
-                  size="small"
-                  onClick={() => this.hgOpenReview(id)}
-                >
-                  复核文案
-                </HGButtonPage>
-              ),
-            },
-          ]}
-          dataSource={this.state.reviews}
-        />
-        {this.state.reviewCursor ? (
-          <HGButtonPage
-            loading={this.state.reviewsLoading}
-            onClick={() => this.hgLoadReviews()}
-          >
-            加载更多待审
-          </HGButtonPage>
-        ) : null}
-        {this.state.reviewDetailLoading ? <p>正在读取服务端文案…</p> : null}
-        {this.state.reviewDetail ? (
-          <div className={styles.taskDetail}>
-            <strong>
-              任务 {this.state.reviewDetail.taskId} ·{" "}
-              {this.state.reviewDetail.category}
-            </strong>
-            <span>
-              接收人数：{this.state.reviewDetail.total}；计划时间：
-              {this.state.reviewDetail.scheduledAt
-                ? new Date(this.state.reviewDetail.scheduledAt).toLocaleString(
-                    "zh-CN"
-                  )
-                : "审批后立即"}
-            </span>
-            <strong>{this.state.reviewDetail.title}</strong>
-            <p className={styles.reviewCopy}>{this.state.reviewDetail.body}</p>
-            <span className={styles.fieldHint}>
-              文案已按任务变量由服务端渲染；接收用户 ID 不在此页展示。
-            </span>
-            <HGButtonPage
-              type="primary"
-              loading={this.state.approving}
-              onClick={() => {
-                if (window.confirm("确认放行该任务？已入箱通知不可撤回。"))
-                  this.hgApproveTask();
-              }}
-            >
-              确认审批并调度
-            </HGButtonPage>
-          </div>
-        ) : null}
-      </HGCardPage>
-    ) : null;
+    this.hgCanReadPageData(HG_PERMISSIONS.NOTIFICATION_SEND_READ);
 
-  /** 仅按本人已知任务 ID 查询；不枚举其他管理员任务。 */
-  hgLoadTask = (id = this.state.taskIdInput) => {
-    if (!this.hgRequire(HG_PERMISSIONS.NOTIFICATION_SEND_READ)) return;
-    if (!/^[1-9]\d*$/.test(id)) {
-      message.warning("请输入有效的任务 ID");
+  /** IAM 就绪后读取首屏；等待权限时丢弃过期结果，查询失败由用户主动重试。 */
+  hgTryAutoLoadTasks = () => {
+    const { tasksLoaded, taskListError } = this.state; // 完成首屏或出现明确错误后不自动重试。
+    if (tasksLoaded || taskListError || !this.hgCanReadTasks()) return;
+    return this.hgLoadTasks();
+  };
+
+  /** 任务请求不能在离开页面、换用户或权限失效后回填。 */
+  hgIsTaskRequestCurrent = (request, activeRequest) =>
+    request === activeRequest &&
+    this.hgMounted &&
+    request.owner === this.hgOwner &&
+    this.hgCanReadTasks();
+
+  /** 服务端游标单页读取；失败停在原页，不把新旧页混在一起。 */
+  hgLoadTasks = async (cursor = "", index = 0) => {
+    if (
+      !this.hgMounted ||
+      this.hgTasksRequest ||
+      this.hgTaskCancelRequest ||
+      !this.hgCanReadTasks()
+    )
+      return;
+    const request = { owner: this.hgOwner }; // 当前在途列表请求的唯一标记。
+    this.hgTasksRequest = request;
+    this.setState({ tasksLoading: true, taskListError: "" });
+    try {
+      const page = await HGNotifyChannelVM.taskPage(cursor);
+      if (!this.hgIsTaskRequestCurrent(request, this.hgTasksRequest)) return;
+      const next = page?.nextCursor ?? ""; // 服务端无续页时返回空串。
+      if (
+        !Array.isArray(page?.list) ||
+        page.list.length > HG_NOTIFY_TASK_PAGE_SIZE ||
+        typeof next !== "string" ||
+        (next &&
+          (!/^[1-9]\d*$/.test(next) || next === cursor || !page.list.length))
+      ) {
+        throw new Error("发送记录响应格式错误");
+      }
+      this.setState((state) => ({
+        tasks: page.list,
+        tasksLoaded: true,
+        taskCursor: next,
+        taskPageIndex: index,
+        taskCursors:
+          index === 0
+            ? [""]
+            : [
+                ...state.taskCursors.slice(0, index - state.taskCursorBase),
+                cursor,
+              ].slice(-HG_TASK_CURSOR_HISTORY_LIMIT),
+        taskCursorBase:
+          index === 0
+            ? 0
+            : Math.max(
+                state.taskCursorBase,
+                index - HG_TASK_CURSOR_HISTORY_LIMIT + 1
+              ),
+      }));
+    } catch (error) {
+      if (this.hgIsTaskRequestCurrent(request, this.hgTasksRequest))
+        this.setState({ taskListError: error?.message || "查询发送记录失败" });
+    } finally {
+      if (this.hgTasksRequest === request) {
+        this.hgTasksRequest = null;
+        this.setState({ tasksLoading: false });
+      }
+    }
+  };
+
+  /** HGTable 使用一基页码；只允许用已知游标翻相邻页。 */
+  hgTurnTaskPage = ({ current }) => {
+    const { taskPageIndex, taskCursorBase, taskCursors, taskCursor } = this.state; // 当前页及相邻页的入口。
+    const target = current - 1; // 服务端只接收游标，不发送这个页码。
+    if (target === taskPageIndex + 1 && taskCursor)
+      return this.hgLoadTasks(taskCursor, target);
+    if (target === taskPageIndex - 1 && target >= taskCursorBase)
+      return this.hgLoadTasks(taskCursors[target - taskCursorBase], target);
+  };
+
+  /** 从当前表格行或弹窗内的任务 ID 查询本人进度，详情接口仍校验所有权。 */
+  hgLoadTask = async (id = this.state.taskIdInput) => {
+    if (!this.hgMounted || !this.hgCanReadTasks() || this.hgTaskCancelRequest)
+      return;
+    if (typeof id !== "string" || !/^[1-9]\d{0,19}$/.test(id)) {
+      this.setState({ taskError: "请输入有效的任务 ID" });
       return;
     }
-    const sequence = ++this.hgTaskSequence;
-    const owner = this.hgOwner;
-    this.setState({ taskLoading: true, task: null, taskIdInput: id });
-    HGNotifyChannelVM.taskDetail(id)
-      .then((task) => {
-        if (
-          this.hgMounted &&
-          owner === this.hgOwner &&
-          sequence === this.hgTaskSequence
-        )
-          this.setState({ task, taskLoading: false });
-      })
-      .catch((error) => {
-        if (
-          this.hgMounted &&
-          owner === this.hgOwner &&
-          sequence === this.hgTaskSequence
-        ) {
-          this.setState({ taskLoading: false });
-          message.error(error?.message || "查询任务失败");
-        }
-      });
+    const request = { owner: this.hgOwner }; // 后发的详情请求替换这个标记。
+    this.hgTaskRequest = request;
+    this.setState({
+      taskModalOpen: true,
+      taskIdInput: id,
+      task: null,
+      taskLoading: true,
+      taskError: "",
+    });
+    try {
+      const task = await HGNotifyChannelVM.taskDetail(id);
+      if (!this.hgIsTaskRequestCurrent(request, this.hgTaskRequest)) return;
+      if (task?.taskId !== id) throw new Error("任务详情响应格式错误");
+      this.setState({ task });
+    } catch (error) {
+      if (this.hgIsTaskRequestCurrent(request, this.hgTaskRequest))
+        this.setState({ taskError: error?.message || "查询任务失败" });
+    } finally {
+      if (this.hgTaskRequest === request) {
+        this.hgTaskRequest = null;
+        this.setState({ taskLoading: false });
+      }
+    }
   };
 
-  /** 取消只阻止剩余用户的投递，成功后重新读取权威任务状态。 */
-  hgCancelTask = () => {
-    const { task, taskCancelling } = this.state;
+  /** 修改任务 ID 时丢弃旧进度，不让迟到响应覆盖新输入。 */
+  hgChangeTaskId = (event) => {
+    if (this.hgTaskCancelRequest) return;
+    this.hgTaskRequest = null;
+    this.setState({
+      taskIdInput: event.target.value,
+      task: null,
+      taskLoading: false,
+      taskError: "",
+    });
+  };
+
+  /** 关闭进度弹窗时清除详情；取消剩余投递期间暂不允许关窗。 */
+  hgCloseTaskSection = () => {
+    if (this.hgTaskCancelRequest) return;
+    this.hgTaskRequest = null;
+    this.setState({
+      taskModalOpen: false,
+      task: null,
+      taskIdInput: "",
+      taskLoading: false,
+      taskError: "",
+    });
+  };
+
+  /** 取消只阻止剩余投递；确认成功后查询同一任务和当前列表页。 */
+  hgCancelTask = async () => {
+    const { task, dataOwner, taskModalOpen } = this.state; // 当前已查询的本人任务，未打开详情不能取消。
     if (
-      !task ||
-      taskCancelling ||
-      !this.hgRequire(HG_PERMISSIONS.NOTIFICATION_SEND_CANCEL)
+      !this.hgMounted ||
+      !taskModalOpen ||
+      !HG_TASK_CANCELLABLE_STATUSES.has(task?.status) ||
+      this.hgTaskCancelRequest ||
+      !this.hgCanReadTasks() ||
+      !this.hgCan(HG_PERMISSIONS.NOTIFICATION_SEND_CANCEL) ||
+      !window.confirm(`确认取消任务 ${task.taskId}？已投递的通知无法撤回。`) ||
+      dataOwner !== hgCurrentIAMUser()
     )
       return;
-    if (!window.confirm(`确认取消任务 ${task.taskId}？已投递的通知无法撤回。`))
+
+    const request = { owner: dataOwner }; // 同步阻止重复提交和切换当前任务。
+    this.hgTaskCancelRequest = request;
+    this.setState({ taskCancelling: true, taskError: "" });
+    try {
+      await HGNotifyChannelVM.cancelTask(task.taskId);
+      if (!this.hgIsTaskRequestCurrent(request, this.hgTaskCancelRequest)) return;
+    } catch (error) {
+      if (this.hgIsTaskRequestCurrent(request, this.hgTaskCancelRequest))
+        this.setState({ taskError: error?.message || "取消失败，请刷新任务状态" });
       return;
-    const owner = this.hgOwner;
-    this.setState({ taskCancelling: true });
-    HGNotifyChannelVM.cancelTask(task.taskId)
-      .then(() => {
-        if (this.hgMounted && owner === this.hgOwner) {
-          this.hgLoadTask(task.taskId);
-          this.hgLoadTasks(true);
-        }
-      })
-      .catch((error) => {
-        if (this.hgMounted && owner === this.hgOwner)
-          message.error(error?.message || "取消失败，请刷新任务状态");
-      })
-      .finally(() => {
-        if (this.hgMounted && owner === this.hgOwner)
-          this.setState({ taskCancelling: false });
-      });
-  };
-
-  /** 主键游标分页读取本人任务；刷新时递增代数，防止上一页过期响应混入。 */
-  hgLoadTasks = (refresh = false) => {
-    if (!this.hgRequire(HG_PERMISSIONS.NOTIFICATION_SEND_READ)) return;
-    if (!refresh && (this.state.tasksLoading || !this.state.taskCursor)) return;
-    const sequence = refresh ? ++this.hgTasksSequence : this.hgTasksSequence;
-    const owner = this.hgOwner;
-    const cursor = refresh ? "" : this.state.taskCursor;
-    this.setState({ tasksLoading: true });
-    HGNotifyChannelVM.taskPage(cursor)
-      .then((page) => {
-        if (
-          !this.hgMounted ||
-          owner !== this.hgOwner ||
-          sequence !== this.hgTasksSequence
-        )
-          return;
-        if (!Array.isArray(page?.list)) throw new Error("发送记录响应格式错误");
-        this.setState((state) => ({
-          tasksLoading: false,
-          tasksLoaded: true,
-          tasks: refresh ? page.list : [...state.tasks, ...page.list],
-          taskCursor: page.nextCursor || "",
-        }));
-      })
-      .catch((error) => {
-        if (
-          this.hgMounted &&
-          owner === this.hgOwner &&
-          sequence === this.hgTasksSequence
-        ) {
-          this.setState({ tasksLoading: false });
-          message.error(error?.message || "查询发送记录失败");
-        }
-      });
-  };
-
-  /** 本人任务按主键游标追加卡片；只显示模板、状态与处理进度，不展示接收人或变量。 */
-  renderTaskList = () => (
-    <HGCardPage
-      title="本人发送记录"
-      extra={
-        <HGButtonPage
-          loading={this.state.tasksLoading}
-          onClick={() => this.hgLoadTasks(true)}
-        >
-          查询/刷新记录
-        </HGButtonPage>
+    } finally {
+      if (this.hgTaskCancelRequest === request) {
+        this.hgTaskCancelRequest = null;
+        this.setState({ taskCancelling: false });
       }
-    >
-      <HGCollectionView
-        items={this.state.tasks}
-        fillHeight={false}
-        align="left"
-        ariaLabel="本人发送记录"
-        loading={this.state.tasksLoading}
-        hasMore={Boolean(this.state.taskCursor)}
-        onLoadMore={() => this.hgLoadTasks()}
-        onRefresh={() => this.hgLoadTasks(true)}
-        getKey={(item) => item.taskId}
-        emptyText={
-          this.state.tasksLoaded ? "暂无本人发送记录" : "正在查询本人发送记录"
-        }
-        loadedText="已加载全部本人发送记录"
-        renderCell={(item) => (
-          <article className={styles.taskCard}>
-            <strong>
-              任务 {item.taskId} · {item.status}
-            </strong>
-            <span>
-              模板 {item.templateId} v{item.templateVersion} · 已处理{" "}
-              {item.processed}/{item.total}
-            </span>
-            <span>
-              创建于{" "}
-              {item.createdAt
-                ? new Date(item.createdAt).toLocaleString("zh-CN")
-                : "--"}
-            </span>
-            <HGButtonPage
-              size="small"
-              onClick={() => this.hgLoadTask(item.taskId)}
-            >
-              查看进度
-            </HGButtonPage>
-          </article>
-        )}
-      />
-      <p className={styles.fieldHint}>
-        processed 包含营销偏好拒收，不代表实际送达；失败任务需人工排查。
-      </p>
-    </HGCardPage>
-  );
+    }
+    const { taskPageIndex, taskCursorBase, taskCursors } = this.state; // 保留当前页，不跳回首页。
+    return Promise.all([
+      this.hgLoadTask(task.taskId),
+      this.hgLoadTasks(taskCursors[taskPageIndex - taskCursorBase], taskPageIndex),
+    ]);
+  };
 
-  /** 仅回显本人任务的计数；processed 包含偏好拒收，不等于实际送达人数。 */
-  renderTaskSection = () => {
-    const { task, taskIdInput, taskLoading, taskCancelling } = this.state;
+  /** 显示服务端进度与取消入口，不回显接收用户或变量。 */
+  renderTaskDetail = () => {
+    const { task, taskCancelling } = this.state; // 详情未取得时不展示计数或取消按钮。
+    if (!task) return null;
     return (
-      <HGCardPage
+      <div className={styles.taskDetail}>
+        <span>
+          任务 {task.taskId} · 模板 {task.templateId} v{task.templateVersion}
+        </span>
+        <span>
+          状态：{task.status} · 已处理 {task.processed}/{task.total} ·
+          当前连续失败 {task.attempts} 次
+          {task.scheduledAt
+            ? ` · 计划时间 ${new Date(task.scheduledAt).toLocaleString("zh-CN")}`
+            : ""}
+        </span>
+        <span className={styles.fieldHint}>
+          已处理包含营销偏好拒收，不代表已送达或已读；failed 须人工排查，暂不支持自动重试。
+        </span>
+        {this.hgCan(HG_PERMISSIONS.NOTIFICATION_SEND_CANCEL) &&
+          HG_TASK_CANCELLABLE_STATUSES.has(task.status) && (
+            <HGButtonPage
+              danger
+              loading={taskCancelling}
+              onClick={this.hgCancelTask}
+            >
+              取消剩余投递
+            </HGButtonPage>
+          )}
+      </div>
+    );
+  };
+
+  /** 行内“查看进度”打开弹窗，复用按任务 ID 查询和原进度展示。 */
+  renderTaskSection = () => {
+    const { taskModalOpen, taskIdInput, taskLoading, taskError, taskCancelling } = this.state; // 关窗后不保留任务输入或详情。
+    if (!taskModalOpen || !this.hgCanReadTasks()) return null;
+    return (
+      <HGModalPage
+        visible
         title="发送任务进度"
-        extra={
-          <span className={styles.cardExtraText}>
-            仅可按本人任务 ID 查询；请保存任务 ID
-          </span>
+        size="large"
+        closable={!taskCancelling}
+        onClose={this.hgCloseTaskSection}
+        footer={
+          <HGButtonPage disabled={taskCancelling} onClick={this.hgCloseTaskSection}>
+            关闭
+          </HGButtonPage>
         }
       >
+        <p className={styles.fieldHint}>仅可按本人任务 ID 查询；请保存任务 ID。</p>
         <div className={styles.sendToolbar}>
           <HGInputPage
             value={taskIdInput}
             maxLength={20}
             placeholder="输入本人任务 ID"
-            onChange={(event) => {
-              this.hgTaskSequence += 1;
-              this.setState({ taskIdInput: event.target.value, task: null });
-            }}
+            disabled={taskCancelling}
+            onChange={this.hgChangeTaskId}
           />
-          <HGButtonPage loading={taskLoading} onClick={() => this.hgLoadTask()}>
+          <HGButtonPage
+            loading={taskLoading}
+            disabled={taskCancelling}
+            onClick={() => this.hgLoadTask()}
+          >
             查询进度
           </HGButtonPage>
         </div>
-        {task ? (
-          <div className={styles.taskDetail}>
-            <span>
-              任务 {task.taskId} · 模板 {task.templateId} v
-              {task.templateVersion}
-            </span>
-            <span>
-              状态：{task.status} · 已处理 {task.processed}/{task.total} ·
-              当前连续失败 {task.attempts} 次
-              {task.scheduledAt
-                ? ` · 计划时间 ${new Date(task.scheduledAt).toLocaleString(
-                    "zh-CN"
-                  )}`
-                : ""}
-            </span>
-            <span className={styles.fieldHint}>
-              已处理包含营销偏好拒收，不代表已送达或已读；failed
-              须人工排查，暂不支持自动重试。
-            </span>
-            {this.hgCan(HG_PERMISSIONS.NOTIFICATION_SEND_CANCEL) &&
-              ["pending", "queued", "leased", "pending_approval"].includes(
-                task.status
-              ) && (
-                <HGButtonPage
-                  danger
-                  loading={taskCancelling}
-                  onClick={this.hgCancelTask}
-                >
-                  取消剩余投递
-                </HGButtonPage>
-              )}
-          </div>
+        {taskLoading ? <p role="status">正在查询发送进度…</p> : null}
+        {taskError ? (
+          <p role="alert" className={styles.taskError}>{taskError}</p>
         ) : null}
-      </HGCardPage>
+        {this.renderTaskDetail()}
+      </HGModalPage>
     );
   };
 
@@ -1323,7 +1172,7 @@ class HGNotifyChannelPage extends React.Component {
         <h2 className={styles.heroTitle}>通知渠道中心</h2>
         <p className={styles.heroDesc}>
           查看站内信、短信、邮件、移动推送和实时提醒渠道的当前可用状态；未接入渠道不能启用。
-          投递量、成功率与延迟监控尚未接入；发送通知请使用独立的「发送通知」页面。
+          投递量、成功率与延迟监控尚未接入；发送或查询投递请使用「发送通知」和「站内通知记录」。
         </p>
       </div>
       <div className={styles.heroSide}>
@@ -1334,7 +1183,7 @@ class HGNotifyChannelPage extends React.Component {
           onClick={this.handleRefresh}
           loading={this.state.refreshing}
         >
-          刷新链路
+          刷新渠道
         </HGButtonPage>
       </div>
     </div>
@@ -1594,8 +1443,10 @@ class HGNotifyChannelPage extends React.Component {
     );
   };
 
-  /** 失败重试与死信任务表格。 */
-  renderDeliverySection = () => {
+  /** 保留本地失败重试与死信示例；不在此页展示真实站内通知记录。 */
+  renderDemoRetryRecords = () => {
+    if (HGNotifyChannelVM.isRemote()) return null;
+    // 示例表仅描述外部渠道的重试链路，不作为服务端站内记录字段。
     const columns = [
       { title: "投递 ID", dataIndex: "deliveryId", width: 180 },
       { title: "来源事件", dataIndex: "eventId", width: 190 },
@@ -1615,7 +1466,7 @@ class HGNotifyChannelPage extends React.Component {
         render: (status) => (
           <span
             className={`${styles.statusPill} ${
-              styles[DELIVERY_STATUS_CLASS_MAP[status] || "statusPending"]
+              styles[HG_DEMO_DELIVERY_STATUS_CLASSES[status] || "statusPending"]
             }`}
           >
             {HGNotifyChannelVM.getDeliveryStatusLabel(status)}
@@ -1632,22 +1483,17 @@ class HGNotifyChannelPage extends React.Component {
     ];
     return (
       <HGCardPage
-        title={
-          HGNotifyChannelVM.isRemote() ? "最近站内通知记录" : "失败重试与死信"
-        }
+        title="失败重试与死信"
         extra={
           <span className={styles.cardExtraText}>
-            {HGNotifyChannelVM.isRemote()
-              ? "仅展示最近 20 条已落库记录；外部渠道和重试队列尚未接入"
-              : "超过退避上限的任务进入死信，需要人工确认后重放"}
+            超过退避上限的任务进入死信，需要人工确认后重放
           </span>
         }
       >
         <HGTablePage
           rowKey="deliveryId"
           columns={columns}
-          dataSource={this.state.deliveries}
-          loading={this.state.deliveriesLoading}
+          dataSource={this.state.demoRetryRecords}
           pagination={false}
         />
       </HGCardPage>
@@ -1874,7 +1720,9 @@ class HGNotifyChannelPage extends React.Component {
           : "不符合站内发送要求";
       return {
         value: item.templateId,
-        label: `${item.titleTemplate}（${item.templateCode} · v${item.version}）${sendable ? "" : `（${reason}）`}`,
+        label: `${item.titleTemplate}（${item.templateCode} · v${
+          item.version
+        }）${sendable ? "" : `（${reason}）`}`,
         disabled: !sendable,
       };
     });
@@ -1928,7 +1776,13 @@ class HGNotifyChannelPage extends React.Component {
               {templatesLoading
                 ? "正在读取服务端模板…"
                 : templates.length
-                ? `已读取 ${templates.length} 个模板，符合发送要求 ${sendableCount} 个；${generalCount ? `其中 ${generalCount} 个仅通用发布，符合站内发送要求的版本可在「模板复核发布」处理；` : ""}不可发送的模板已标注原因。`
+                ? `已读取 ${
+                    templates.length
+                  } 个模板，符合发送要求 ${sendableCount} 个；${
+                    generalCount
+                      ? `其中 ${generalCount} 个仅通用发布，符合站内发送要求的版本可在「模板复核发布」处理；`
+                      : ""
+                  }不可发送的模板已标注原因。`
                 : !this.hgCan(HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ)
                 ? `当前账号缺少 ${HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ} 权限，无法读取已发布模板；请申请授权。`
                 : "尚未读取到模板，可点击“刷新模板”重试。"}
@@ -2226,68 +2080,24 @@ class HGNotifyChannelPage extends React.Component {
     );
   };
 
+  /** 只在已授权的渠道区内展示统计、适配器和配置弹窗。 */
+  renderChannelOverview = () => (
+    <>
+      {this.renderSummary()}
+      {this.renderChannelSection()}
+      {this.renderProviderSection()}
+      {this.renderDemoRetryRecords()}
+      {this.renderRetrySection()}
+      {this.renderConfigModal()}
+    </>
+  );
+
   render() {
-    if (this.props.hgView === "send") {
-      return (
-        <div className={styles.container}>
-          <div className={styles.hero}>
-            <div className={styles.heroMain}>
-              <span className={styles.heroTag}>NOTIFICATION / SEND TASKS</span>
-              <h2 className={styles.heroTitle}>发送通知</h2>
-              <p className={styles.heroDesc}>
-                选择已发布的站内模板，预览后向明确指定的用户创建发送任务；营销和定时任务须由另一名管理员审批。
-              </p>
-            </div>
-            {this.hgCan(HG_PERMISSIONS.NOTIFICATION_SEND_READ) ? (
-              <div className={styles.heroSide}>
-                <HGButtonPage
-                  onClick={() =>
-                    this.props.pushPage?.("system_notify_send_records")
-                  }
-                >
-                  本人发送记录
-                </HGButtonPage>
-              </div>
-            ) : null}
-          </div>
-          {this.renderSendSection()}
-          {this.renderApprovalSection()}
-          {this.renderRecipientPicker()}
-          {this.renderSendPreviewModal()}
-        </div>
-      );
-    }
-    if (this.props.hgView === "records") {
-      return (
-        <div className={styles.container}>
-          <div className={styles.hero}>
-            <div className={styles.heroMain}>
-              <span className={styles.heroTag}>NOTIFICATION / MY TASKS</span>
-              <h2 className={styles.heroTitle}>本人发送记录</h2>
-              <p className={styles.heroDesc}>
-                仅展示当前管理员创建的任务；已处理数量不等于实际送达或阅读。
-              </p>
-            </div>
-            <div className={styles.heroSide}>
-              <HGButtonPage onClick={() => this.props.onBack?.()}>
-                返回发送通知
-              </HGButtonPage>
-            </div>
-          </div>
-          {this.renderTaskList()}
-          {this.renderTaskSection()}
-        </div>
-      );
-    }
+    if (!this.hgCanReadChannels()) return null;
     return (
       <div className={styles.container}>
         {this.renderHero()}
-        {this.renderSummary()}
-        {this.renderChannelSection()}
-        {this.renderProviderSection()}
-        {this.renderDeliverySection()}
-        {this.renderRetrySection()}
-        {this.renderConfigModal()}
+        {this.renderChannelOverview()}
       </div>
     );
   }

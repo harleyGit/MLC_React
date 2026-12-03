@@ -29,18 +29,19 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
   mall_pending_media: HG_PERMISSIONS.MALL_REVIEW,
   mall_pending_edits: HG_PERMISSIONS.MALL_REVIEW,
   system_notify_channel: HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ,
+  system_notify_delivery_records: HG_PERMISSIONS.NOTIFICATION_DELIVERY_READ,
   system_notify_template: HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ,
   // 复核列表与模板页使用相同读取权限；提交发布另行检查发布权限。
   system_notify_template_publish: HG_PERMISSIONS.NOTIFICATION_TEMPLATE_READ,
+  // 查看本人记录不需要发送权限；发送表单在页面内部单独校验。
   system_notify_send: [
     HG_PERMISSIONS.NOTIFICATION_SEND_CREATE,
     HG_PERMISSIONS.NOTIFICATION_SEND_READ,
-    HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE,
   ],
-  system_notify_send_records: HG_PERMISSIONS.NOTIFICATION_SEND_READ,
+  system_notify_send_review: HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE,
 });
 
-/** 发送页允许创建、查询、审批角色分别进入；各操作仍受服务端独立权限保护。 */
+/** 根据页面职责检查入口权限，具体读取与操作仍由对应能力控制。 */
 export function hgCanOpenOperation(snapshot, key) {
   if (key === "resource_media_scene_edit") {
     return [HG_PERMISSIONS.MEDIA_SCENE_READ, HG_PERMISSIONS.MEDIA_SCENE_WRITE]

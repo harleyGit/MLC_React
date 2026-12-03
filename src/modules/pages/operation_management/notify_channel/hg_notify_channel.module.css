@@ -1,6 +1,15 @@
 /* 通知渠道中心样式：与运维管理其它页面一致的浅色卡片语言 */
 
-.container { display: grid; gap: 16px; min-width: 0; color: #182033; }
+.container {
+  --hg-notify-section-gap: 16px;
+  display: grid;
+  gap: var(--hg-notify-section-gap);
+  min-width: 0;
+  color: #182033;
+}
+
+/* 运维布局填满剩余高度时，不拉伸发送页的网格行。 */
+.sendPage { align-content: start; }
 
 /* ============ Hero ============ */
 .hero {
@@ -36,6 +45,53 @@
   line-height: 1.7;
 }
 
+/* 紧凑页头；补足容器间距，使下方本人记录卡片距离页头底部 20px。 */
+.heroSend {
+  align-items: center;
+  gap: 18px;
+  max-height: 100px;
+  overflow: hidden;
+  margin-block-end: calc(20px - var(--hg-notify-section-gap));
+  padding: 12px 20px;
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(15, 34, 59, 0.16);
+}
+
+/* 左侧标题区固定不收缩，标签与标题纵向紧贴，消除多余段间距。 */
+.heroSend .heroMain { display: grid; gap: 2px; flex: 0 0 auto; }
+
+/* 发送页标签降为半透明胶囊眉标，弱化占位高度。 */
+.heroSend .heroTag {
+  justify-self: start;
+  padding: 2px 8px;
+  border: 1px solid rgba(112, 224, 212, 0.35);
+  border-radius: 999px;
+  background: rgba(112, 224, 212, 0.1);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+
+/* 标题压缩字号与行高并清零外边距，页头整体高度由这一行撑起。 */
+.heroSend .heroTitle {
+  margin: 0;
+  color: #ffffff;
+  font-size: 20px;
+  line-height: 1.25;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* 描述用细竖线与标题区分隔，占满剩余宽度并按内容自然换行。 */
+.heroSend .heroDesc {
+  flex: 1 1 auto;
+  max-width: none;
+  margin: 0;
+  padding-left: 18px;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #c2d1e1;
+}
+
 .heroSide { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 
 .heroSource {
@@ -49,6 +105,16 @@
 
 .cardExtraText { color: #8a94a7; font-size: 12px; }
 .loadingText { margin: 0; padding: 24px; color: #8490a5; text-align: center; }
+
+.deliveryHint { color: var(--color-text-secondary); font-size: 13px; line-height: 1.6; }
+.deliveryError {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--color-danger);
+}
 
 /* ============ 渠道卡片 ============ */
 .channelGrid {
@@ -296,7 +362,7 @@
   flex-wrap: wrap;
 }
 
-.templateSummary, .taskCard {
+.templateSummary {
   display: grid;
   gap: 8px;
   padding: 14px;
@@ -308,8 +374,7 @@
 }
 
 .templateSummary { margin: 14px 0; }
-.taskCard { margin: 0 0 10px; justify-items: start; width: 100%; }
-.templateSummary span, .taskCard span { white-space: pre-wrap; }
+.templateSummary span { white-space: pre-wrap; }
 
 .taskResult {
   padding: 5px 10px;
@@ -323,6 +388,7 @@
 
 .reviewCopy { display: grid; gap: 4px; flex: 1 1 280px; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .taskDetail { display: grid; justify-items: start; gap: 8px; padding: 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg-surface); }
+.taskError { color: var(--color-danger); }
 
 /* 复核表格保留原文换行，长变量名和编码不能撑开表格列。 */
 .publishCell {
@@ -396,6 +462,17 @@
 
 @media (max-width: 820px) {
   .hero { padding: 22px; }
+  .heroSend { flex-direction: column; align-items: flex-start; gap: 6px; max-height: 100px; padding: 10px 16px; }
+  /* 纵向堆叠时竖分隔线失效；描述最多两行并省略，保证整体不超过 100px 上限。 */
+  .heroSend .heroDesc {
+    max-width: none;
+    padding-left: 0;
+    border-left: none;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
   .heroDesc { font-size: 12.5px; }
   .retryGrid, .formGrid, .sendGrid { grid-template-columns: 1fr; }
   .fullField { grid-column: auto; }

@@ -1,5 +1,5 @@
 /*
- * @Description: 通知渠道中心 ViewModel。集中处理渠道/Provider/投递任务的接口契约、格式化与示例数据装配。
+ * @Description: 通知渠道中心 ViewModel。封装渠道、模板和发送任务接口，以及示例数据装配。
  */
 import { HGMANAGER_API } from "../../../api/hg_api_constants";
 import HGNet from "../../../net_handle/hg_net_manager_vm";
@@ -16,9 +16,12 @@ import {
 /**
  * 数据源开关。
  * local：使用示例数据评审 UI，所有配置变更只影响本地 state；
- * remote：读取 /admin/v1/notification 下的真实渠道与投递数据。
+ * remote：读取 /admin/v1/notification 下的真实通知管理数据。
  */
 export const CHANNEL_DATA_SOURCE = "remote";
+
+/** 本人任务及待审核列表均由服务端按主键游标固定每页 20 条。 */
+export const HG_NOTIFY_TASK_PAGE_SIZE = 20;
 
 export { RETRY_LADDER, CHANNEL_PRIORITY_OPTIONS };
 
@@ -45,7 +48,7 @@ export const TEMPLATE_CATEGORY_LABELS = {
   creator: "创作者通知",
 };
 
-/** 投递状态中文标签，避免各处重复硬编码。 */
+/** 本地重试与死信示例的状态；服务端站内记录不使用这组重试状态。 */
 export const DELIVERY_STATUS_LABELS = {
   pending: "待投递",
   sent: "已发送",
@@ -61,9 +64,6 @@ export default class HGNotifyChannelVM {
   /* ===== 接口契约（与运维后台 /admin/v1 对齐） ===== */
 
   static fetchChannels = () => HGNet.get(HGMANAGER_API.ADMIN_NOTIFY_CHANNELS);
-
-  static fetchDeliveries = ({ cursor = "", pageSize = 20 } = {}) =>
-    HGNet.get(HGMANAGER_API.ADMIN_NOTIFY_DELIVERIES, { cursor, pageSize });
 
   /** 仅站内信支持向当前管理员本人试发送；不向短信/邮件/推送发出请求。 */
   static testSend = (code) => HGNet.post(HGMANAGER_API.ADMIN_NOTIFY_TEST_SEND, { code });
@@ -118,6 +118,7 @@ export default class HGNotifyChannelVM {
 
   static taskDetail = (id) => HGNet.get(HGMANAGER_API.ADMIN_NOTIFY_SEND_TASK_DETAIL, { id });
 
+  /** 只请求当前登录人的任务；空游标读取首页，不传总数、页码或他人 ID。 */
   static taskPage = (cursor = "") =>
     HGNet.get(HGMANAGER_API.ADMIN_NOTIFY_SEND_TASK, cursor ? { cursor } : {});
 
@@ -155,10 +156,10 @@ export default class HGNotifyChannelVM {
     return "gray";
   };
 
-  /** Provider / 投递表行状态标签。 */
+  /** 将本地重试示例的状态转为中文；未识别时保留原值。 */
   static getDeliveryStatusLabel = (status) => DELIVERY_STATUS_LABELS[status] || status;
 
-  /** 下次重试时间；无值（已进死信或永久失败）返回占位。 */
+  /** 格式化本地示例的下次重试时间；无值（已进死信或永久失败）返回占位。 */
   static formatNextRetry = (iso) => {
     if (!iso) return "--";
     const date = new Date(iso);
@@ -224,15 +225,14 @@ export default class HGNotifyChannelVM {
     };
   };
 
-  /** 装配本地示例态：渠道、Provider、失败投递与统计一次返回。 */
+  /** 装配本地渠道示例态；只使用示例投递计算指标，不读取服务端记录。 */
   static buildDemoState = () => {
     const channels = HG_DEMO_CHANNELS.map((item) => ({ ...item, config: { ...item.config } }));
-    const deliveries = HG_DEMO_DELIVERIES.map((item) => ({ ...item }));
     return {
       channels,
       providers: HG_DEMO_PROVIDERS.map((item) => ({ ...item })),
-      deliveries,
-      summary: HGNotifyChannelVM.summarize(channels, deliveries),
+      demoRetryRecords: HG_DEMO_DELIVERIES.map((item) => ({ ...item })),
+      summary: HGNotifyChannelVM.summarize(channels, HG_DEMO_DELIVERIES),
     };
   };
 }
