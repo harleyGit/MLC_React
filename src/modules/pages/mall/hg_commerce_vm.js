@@ -5,6 +5,10 @@ export default class HGCommerceVM {
   static hgRequest(method, key, params) {
     return HGMallVM.request(method, key, params);
   }
+  /** 仅模板管理协商稳定业务码；不改变商家发布和其它商城接口的默认协议。 */
+  static hgTemplateRequest(method, key, params) {
+    return HGMallVM.request(method, key, params, { businessEnvelope: true });
+  }
   static categories() {
     return this.hgRequest("get", "COMMERCE_CATEGORIES");
   }
@@ -36,12 +40,12 @@ export default class HGCommerceVM {
     return this.hgRequest("get", "COMMERCE_CATEGORY_TEMPLATE", { categoryId, productType, ...(version ? { version } : {}) });
   }
   static adminTemplate(categoryId, productType, version = 0) {
-    return this.hgRequest("get", "COMMERCE_ADMIN_TEMPLATE", { categoryId, productType, ...(version ? { version } : {}) });
+    return this.hgTemplateRequest("get", "COMMERCE_ADMIN_TEMPLATE", { categoryId, productType, ...(version ? { version } : {}) });
   }
   static templateHistory(categoryId, productType, before = 0) {
-    return this.hgRequest("get", "COMMERCE_ADMIN_TEMPLATE_HISTORY", { categoryId, productType, ...(before ? { before } : {}) });
+    return this.hgTemplateRequest("get", "COMMERCE_ADMIN_TEMPLATE_HISTORY", { categoryId, productType, ...(before ? { before } : {}) });
   }
-  static validateTemplate(body) { return this.hgRequest("post", "COMMERCE_ADMIN_TEMPLATE_VALIDATE", body); }
+  static validateTemplate(body) { return this.hgTemplateRequest("post", "COMMERCE_ADMIN_TEMPLATE_VALIDATE", body); }
   /** 公共属性管理只调用已签名、需 IAM 的实际接口。 */
   static attributePage(cursor = "", keyword = "", enabled = false) {
     return this.hgRequest("get", "COMMERCE_ATTRIBUTES", { cursor, keyword, ...(enabled ? { enabled: "true" } : {}) });
@@ -58,10 +62,10 @@ export default class HGCommerceVM {
   static shopCategoryPolicy(merchantId) { return this.hgRequest("get", "COMMERCE_SHOP_CATEGORY_POLICY", { merchantId }); }
   static saveShopCategoryPolicy(body) { return this.hgRequest("post", "COMMERCE_SHOP_CATEGORY_POLICY", body); }
   static saveTemplate(body) {
-    return this.hgRequest("post", "COMMERCE_ADMIN_TEMPLATE", body);
+    return this.hgTemplateRequest("post", "COMMERCE_ADMIN_TEMPLATE", body);
   }
   static publishTemplate(categoryId, productType, expectedVersion) {
-    return this.hgRequest("post", "COMMERCE_ADMIN_TEMPLATE_PUBLISH", { categoryId, productType, expectedVersion });
+    return this.hgTemplateRequest("post", "COMMERCE_ADMIN_TEMPLATE_PUBLISH", { categoryId, productType, expectedVersion });
   }
   static createCategory(body) {
     return this.hgRequest("post", "COMMERCE_CATEGORY_CREATE", body);

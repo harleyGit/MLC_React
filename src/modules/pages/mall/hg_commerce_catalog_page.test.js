@@ -23,6 +23,7 @@ function hgPage(hgCategories) {
     require: (hgDependency) => {
       if (hgDependency === "react") return React;
       if (hgDependency === "react-router-dom") return { Link: "a" };
+      if (hgDependency.endsWith("hg_icon_page")) return { default: () => null, __esModule: true }; // 无图占位只核对容器语义，不渲染图标。
       if (hgDependency.endsWith("hg_commerce_vm.js")) return {
         default: {
           publicCategories: async (hgParent = "") => {
@@ -129,6 +130,11 @@ test("VIRT-0013 下的 M币虚拟二级类目只使用 M币目录，返回全部
   assert.deepEqual(hgRequests, ["VIRT-0013"], "虚拟类目不再次请求 commerce/categories");
   assert.equal(hgInstance.state.hgCatalogSource, "MLC_COIN");
   assert.equal(hgInstance.renderCoinCard({ productId: "PRD-1", title: "商品", amount: 123 }).props.to, "/products/PRD-1");
+  // 无图 M币卡片保留图片占位的可访问名称，不回退为纯文字。
+  assert.equal(
+    React.Children.toArray(hgInstance.renderCoinCard({ productId: "PRD-2", title: "无图商品" }).props.children)[0].props["aria-label"],
+    "暂无商品图片"
+  );
   await hgInstance.hgSelectSub("");
   assert.equal(hgInstance.state.hgCatalogSource, "CNY");
   assert.equal(hgProducts.at(-1)[1], "VIRT-0013");

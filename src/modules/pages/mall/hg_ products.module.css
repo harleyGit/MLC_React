@@ -1,43 +1,149 @@
 /* src/modules/pages/mall/hg_ products.module.css */
-/* 商品页面 PC 端外壳：浅灰背景、居中容器、白底页头。 */
+/* 商品页面 PC 端外壳：页头与商品目录同宽铺满内容区，配色取自全站主题变量。 */
 .shopPage {
+  /* 页头与目录共用的左右留白；两者同步增减，保证左右边缘对齐。 */
+  --shop-gutter: clamp(16px, 3vw, 40px);
   display: flex;
   flex-direction: column;
   width: 100%;
   min-height: 100%;
   box-sizing: border-box;
-  background: #f5f6fa;
-  color: #1b1e2b;
+  background: var(--color-bg-page, #f0f7ff);
+  color: var(--hg-color-text, #172b4d);
 }
 
+/* 页头条：品牌浅渐变横幅，通栏到底，与下方目录同宽。 */
 .shopHeader {
-  background: #fff;
-  border-bottom: 1px solid #e6e8f0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-bottom: 1px solid var(--hg-color-border, #d6e7f9);
+  background: linear-gradient(
+    112deg,
+    var(--color-primary-soft, #eaf4ff) 0%,
+    var(--hg-color-surface, #fff) 68%
+  );
+}
+
+/* 装饰光斑：电光蓝与星云蓝紫各一枚，压在背景之上、文字之下，不参与布局。 */
+.shopHeader::before,
+.shopHeader::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  filter: blur(56px);
+  pointer-events: none;
+}
+.shopHeader::before {
+  top: -9rem;
+  right: 6%;
+  width: 24rem;
+  height: 24rem;
+  background: var(--color-accent, #28b4f5);
+  opacity: 0.2;
+}
+.shopHeader::after {
+  bottom: -11rem;
+  right: 22%;
+  width: 20rem;
+  height: 20rem;
+  background: var(--brand-nebula, #8185f4);
+  opacity: 0.16;
 }
 
 .shopHeaderMain {
-  max-width: 1220px;
-  margin: 0 auto;
-  padding: 18px 20px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: clamp(20px, 2.8vw, 34px) var(--shop-gutter);
+}
+
+.shopHeaderCopy {
+  min-width: 0;
+  max-width: 46rem;
+}
+
+.shopEyebrow {
+  display: inline-block;
+  margin-bottom: 6px;
+  color: var(--hg-color-primary-active, #0958d9);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
 }
 
 .shopTitle {
   margin: 0;
-  font-size: 22px;
+  font-size: clamp(24px, 2.4vw, 32px);
   font-weight: 800;
-  color: #1b1e2b;
+  line-height: 1.2;
+  color: var(--color-text-title, #0f2440);
+}
+
+/* 支持文字裁剪的浏览器用品牌渐变做标题；不支持时保持上一条的深色实字。 */
+@supports (
+  (-webkit-background-clip: text) or (background-clip: text)
+) {
+  .shopTitle {
+    background: var(--hg-color-primary-gradient, #1677ff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
 }
 
 .shopSubtitle {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: #8b92a8;
+  margin: 8px 0 0;
+  max-width: 40rem;
+  color: var(--hg-color-text-secondary, #61758e);
+  font-size: 14px;
+  line-height: 1.65;
 }
 
+/* 币种标识：说明目录内两种计价方式按类目分开，仅作静态提示。 */
+.shopTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shopTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border, #d6e7f9);
+  border-radius: 999px;
+  background: var(--hg-color-surface, #fff);
+  color: var(--hg-color-text, #172b4d);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(23 43 77 / 4%);
+}
+.shopTagCoin {
+  border-color: transparent;
+  background: var(--color-primary-soft, #eaf4ff);
+  color: var(--hg-color-primary-active, #0958d9);
+}
+
+/* 目录容器：不设最大宽度，商品卡片随屏幕自动增列。 */
 .shopContent {
-  max-width: 1220px;
   width: 100%;
-  margin: 0 auto;
-  padding: 20px 20px 64px;
+  margin: 0;
+  padding: 24px var(--shop-gutter) 64px;
   box-sizing: border-box;
+}
+
+@media (max-width: 620px) {
+  .shopContent {
+    padding-top: 16px;
+  }
 }

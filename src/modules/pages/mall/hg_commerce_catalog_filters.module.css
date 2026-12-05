@@ -1,5 +1,29 @@
-.filters { display: grid; gap: 10px; margin: 16px 0; }
+/* 人民币商品目录的类目筛选：仅目录页使用，配色取自全站主题变量（选中态为浅蓝底 + 深蓝字）。 */
+/* 与上方标题行用细分隔线分组，取代外边距撑出的间距。 */
+.filters { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--color-border, #d6e7f9); }
 .top { display: flex; flex-wrap: wrap; gap: 8px; }
-.top button { padding: 8px 14px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-bg-surface); color: var(--color-text); }
-.top button[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary); font-weight: 600; }
-.top button:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }
+.top button {
+  padding: 7px 16px;
+  border: 1px solid var(--color-border, #d6e7f9);
+  border-radius: 999px;
+  background: var(--hg-color-surface, #fff);
+  color: var(--hg-color-text, #172b4d);
+  cursor: pointer;
+  transition: color .15s ease, background-color .15s ease, border-color .15s ease;
+}
+.filters .top button:hover:not([aria-pressed="true"]) {
+  border-color: var(--hg-color-primary-border, #b5d0ed);
+  background: var(--color-bg-hover, #f2f8ff);
+  color: var(--hg-color-primary-active, #0958d9);
+}
+.filters .top button[aria-pressed="true"] {
+  border-color: var(--hg-color-primary, #1677ff);
+  background: var(--color-primary-soft, #eaf4ff);
+  color: var(--hg-color-primary-active, #0958d9);
+  font-weight: 600;
+}
+.top button:focus-visible { outline: 2px solid var(--color-border-focus, #1677ff); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .top button { transition: none; }
+}

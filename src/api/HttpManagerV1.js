@@ -24,6 +24,9 @@ const getApiBase = () => {
 // 后端统一的 token 无效业务码集合，需要与 HTTP 401 一样触发刷新链路。
 const TOKEN_INVALID_CODES = new Set([401, 101001]);
 
+// 与 MLC_GO 的 HGBusinessMediaType 一致；只由已兼容的接口显式协商。
+const HG_BUSINESS_MEDIA_TYPE = "application/vnd.mlc.v2+json";
+
 export const ResultCodeMap = {
   200: { type: "success" },
 
@@ -119,7 +122,8 @@ class NetAPI {
 
   // request 统一合并 token、公共 header 和业务 header，并根据请求体生成签名后发起请求。
   // 这里会避免给 GET / HEAD 塞 body，防止浏览器或服务端对请求语义判断出错。
-  async request({ url, method = "GET", headers = {}, body, timeout = 5000, _hasRetried = false, skipAuthRefresh = false, signal, responseType = "json", maxResponseBytes = 4 * 1024 * 1024, validateRequest }) {
+  // businessEnvelope 默认 false 保留旧 Accept；开启后识别 v2 的 data、业务码和 trace_id。
+  async request({ url, method = "GET", headers = {}, body, timeout = 5000, _hasRetried = false, skipAuthRefresh = false, signal, responseType = "json", maxResponseBytes = 4 * 1024 * 1024, validateRequest, businessEnvelope = false }) {
     validateRequest?.();
     signal?.throwIfAborted();
     // 浏览器原生 API，专门用来手动中断异步请求（fetch、DOM 事件监听、流式读取等），搭配 fetch 的 signal 属性使用。
@@ -152,6 +156,7 @@ class NetAPI {
       : {};
 
     let mergedHeaders = {
+      ...(businessEnvelope ? { Accept: HG_BUSINESS_MEDIA_TYPE } : {}),
       ...defaultHeaders,
       ...authHeaders,
       ...commonHeaders,
@@ -184,6 +189,8 @@ class NetAPI {
       validateRequest?.();
       const response = await fetch(url, fetchOptions);
       validateRequest?.();
+      // 以实际响应为准；旧后端或代理返回 application/json 时仍按旧协议解包。
+      const hgV2 = response.headers?.get?.("Content-Type")?.split(";")[0].trim().toLowerCase() === HG_BUSINESS_MEDIA_TYPE;
 
       if (!response.ok) {
         if (response.status === 401) {
@@ -206,7 +213,7 @@ class NetAPI {
             timeout,
             _hasRetried,
             _accessToken: authHeaders.Authorization,
-            signal, responseType, maxResponseBytes, validateRequest,
+            signal, responseType, maxResponseBytes, validateRequest, businessEnvelope,
           });
         }
 
@@ -221,7 +228,8 @@ class NetAPI {
           code: errorData?.code,
           message:
             errorData?.message || response.statusText || "HTTP 请求失败",
-          tid: errorData?.tid,
+          tid: hgV2 ? errorData?.trace_id : errorData?.tid,
+          ...(hgV2 ? { errorKey: errorData?.error } : {}),
         };
       }
 
@@ -259,7 +267,7 @@ class NetAPI {
           timeout,
           _hasRetried,
           _accessToken: authHeaders.Authorization,
-          signal, responseType, maxResponseBytes, validateRequest,
+          signal, responseType, maxResponseBytes, validateRequest, businessEnvelope,
         });
       }
 
@@ -268,12 +276,13 @@ class NetAPI {
           type: "BIZ_ERROR",
           code,
           message,
-          tid,
+          tid: hgV2 ? data.trace_id : tid,
           timestamp,
+          ...(hgV2 ? { errorKey: data.error } : {}),
         };
       }
 
-      return result;
+      return hgV2 ? data.data : result;
     } catch (error) {
       clearTimeout(timer);
 

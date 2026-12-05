@@ -1,11 +1,13 @@
 /** 商城调用既有签名、JWT 和响应解包链，绝不生成本地商品、支付或会员权益。 */
 export default class HGMallVM {
-  static async request(method, key, params) {
+  /** 沿用签名请求；可为单个接口指定请求选项，未传时保留旧响应协议。 */
+  static async request(method, key, params, hgOptions) {
     const [{ default: HGNet }, { HGMANAGER_API }] = await Promise.all([
       import("../../net_handle/hg_net_manager_vm.jsx"),
       import("../../api/hg_api_constants.jsx"),
     ]);
-    return HGNet[method](HGMANAGER_API[key], params);
+    const hgPath = HGMANAGER_API[key]; // 同一接口常量供默认协议和显式协商使用。
+    return hgOptions === undefined ? HGNet[method](hgPath, params) : HGNet[method](hgPath, params, hgOptions);
   }
 
   static products(category = "", cursor = "") { return this.request("get", "MALL_PRODUCTS", { category, cursor }); }

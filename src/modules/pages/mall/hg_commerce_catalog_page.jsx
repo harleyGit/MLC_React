@@ -7,7 +7,7 @@ import HGMallVM from "./hg_mall_vm.js";
 import HGTabPlacement from "../../../components/hg_tab_placement/hg_tab_placement.jsx";
 import { HGFormatCoin } from "./hg_mall_amount.js";
 import HGCommerceProductCard from "./hg_commerce_product_card.jsx";
-import styles from "./hg_merchant_center.module.css";
+import HGIconPage from "../../../components/hg_icon/hg_icon_page";
 import hgStudio from "./hg_commerce_studio.module.css";
 import hgFilters from "./hg_commerce_catalog_filters.module.css";
 
@@ -193,11 +193,16 @@ export default class HGCommerceCatalogPage extends React.Component {
     finally { if (this.hgMounted && hgSeq === this.hgSeq) this.setState({ hgLoading: false }); }
   };
 
-  /** M币卡片只链接现有 M币详情和购买链路，整数币价不按人民币分格式化。 */
+  /** M币卡片只链接现有 M币详情和购买链路，整数币价不按人民币分格式化；版式与人民币卡片一致。 */
   renderCoinCard(hgItem) {
-    return <Link key={hgItem.productId} className={styles.card} to={ROUTE_PATH.PRODUCT_DETAIL.replace(":productId", encodeURIComponent(hgItem.productId))}>
-      {hgItem.imageURLs?.length ? <img className={styles.cover} src={normalizeVideoCoverUrl(hgItem.imageURLs[0])} loading="lazy" alt={`${hgItem.title} 主图`} /> : <div className={styles.coverEmpty}>暂无图片</div>}
-      <div className={styles.body}><h3>{hgItem.title}</h3><span className={styles.productNo}>{hgItem.productId}</span><div className={styles.metaRow}><span className={`${styles.badge} ${styles.badgeOn}`}>M币商品</span><span className={styles.price}>{HGFormatCoin(hgItem.amount)} M币</span></div></div>
+    return <Link key={hgItem.productId} className={`${hgStudio.surface} ${hgStudio.catalogCard}`} to={ROUTE_PATH.PRODUCT_DETAIL.replace(":productId", encodeURIComponent(hgItem.productId))}>
+      {hgItem.imageURLs?.length ? <img className={hgStudio.catalogCover} src={normalizeVideoCoverUrl(hgItem.imageURLs[0])} loading="lazy" alt={`${hgItem.title} 主图`} />
+        : <div className={`${hgStudio.catalogCover} ${hgStudio.placeholder}`} role="img" aria-label="暂无商品图片"><HGIconPage type="image-broken" /></div>}
+      <div className={`${hgStudio.stack} ${hgStudio.cardBody}`}>
+        <p className={hgStudio.muted}>M币商品 · {hgItem.productId}</p>
+        <h3>{hgItem.title}</h3>
+        <div className={hgStudio.row}><strong className={hgStudio.price}>{HGFormatCoin(hgItem.amount)} M币</strong></div>
+      </div>
     </Link>;
   }
 
@@ -215,7 +220,7 @@ export default class HGCommerceCatalogPage extends React.Component {
       {this.state.hgExtraLevels.map((hgLevel) => <HGTabPlacement key={hgLevel.hgParent} ariaLabel={`${hgLevel.hgDepth}级类目`}
         hgVariant="pill" activeKey={hgLevel.hgID} onChange={(hgID) => this.hgSelectExtra(hgLevel, hgID)}
         tabs={[{ key: "", label: "全部" }, ...hgLevel.hgItems.map((hgItem) => ({ key: hgItem.categoryId, label: hgItem.name }))]} />)}
-      {hgCategoryError && <p role="status" className={styles.desc}>{hgCategoryError}</p>}
+      {hgCategoryError && <p role="status" className={hgStudio.error}>{hgCategoryError}</p>}
     </div>;
   }
 
@@ -245,6 +250,7 @@ export default class HGCommerceCatalogPage extends React.Component {
     </form>;
   }
 
+  /** 目录主体：筛选面板在上，下方按状态切换为失败重试、加载、商品网格与翻页；卡片网格铺满外层容器。 */
   render() {
     const { hgItems, hgNext, hgLoading, hgError, hgCatalogSource, hgAppliedSpecs } = this.state;
     const hgCoinSelected = hgCatalogSource === hgMallCoinCatalogType; // 仅切换目录视图，不改变人民币商品详情协议。
@@ -258,13 +264,13 @@ export default class HGCommerceCatalogPage extends React.Component {
         {this.renderFilters()}
         {!hgCoinSelected && this.renderSpecFilters()}
       </section>
-      {hgError && <div className={hgStudio.stack}><p role="alert" className={hgStudio.error}>{hgError}</p><button type="button" className={hgStudio.secondary} onClick={() => this.hgLoad()}>重试读取商品</button></div>}
-      {hgLoading ? <p role="status" className={hgStudio.surface}>正在读取线上商品…</p> : !hgError && <>
-        <div className={hgCoinSelected ? styles.grid : hgStudio.catalogGrid}>{hgItems.map((hgItem) => hgCoinSelected ? this.renderCoinCard(hgItem) : <HGCommerceProductCard key={hgItem.productId} hgProduct={hgItem} />)}</div>
-        {!hgItems.length && <div className={`${hgStudio.surface} ${hgStudio.stack}`}><strong>{hgAppliedSpecs ? "本页没有匹配规格" : "暂无已上架商品"}</strong>
+      {hgError && <div className={`${hgStudio.surface} ${hgStudio.stack} ${hgStudio.stateCard}`}><p role="alert" className={hgStudio.error}>{hgError}</p><button type="button" className={hgStudio.secondary} onClick={() => this.hgLoad()}>重试读取商品</button></div>}
+      {hgLoading ? <p role="status" className={`${hgStudio.surface} ${hgStudio.stack} ${hgStudio.stateCard}`}><span className={hgStudio.spinner} aria-hidden="true" />正在读取线上商品…</p> : !hgError && <>
+        <div className={hgCoinSelected ? hgStudio.coinGrid : hgStudio.catalogGrid}>{hgItems.map((hgItem) => hgCoinSelected ? this.renderCoinCard(hgItem) : <HGCommerceProductCard key={hgItem.productId} hgProduct={hgItem} />)}</div>
+        {!hgItems.length && <div className={`${hgStudio.surface} ${hgStudio.stack} ${hgStudio.stateCard}`}><strong>{hgAppliedSpecs ? "本页没有匹配规格" : "暂无已上架商品"}</strong>
           <span className={hgStudio.muted}>{hgAppliedSpecs ? (hgNext ? "可继续查找后面的商品。" : "可以减少筛选条件后重新查询。") : "商家完成审核并确认上架后会在此展示。"}</span>
         </div>}
-        {hgNext && <button type="button" className={hgStudio.secondary} onClick={() => this.hgLoad(hgNext)}>{hgAppliedSpecs ? "继续查找" : "下一页"}</button>}
+        {hgNext && <div className={hgStudio.pager}><button type="button" className={hgStudio.secondary} onClick={() => this.hgLoad(hgNext)}>{hgAppliedSpecs ? "继续查找" : "下一页"}</button></div>}
       </>}
     </main>;
   }

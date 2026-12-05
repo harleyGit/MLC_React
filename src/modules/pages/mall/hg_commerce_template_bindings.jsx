@@ -1,6 +1,11 @@
 import React from "react";
 import styles from "./hg_commerce_studio.module.css";
+import { hgAttributeTypeLabels, hgUnitDimensions } from "./hg_commerce_attribute_form.js";
+import { hgTemplateControls, hgTemplateFieldUse, hgTemplateNumberFields, hgTemplateUsesNumberRule } from "./hg_commerce_template_form.js";
+import { hgTemplateHelp } from "./hg_commerce_template_help.js";
 import HGCommerceVM from "./hg_commerce_vm.js";
+
+export { hgReadTemplateRules, hgTemplateBindingPayload } from "./hg_commerce_template_form.js";
 
 /**
  * @typedef {Object} HGTemplateKind
@@ -35,73 +40,19 @@ export const hgTemplateInputs = Object.freeze([
   ["object", "JSON 对象"],
 ]); // 自选控件还需 Go 核对类型匹配。
 
-/** 将公共绑定转换为受控输入模型；默认值明确区分未覆盖与空默认。 */
-export function hgReadTemplateRules(hgRules) {
-  return {
-    hgExcludeText: (hgRules?.excludeIds || []).join("\n"),
-    hgAllowCustomDimension: Boolean(hgRules?.allowCustomDimension),
-    hgBindings: (hgRules?.bindings || []).map(
-      ({ rule, optionPolicy, optionIds, defaults }) => ({
-        ...rule,
-        optionPolicy: optionPolicy || "all",
-        hgOptionsText: (optionIds || []).join("\n"),
-        hgDefaultsText: (defaults || []).join("\n"),
-        hgOverrideDefaults: Array.isArray(defaults),
-        hgConditionsText: rule.conditions
-          ? JSON.stringify(rule.conditions, null, 2)
-          : "",
-      })
-    ),
-  };
-}
-
-export function hgTemplateBindingPayload(hgModel) {
-  const hgLines = (hgText) =>
-    (hgText || "")
-      .split("\n")
-      .map((hgValue) => hgValue.trim())
-      .filter(Boolean); // 每行是一个稳定 ID 或纯文本默认值。
-  return {
-    excludeIds: hgLines(hgModel.hgExcludeText),
-    allowCustomDimension: hgModel.hgAllowCustomDimension,
-    bindings: hgModel.hgBindings.map((hgRow) => ({
-      rule: {
-        attributeId: hgRow.attributeId,
-        kind: hgRow.kind,
-        inputType: hgRow.inputType || "",
-        required: Boolean(hgRow.required),
-        allowCustom: Boolean(hgRow.allowCustom),
-        filterable: Boolean(hgRow.filterable),
-        searchable: Boolean(hgRow.searchable),
-        hiddenInDetail: Boolean(hgRow.hiddenInDetail),
-        forced: Boolean(hgRow.forced),
-        imageEnabled: Boolean(hgRow.imageEnabled),
-        unit: hgRow.unit || "",
-        ...Object.fromEntries(
-          ["minValues", "maxValues", "maxLength", "min", "max", "sortOrder"]
-            .filter((hgKey) => hgRow[hgKey] != null && hgRow[hgKey] !== "")
-            .map((hgKey) => [hgKey, Number(hgRow[hgKey])])
-        ),
-        ...(hgRow.hgConditionsText?.trim()
-          ? { conditions: JSON.parse(hgRow.hgConditionsText) }
-          : {}),
-      },
-      optionPolicy: hgRow.optionPolicy,
-      ...(hgRow.optionPolicy === "whitelist"
-        ? { optionIds: hgLines(hgRow.hgOptionsText) }
-        : {}),
-      ...(hgRow.hgOverrideDefaults
-        ? { defaults: hgLines(hgRow.hgDefaultsText) }
-        : {}),
-    })),
-  };
+/** 字典接口使用独立读权限；列表和详情失败不覆盖已编辑的类目规则。 */
+function hgDictionaryError(hgError, hgFallback) {
+  return hgError?.status === 403
+    ? "读取公共属性字典需要 mall:attribute:read 权限。"
+    : hgError?.message || hgFallback;
 }
 
 /** 公共属性绑定编辑器；只从真实库选择，服务端会编译与校验最终继承结果。 */
 export default class HGCommerceTemplateBindings extends React.Component {
   static defaultProps = {
-    hgModel: null, // 父级持有的编辑配置；null 表示无需渲染。
-    hgCompiled: [], // 最近一次编译预览或持久化字段；空表示尚未编译。
+    /** 父级持有的编辑配置；默认 null 表示无需渲染。 @type {ReturnType<typeof import("./hg_commerce_template_form.js").hgReadTemplateRules>|null} */
+    hgModel: null,
+    hgCompiled: [], // 最近一次编译预览或持久化字段；空表示尚未编译，不能当成字典原始建议。
     hgOnChange: undefined, // 把更新后的绑定配置交给父级；未提供时不提交更改。
     hgProductType: "PHYSICAL", // 用于控制商家自定义规格开关，默认实物。
   };
@@ -112,7 +63,9 @@ export default class HGCommerceTemplateBindings extends React.Component {
     hgCursor: "", // 下一页起点，空为无后续。
     hgLoading: false, // 检索或选项明细请求处理中。
     hgError: "", // 字典加载失败提示。
-    hgOptions: {}, // 按稳定属性 ID 保存主动查询的可用选项提示。
+    hgDictionary: new Map(), // 按属性 ID 缓存本页已绑定的字典摘要或主动读取的详情；空表示尚未加载。
+    hgDetailError: null, // 最近一次读取字典详情失败的属性 ID 和提示；null 表示无详情错误。
+    hgOpenHelp: "", // 当前打开的字段说明 ID；空表示全部收起。
   };
   hgSeq = 0; // 组件卸载和新请求使旧响应过期。
 
@@ -136,12 +89,13 @@ export default class HGCommerceTemplateBindings extends React.Component {
         this.setState({ hgResults: hgPage.list, hgCursor: hgPage.nextCursor });
     } catch (hgError) {
       if (hgID === this.hgSeq)
-        this.setState({ hgError: hgError.message || "不能读取公共属性库" });
+        this.setState({ hgError: hgDictionaryError(hgError, "不能读取公共属性库") });
     } finally {
       if (hgID === this.hgSeq) this.setState({ hgLoading: false });
     }
   };
 
+  /** 列表已经返回类型、单位和建议默认值，新绑定无需逐项再请求详情。 */
   hgBind = (hgItem) => {
     const { hgModel, hgOnChange } = this.props; // 父级仍是草稿的唯一状态所有者。
     if (
@@ -151,6 +105,9 @@ export default class HGCommerceTemplateBindings extends React.Component {
       )
     )
       return;
+    this.setState((hgState) => ({
+      hgDictionary: new Map(hgState.hgDictionary).set(hgItem.attributeId, hgItem),
+    }));
     hgOnChange?.({
       ...hgModel,
       hgBindings: [
@@ -158,6 +115,7 @@ export default class HGCommerceTemplateBindings extends React.Component {
         {
           attributeId: hgItem.attributeId,
           name: hgItem.name,
+          hgDataType: hgItem.dataType,
           kind: "basic",
           inputType: "",
           optionPolicy: "all",
@@ -179,23 +137,19 @@ export default class HGCommerceTemplateBindings extends React.Component {
     });
   };
 
-  hgShowOptions = async (hgID) => {
+  /** 仅在管理员主动查看时加载字典详情，避免打开现有模板时对每行发请求。 */
+  hgShowDictionary = async (hgID) => {
     const hgSeq = ++this.hgSeq; // 请求与当前组件身份绑定。
-    this.setState({ hgLoading: true, hgError: "" });
+    this.setState({ hgLoading: true, hgDetailError: null });
     try {
-      const hgItem = await HGCommerceVM.attributeDetail(hgID);
+      const hgItem = await HGCommerceVM.attributeDetail(hgID); // 包括类型、建议默认值和全部标准值。
       if (hgSeq === this.hgSeq)
         this.setState((s) => ({
-          hgOptions: {
-            ...s.hgOptions,
-            [hgID]: (hgItem.options || []).filter(
-              (hgOption) => hgOption.enabled
-            ),
-          },
+          hgDictionary: new Map(s.hgDictionary).set(hgID, { ...hgItem, options: hgItem.options || [] }),
         }));
     } catch (hgError) {
       if (hgSeq === this.hgSeq)
-        this.setState({ hgError: hgError.message || "不能读取标准属性值" });
+        this.setState({ hgDetailError: { hgID, hgMessage: hgDictionaryError(hgError, "不能读取属性字典详情") } });
     } finally {
       if (hgSeq === this.hgSeq) this.setState({ hgLoading: false });
     }
@@ -259,197 +213,212 @@ export default class HGCommerceTemplateBindings extends React.Component {
     );
   }
 
-  /** 显示当前角色的编码、用例与 SKU 影响，不改变已绑定的业务角色。 */
-  renderKindField(hgAttributeID, hgKindCode, hgOnChange) {
-    const hgKind = hgTemplateKinds.find(({ code }) => code === hgKindCode); // 未识别的历史编码不显示错误的角色说明。
-    const hgIDSuffix = encodeURIComponent(hgAttributeID); // 同一模板内属性 ID 唯一，作为当前行控件的稳定后缀。
-    const hgFieldID = `hg-template-kind-field-${hgIDSuffix}`; // 角色选择器 ID。
-    const hgHintID = `hg-template-kind-hint-${hgIDSuffix}`; // 对应选择器的可访问说明 ID。
+  /** 问号位于字段名左侧，可点击或按键展开；不把按钮嵌入 label 或触发表单提交。 */
+  renderField(hgAttributeID, hgKey, hgControl, { hgCheckbox = false, hgNote = null } = {}) {
+    const hgGuide = hgTemplateHelp[hgKey]; // 标题、解释和示例使用同一份文案。
+    const hgSuffix = `${hgKey}-${encodeURIComponent(hgAttributeID)}`; // 同一字段以稳定属性 ID 区分绑定行。
+    const hgFieldID = `hg-template-field-${hgSuffix}`; // 关联表单控件和标签。
+    const hgHelpID = `hg-template-help-${hgSuffix}`; // 说明区域由问号按钮控制。
+    const hgNoteID = `hg-template-note-${hgSuffix}`; // 当前选项或字典解释的补充说明。
+    const hgOpen = this.state.hgOpenHelp === hgHelpID; // 同时只展开一个说明。
+    const hgDescriptions = [hgOpen ? hgHelpID : "", hgNote ? hgNoteID : ""].filter(Boolean).join(" "); // 屏幕阅读器读取当前可见的说明。
+    const hgInput = React.cloneElement(hgControl, { id: hgFieldID, "aria-describedby": hgDescriptions || undefined });
     return (
-      <div className={styles.field}>
-        <label htmlFor={hgFieldID}>属性角色</label>
-        <select
-          id={hgFieldID}
-          value={hgKindCode}
-          onChange={hgOnChange}
-          aria-describedby={hgKind ? hgHintID : undefined}
-        >
-          {hgTemplateKinds.map(({ code, label }) => (
-            <option key={code} value={code}>
-              {label}
-            </option>
-          ))}
-        </select>
-        {hgKind && (
-          <small id={hgHintID} aria-live="polite">
-            编码：<code>{hgKind.code}</code> · 示例：{hgKind.examples} · 生成
-            SKU：{hgKind.generatesSku ? "是" : "否"}
-          </small>
-        )}
+      <div key={hgKey} className={styles.field}>
+        <div className={styles.fieldHeading}>
+          <button
+            type="button"
+            className={styles.fieldHelpButton}
+            aria-label={`${hgGuide.label}说明`}
+            aria-expanded={hgOpen}
+            aria-controls={hgHelpID}
+            onClick={() => this.setState(({ hgOpenHelp }) => ({
+              hgOpenHelp: hgOpenHelp === hgHelpID ? "" : hgHelpID,
+            }))}
+          >
+            ?
+          </button>
+          {hgCheckbox && hgInput}
+          <label htmlFor={hgFieldID}>{hgGuide.label}</label>
+        </div>
+        {!hgCheckbox && hgInput}
+        {hgNote && <small id={hgNoteID} aria-live="polite">{hgNote}</small>}
+        <div id={hgHelpID} className={styles.fieldHelp} hidden={!hgOpen}>
+          {hgOpen && <>
+            <p>{hgGuide.description}</p>
+            <p>示例：{hgGuide.example}</p>
+            {hgGuide.code && <pre><code>{hgGuide.code}</code></pre>}
+          </>}
+        </div>
       </div>
     );
   }
 
+  /** 类目决定角色；非枚举仍可看到销售规格为何不可选。 */
+  renderKindField(hgAttributeID, hgKindCode, hgDataType, hgOnChange) {
+    const hgKind = hgTemplateKinds.find(({ code }) => code === hgKindCode); // 未识别的历史编码不展示角色说明。
+    const hgSaleAllowed = hgTemplateControls(hgDataType, "sale").length > 0; // 已知的非枚举类型不能用于 SKU。
+    return this.renderField(hgAttributeID, "kind", (
+      <select value={hgKindCode} onChange={hgOnChange}>
+        {hgTemplateKinds.map(({ code, label }) => (
+          <option key={code} value={code} disabled={code === "sale" && !hgSaleAllowed}>{label}</option>
+        ))}
+      </select>
+    ), {
+      hgNote: hgKind && <>
+        编码：<code>{hgKind.code}</code> · 示例：{hgKind.examples} · 生成 SKU：{hgKind.generatesSku ? "是" : "否"}
+        {!hgSaleAllowed && "。当前字典类型不能作为销售规格。"}
+      </>,
+    });
+  }
+
+  /** 计量仅提供同量纲单位，空值仍由 Go 按字典默认编译。 */
+  renderUnitField(hgRow, hgUse, hgDictionary, hgCompiled, hgOnChange) {
+    const hgUnits = hgUnitDimensions[hgDictionary?.unitDimension || hgCompiled?.unitDimension]?.units; // 无量纲时不假定单位集合。
+    const hgDefault = hgDictionary?.defaultUnit; // 字典未提供单位时不从当前覆盖值推断。
+    const hgCurrent = hgRow.unit || ""; // 空表示不提交单位覆盖，不等于数值单位为空。
+    const hgField = hgUse.hgInput === "measurement" && hgUnits ? (
+      <select value={hgCurrent} onChange={hgOnChange}>
+        <option value="">沿用字典{hgDefault ? `（${hgDefault}）` : ""}</option>
+        {hgCurrent && !hgUnits.includes(hgCurrent) && <option value={hgCurrent} disabled>不兼容的原单位（{hgCurrent}）</option>}
+        {hgUnits.map((hgUnit) => <option key={hgUnit} value={hgUnit}>{hgUnit}</option>)}
+      </select>
+    ) : (
+      <input maxLength={16} value={hgUse.hgEnum ? "" : hgCurrent} disabled={hgUse.hgEnum === true}
+        onChange={hgOnChange} placeholder={hgUse.hgEnum ? "不适用" : hgDefault || "留空沿用字典"} />
+    );
+    return this.renderField(hgRow.attributeId, "unit", hgField, {
+      hgNote: hgDefault ? `字典默认单位：${hgDefault}` : hgCompiled?.unit && `最近编译单位：${hgCompiled.unit}`,
+    });
+  }
+
+  /** 限制可选控件，禁用无效的取值约束，但保留问号说明供查看原因。 */
+  renderBindingInputs(hgRow, hgDataType, hgUse, hgDictionary, hgCompiled, hgChange) {
+    const hgID = hgRow.attributeId; // 表单控件的稳定标识。
+    const hgInput = hgRow.inputType || ""; // 空表示「按字典类型」，不是实际控件名。
+    const hgChoices = hgUse.hgControls; // null 为旧草稿尚未解析字典类型，[] 表示当前角色不兼容。
+    const hgDefaultLabel = hgTemplateInputs.find(([hgValue]) => hgValue === hgChoices?.[0])?.[1]; // 提示服务端将采用的默认控件。
+    const hgInvalidInput = hgInput && hgChoices && !hgChoices.includes(hgInput); // 保留并标记历史不兼容值，便于管理员修正。
+    return (
+      <div className={styles.grid}>
+        {this.renderKindField(hgID, hgRow.kind, hgDataType, hgChange("kind"))}
+        {this.renderField(hgID, "inputType", (
+          <select value={hgInput} onChange={hgChange("inputType")} disabled={hgChoices?.length === 0}>
+            <option value="">按字典类型{hgDefaultLabel ? `（${hgDefaultLabel}）` : ""}</option>
+            {hgInvalidInput && <option value={hgInput} disabled>不兼容的原控件（{hgInput}）</option>}
+            {hgTemplateInputs.filter(([hgValue]) => hgValue && (!hgChoices || hgChoices.includes(hgValue)))
+              .map(([hgValue, hgText]) => <option key={hgValue} value={hgValue}>{hgText}</option>)}
+          </select>
+        ), { hgNote: hgInvalidInput || hgChoices?.length === 0 ? "请改用兼容的角色和控件。" : null })}
+        {this.renderField(hgID, "optionPolicy", (
+          <select value={hgUse.hgEnum === false ? "none" : hgRow.optionPolicy} disabled={hgUse.hgEnum === false}
+            onChange={hgChange("optionPolicy")}>
+            <option value="all">全部启用标准值</option>
+            <option value="whitelist">仅白名单</option>
+            <option value="none">{hgUse.hgEnum === false ? "不适用（非枚举属性）" : "无标准值"}</option>
+          </select>
+        ))}
+        {this.renderUnitField(hgRow, hgUse, hgDictionary, hgCompiled, hgChange("unit"))}
+        {hgTemplateNumberFields.map(([hgKey, hgMin, hgMax]) => {
+          const hgEnabled = hgTemplateUsesNumberRule(hgKey, hgUse); // 未知或适用时保留用户输入；不适用不提交。
+          return this.renderField(hgID, hgKey, <input type="number" min={hgMin} max={hgMax}
+            step={hgKey === "min" || hgKey === "max" ? "any" : "1"} disabled={!hgEnabled}
+            value={hgEnabled ? hgRow[hgKey] ?? "" : ""} placeholder={hgEnabled ? undefined : "不适用"}
+            onChange={hgChange(hgKey)} />);
+        })}
+      </div>
+    );
+  }
+
+  /** 禁用不能开启的选项；若历史值已开启，仍允许手动取消，不自动公开隐藏值。 */
+  renderBindingFlags(hgRow, hgDataType, hgUse, hgChange) {
+    const hgSale = hgRow.kind === "sale"; // 仅销售规格能标记规格图片。
+    const hgMedia = hgDataType === "media" || hgUse.hgInput === "media"; // 商品图片本身不允许预填、筛选和索引。
+    const hgFlags = [
+      ["required", true], ["allowCustom", hgUse.hgEnum !== false && hgDataType !== "reference"],
+      ["filterable", !hgMedia && !hgRow.hiddenInDetail], ["searchable", !hgMedia && !hgRow.hiddenInDetail],
+      ["imageEnabled", hgSale], ["hiddenInDetail", !hgSale && !hgRow.filterable && !hgRow.searchable],
+      ["forced", hgRow.kind === "compliance" && hgRow.required], ["hgOverrideDefaults", !hgMedia],
+    ]; // 与编译约束一致，已勾选但不再适用时可取消。
+    return <div className={styles.grid}>{hgFlags.map(([hgKey, hgCanEnable]) =>
+      this.renderField(hgRow.attributeId, hgKey, <input type="checkbox"
+        checked={Boolean(hgRow[hgKey])} disabled={!hgCanEnable && !hgRow[hgKey]}
+        onChange={hgChange(hgKey)} />, { hgCheckbox: true })
+    )}</div>;
+  }
+
+  /** 白名单与默认值覆盖独立；条件示例由问号展开，不插入实际配置。 */
+  renderBindingRules(hgRow, hgUse, hgChange) {
+    const hgID = hgRow.attributeId; // 三个文本框各自关联本行字段说明。
+    return (
+      <div className={styles.grid}>
+        {hgUse.hgEnum !== false && hgRow.optionPolicy === "whitelist" && this.renderField(hgID, "hgOptionsText", (
+          <textarea value={hgRow.hgOptionsText} onChange={hgChange("hgOptionsText")} />
+        ))}
+        {hgRow.hgOverrideDefaults && this.renderField(hgID, "hgDefaultsText", (
+          <textarea value={hgRow.hgDefaultsText} onChange={hgChange("hgDefaultsText")} />
+        ))}
+        {this.renderField(hgID, "hgConditionsText", (
+          <textarea rows={4} value={hgRow.hgConditionsText} onChange={hgChange("hgConditionsText")} placeholder="留空表示不配置联动" />
+        ))}
+      </div>
+    );
+  }
+
+  /** 字典建议与模板编译快照分开呈现，查看详情不写入覆盖默认值。 */
+  renderDictionary(hgID, hgDictionary, hgCompiled) {
+    const hgOptions = hgDictionary?.options?.filter(({ enabled }) => enabled); // 未读详情时缺省，读过但无可用选项时为空数组。
+    const hgDefaults = hgDictionary ? hgDictionary.defaultValues : hgCompiled?.defaultValues; // 字典未读时只展示最近有效快照。
+    const hgType = hgDictionary?.dataType || hgCompiled?.dataType; // 空表示尚不知道字典类型。
+    const hgDetailError = this.state.hgDetailError; // 错误仅显示在发起详情请求的属性旁。
+    return (
+      <div className={styles.stack}>
+        <div className={styles.row}>
+          <button type="button" className={styles.secondary} disabled={this.state.hgLoading}
+            onClick={() => this.hgShowDictionary(hgID)}>查看字典详情</button>
+          {hgType && <span className={styles.muted}>字典类型：{hgAttributeTypeLabels[hgType] || hgType}</span>}
+          {hgDictionary ? (
+            <span className={styles.muted}>字典建议默认值：{hgDefaults?.join("、") || "未配置"}</span>
+          ) : (
+            hgCompiled && <span className={styles.muted}>最近编译的默认值：{hgDefaults?.join("、") || "无"}</span>
+          )}
+        </div>
+        {hgDetailError?.hgID === hgID && <p role="alert" className={styles.error}>{hgDetailError.hgMessage}</p>}
+        {hgOptions && <p className={styles.muted}>启用标准值：{hgOptions.map(({ id, label }) => `${id}（${label}）`).join("、") || "无"}</p>}
+      </div>
+    );
+  }
+
+  /** 新绑定优先显示字典摘要，已有绑定可先按当前版本的编译类型编辑。 */
   renderBinding(hgRow) {
-    const { hgModel, hgCompiled, hgOnChange } = this.props; // 当前输入与编译名称提示。
-    const hgID = hgRow.attributeId; // 字典稳定主键，不从展示名称推断。
-    const hgLabel =
-      hgRow.name ||
-      hgCompiled.find((hgItem) => hgItem.attributeId === hgID)?.name ||
-      hgID; // 字典或编译结果未提供名称时，以稳定 ID 标识此绑定。
-    const hgChange = (hgKey) => (e) =>
-      this.hgUpdate(hgID, {
-        [hgKey]:
-          e.target.type === "checkbox" ? e.target.checked : e.target.value,
-      }); // 文本/角色字段传入原始值；复选框使用布尔值。
-    const hgOptions = this.state.hgOptions[hgID]; // 缺省未在字典展开。
+    const { hgModel, hgCompiled, hgOnChange } = this.props; // 父级拥有规则与已编译模板。
+    const hgID = hgRow.attributeId; // 字典稳定主键，不由名称推断。
+    const hgDefinition = hgCompiled.find((hgItem) => hgItem.attributeId === hgID); // 当前版本或预览中该属性的有效配置。
+    const hgDictionary = this.state.hgDictionary.get(hgID) || this.state.hgResults.find((hgItem) => hgItem.attributeId === hgID); // 字典资料不会覆盖本层编辑值。
+    const hgDataType = hgDictionary?.dataType || hgRow.hgDataType || hgDefinition?.dataType; // 公共属性类型不可更改；未解析的旧行由服务端最终校验。
+    const hgLabel = hgDictionary?.name || hgRow.name || hgDefinition?.name || hgID; // 缺名称时显示稳定 ID。
+    const hgUse = hgTemplateFieldUse(hgRow, hgDataType); // 供当前控件和可配置项共用。
+    const hgChange = (hgKey) => (hgEvent) => {
+      const hgValue = hgEvent.target.type === "checkbox" ? hgEvent.target.checked : hgEvent.target.value; // 用布尔值或原始输入更新受控状态。
+      const hgPatch = { [hgKey]: hgValue, hgDataType }; // 类型仅用于前端约束，不回传。
+      if (hgKey === "kind" && hgRow.inputType && hgTemplateControls(hgDataType, hgValue)?.includes(hgRow.inputType) === false) {
+        hgPatch.inputType = ""; // 改角色时原控件已不兼容，回退到新角色的字典默认。
+      }
+      this.hgUpdate(hgID, hgPatch);
+    };
     return (
       <section key={hgID} className={`${styles.box} ${styles.stack}`}>
         <div className={`${styles.row} ${styles.split}`}>
-          <h3>
-            {hgLabel} <small>{hgID}</small>
-          </h3>
-          <button
-            type="button"
-            className={styles.danger}
-            onClick={() =>
-              hgOnChange?.({
-                ...hgModel,
-                hgBindings: hgModel.hgBindings.filter(
-                  (hgItem) => hgItem.attributeId !== hgID
-                ),
-              })
-            }
-          >
-            移除本层绑定
-          </button>
+          <h3>{hgLabel} <small>{hgID}</small></h3>
+          <button type="button" className={styles.danger} onClick={() => hgOnChange?.({
+            ...hgModel,
+            hgBindings: hgModel.hgBindings.filter((hgItem) => hgItem.attributeId !== hgID),
+          })}>移除本层绑定</button>
         </div>
-        <div className={styles.grid}>
-          {this.renderKindField(hgID, hgRow.kind, hgChange("kind"))}
-          <label className={styles.field}>
-            输入控件
-            <select
-              value={hgRow.inputType || ""}
-              onChange={hgChange("inputType")}
-            >
-              {hgTemplateInputs.map(([hgValue, hgText]) => (
-                <option key={hgValue} value={hgValue}>
-                  {hgText}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={styles.field}>
-            允许值
-            <select
-              value={hgRow.optionPolicy}
-              onChange={hgChange("optionPolicy")}
-            >
-              <option value="all">全部启用标准值</option>
-              <option value="whitelist">仅白名单</option>
-              <option value="none">无标准值</option>
-            </select>
-          </label>
-          <label className={styles.field}>
-            显示单位
-            <input
-              maxLength={16}
-              value={hgRow.unit ?? ""}
-              onChange={hgChange("unit")}
-              placeholder="留空沿用字典"
-            />
-          </label>
-          {[
-            ["minValues", "最少选项"],
-            ["maxValues", "最多选项"],
-            ["maxLength", "最多字符"],
-            ["min", "数值下限"],
-            ["max", "数值上限"],
-            ["sortOrder", "排序"],
-          ].map(([hgKey, hgText]) => (
-            <label key={hgKey} className={styles.field}>
-              {hgText}
-              <input
-                type="number"
-                step={hgKey === "min" || hgKey === "max" ? "any" : "1"}
-                value={hgRow[hgKey] ?? ""}
-                onChange={hgChange(hgKey)}
-              />
-            </label>
-          ))}
-        </div>
-        <div className={styles.row}>
-          {[
-            ["required", "必填"],
-            ["allowCustom", "允许自定义值"],
-            ["filterable", "可筛选"],
-            ["searchable", "可参与搜索投影"],
-            ["imageEnabled", "支持规格图片"],
-            ["hiddenInDetail", "不公开实际值"],
-            ["forced", "强制合规（必须同时必填）"],
-            ["hgOverrideDefaults", "覆盖字典默认"],
-          ].map(([hgKey, hgText]) => (
-            <label key={hgKey} className={styles.checkbox}>
-              <input
-                type="checkbox"
-                checked={Boolean(hgRow[hgKey])}
-                onChange={hgChange(hgKey)}
-              />{" "}
-              {hgText}
-            </label>
-          ))}
-        </div>
-        <div className={styles.grid}>
-          {hgRow.optionPolicy === "whitelist" && (
-            <label className={styles.field}>
-              标准值白名单（每行一个 ID）
-              <textarea
-                value={hgRow.hgOptionsText}
-                onChange={hgChange("hgOptionsText")}
-              />
-            </label>
-          )}
-          {hgRow.hgOverrideDefaults && (
-            <label className={styles.field}>
-              覆盖默认值（每行一个，留空不预填）
-              <textarea
-                value={hgRow.hgDefaultsText}
-                onChange={hgChange("hgDefaultsText")}
-              />
-            </label>
-          )}
-          <label className={styles.field}>
-            条件规则（JSON，可空）
-            <textarea
-              rows={4}
-              value={hgRow.hgConditionsText}
-              onChange={hgChange("hgConditionsText")}
-              placeholder={
-                '{"visibleWhen":{"attributeId":"network","operator":"contains","value":"5g"}}'
-              }
-            />
-            <small>
-              支持等于、集合、数值比较和 AND/OR；用稳定属性 ID 引用已绑定字段。
-            </small>
-          </label>
-        </div>
-        <div className={styles.row}>
-          <button
-            type="button"
-            className={styles.secondary}
-            disabled={this.state.hgLoading}
-            onClick={() => this.hgShowOptions(hgID)}
-          >
-            查看启用标准值
-          </button>
-          {hgOptions && (
-            <span className={styles.muted}>
-              {hgOptions
-                .map(({ id, label }) => `${id}（${label}）`)
-                .join("、") || "无标准值"}
-            </span>
-          )}
-        </div>
+        {this.renderDictionary(hgID, hgDictionary, hgDefinition)}
+        {this.renderBindingInputs(hgRow, hgDataType, hgUse, hgDictionary, hgDefinition, hgChange)}
+        {this.renderBindingFlags(hgRow, hgDataType, hgUse, hgChange)}
+        {this.renderBindingRules(hgRow, hgUse, hgChange)}
       </section>
     );
   }
