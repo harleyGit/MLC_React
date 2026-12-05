@@ -6,6 +6,8 @@
 }
 
 .studio * { box-sizing: border-box; }
+/* 运维壳会把页面根节点拉伸到内容区同高；行轨道默认随之拉伸，会让头卡和表单卡片被撑高。按内容高度排布，剩余空间留在底部。 */
+.studio.fitContent { align-content: start; }
 .studio h1, .studio h2, .studio h3, .studio p { margin: 0; }
 .studio :where(button, input, textarea, select) { font: inherit; }
 .studio :where(button, input, textarea, select, a):focus-visible {

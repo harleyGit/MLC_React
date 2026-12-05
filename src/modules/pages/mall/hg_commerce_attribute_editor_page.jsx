@@ -8,7 +8,7 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
   static defaultProps = {
     selectedKey: "mall_commerce_attribute_create", // 运维壳提供当前子页，默认新建。
     location: undefined, // 路由位置；编辑必须从 search 获取 attributeId。
-    onBack: undefined, // 返回父列表，缺省不渲染导航按钮。
+    onBack: undefined, // 运维壳注入的返回父列表回调；仅新建保存成功后调用，缺省则留在当前页，不渲染返回按钮。
   };
 
   state = {
@@ -168,11 +168,10 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
   }
 
   render() {
-    const { hgLoading, hgMessage, hgError, hgSaving } = this.state; // 页面级反馈。
-    return <main className={styles.studio} aria-label="商品属性表单">
+    const { hgLoading, hgMessage, hgError } = this.state; // 页面级反馈；保存期间由表单 fieldset 禁用，不再单独禁用导航。
+    return <main className={`${styles.studio} ${styles.fitContent}`} aria-label="商品属性表单">
       <header className={styles.hero}>
         <div><span className={styles.eyebrow}>商品属性库</span><h1>{this.hgEditing() ? "编辑属性" : "新建属性"}</h1></div>
-        {this.props.onBack && <button type="button" className={styles.secondary} onClick={this.props.onBack} disabled={hgSaving}>返回列表</button>}
       </header>
       {hgLoading && <p role="status" className={styles.muted}>正在读取属性资料…</p>}
       {hgError && <p role="alert" className={styles.error}>{hgError}</p>}
