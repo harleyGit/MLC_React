@@ -184,7 +184,7 @@ export function hgTemplateBindingPayload(hgModel) {
             throw new Error();
         } catch {
           throw new Error(
-            `「${hgName}」的条件规则需要填写 JSON 对象，请查看字段左侧示例。`
+            `「${hgName}」的条件规则需要填写 JSON 对象，请点击字段右侧的 ? 查看示例。`
           );
         }
       }

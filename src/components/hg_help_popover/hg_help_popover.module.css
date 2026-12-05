@@ -1,0 +1,123 @@
+.group {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.trigger {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--hg-color-border);
+  border-radius: 50%;
+  background: var(--hg-color-surface);
+  color: var(--hg-color-primary-active);
+  font: inherit;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.trigger:not(:disabled):is(:hover, [aria-expanded="true"]) {
+  border-color: var(--hg-color-primary);
+  background: var(--color-primary-soft);
+}
+
+.trigger:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.trigger:focus-visible,
+.copyButton:focus-visible {
+  outline: 2px solid var(--hg-color-primary);
+  outline-offset: 2px;
+}
+
+/* 固定定位不会挤动调用方的按钮或表单。 */
+.popover {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: min(24rem, calc(100% - 24px));
+  border: 1px solid var(--hg-color-border);
+  border-radius: .8rem;
+  background: var(--hg-color-surface);
+  color: var(--hg-color-text);
+  box-shadow: var(--shadow-popover, 0 .75rem 2rem color-mix(in srgb, var(--hg-color-text) 18%, transparent));
+  font-size: .875rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* 箭头与滚动正文分离，翻到锚点上方后仍朝向问号。 */
+.popover::before {
+  content: "";
+  position: absolute;
+  left: var(--hg-help-popover-arrow);
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.popover[data-placement="below"]::before {
+  top: -5px;
+  border-top: 1px solid var(--hg-color-border);
+  border-left: 1px solid var(--hg-color-border);
+}
+
+.popover[data-placement="above"]::before {
+  bottom: -5px;
+  border-bottom: 1px solid var(--hg-color-border);
+  border-right: 1px solid var(--hg-color-border);
+}
+
+.content {
+  box-sizing: border-box;
+  position: relative;
+  max-height: var(--hg-help-popover-height, calc(100vh - 24px));
+  padding: .75rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+  background: inherit;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .45rem;
+}
+
+.example { margin-top: .55rem; }
+
+.example pre {
+  margin: 0 0 .55rem;
+  padding: .5rem;
+  border-radius: .45rem;
+  background: var(--color-bg-subtle);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.copyButton {
+  min-height: 2rem;
+  padding: .25rem .65rem;
+  border: 1px solid var(--hg-color-border);
+  border-radius: .5rem;
+  background: var(--hg-color-surface);
+  color: var(--hg-color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.copyButton:hover { border-color: var(--hg-color-primary); }
+.copyNotice { margin: .35rem 0 0; color: var(--hg-color-text-secondary); }
+.copyNotice:empty { margin: 0; }

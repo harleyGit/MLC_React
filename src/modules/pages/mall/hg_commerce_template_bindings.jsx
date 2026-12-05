@@ -1,4 +1,5 @@
 import React from "react";
+import HGHelpPopover from "../../../components/hg_help_popover/hg_help_popover.jsx";
 import styles from "./hg_commerce_studio.module.css";
 import { hgAttributeTypeLabels, hgUnitDimensions } from "./hg_commerce_attribute_form.js";
 import { hgTemplateControls, hgTemplateFieldUse, hgTemplateNumberFields, hgTemplateUsesNumberRule } from "./hg_commerce_template_form.js";
@@ -65,13 +66,13 @@ export default class HGCommerceTemplateBindings extends React.Component {
     hgError: "", // 字典加载失败提示。
     hgDictionary: new Map(), // 按属性 ID 缓存本页已绑定的字典摘要或主动读取的详情；空表示尚未加载。
     hgDetailError: null, // 最近一次读取字典详情失败的属性 ID 和提示；null 表示无详情错误。
-    hgOpenHelp: "", // 当前打开的字段说明 ID；空表示全部收起。
   };
   hgSeq = 0; // 组件卸载和新请求使旧响应过期。
 
   componentDidMount() {
     void this.hgFind();
   }
+
   componentWillUnmount() {
     this.hgSeq += 1;
   }
@@ -213,43 +214,29 @@ export default class HGCommerceTemplateBindings extends React.Component {
     );
   }
 
-  /** 问号位于字段名左侧，可点击或按键展开；不把按钮嵌入 label 或触发表单提交。 */
+  /** 业务层只传字段说明和静态示例；气泡交互由通用问号组件处理。 */
   renderField(hgAttributeID, hgKey, hgControl, { hgCheckbox = false, hgNote = null } = {}) {
     const hgGuide = hgTemplateHelp[hgKey]; // 标题、解释和示例使用同一份文案。
     const hgSuffix = `${hgKey}-${encodeURIComponent(hgAttributeID)}`; // 同一字段以稳定属性 ID 区分绑定行。
     const hgFieldID = `hg-template-field-${hgSuffix}`; // 关联表单控件和标签。
-    const hgHelpID = `hg-template-help-${hgSuffix}`; // 说明区域由问号按钮控制。
     const hgNoteID = `hg-template-note-${hgSuffix}`; // 当前选项或字典解释的补充说明。
-    const hgOpen = this.state.hgOpenHelp === hgHelpID; // 同时只展开一个说明。
-    const hgDescriptions = [hgOpen ? hgHelpID : "", hgNote ? hgNoteID : ""].filter(Boolean).join(" "); // 屏幕阅读器读取当前可见的说明。
-    const hgInput = React.cloneElement(hgControl, { id: hgFieldID, "aria-describedby": hgDescriptions || undefined });
+    const hgInput = React.cloneElement(hgControl, { id: hgFieldID, "aria-describedby": hgNote ? hgNoteID : undefined });
     return (
       <div key={hgKey} className={styles.field}>
         <div className={styles.fieldHeading}>
-          <button
-            type="button"
-            className={styles.fieldHelpButton}
-            aria-label={`${hgGuide.label}说明`}
-            aria-expanded={hgOpen}
-            aria-controls={hgHelpID}
-            onClick={() => this.setState(({ hgOpenHelp }) => ({
-              hgOpenHelp: hgOpenHelp === hgHelpID ? "" : hgHelpID,
-            }))}
-          >
-            ?
-          </button>
           {hgCheckbox && hgInput}
-          <label htmlFor={hgFieldID}>{hgGuide.label}</label>
+          <HGHelpPopover
+            title={hgGuide.label}
+            description={hgGuide.description}
+            example={hgGuide.example}
+            copyText={hgGuide.code}
+            copyLabel="复制 JSON"
+          >
+            <label htmlFor={hgFieldID}>{hgGuide.label}</label>
+          </HGHelpPopover>
         </div>
         {!hgCheckbox && hgInput}
         {hgNote && <small id={hgNoteID} aria-live="polite">{hgNote}</small>}
-        <div id={hgHelpID} className={styles.fieldHelp} hidden={!hgOpen}>
-          {hgOpen && <>
-            <p>{hgGuide.description}</p>
-            <p>示例：{hgGuide.example}</p>
-            {hgGuide.code && <pre><code>{hgGuide.code}</code></pre>}
-          </>}
-        </div>
       </div>
     );
   }
