@@ -67,6 +67,7 @@ export const HGMANAGER_API = {
   COMMERCE_PRODUCTS: "/api/v1/commerce/products", // 已审核已上架公开目录
   COMMERCE_DETAIL: "/api/v1/commerce/products/detail", // 公开线上版本详情
   COMMERCE_SKU_OPTIONS: "/api/v1/commerce/products/sku-options", // 单商品规格矩阵，目录首次交互时才加载
+  COMMERCE_SPEC_FILTERS: "/api/v1/commerce/products/spec-filters", // 普通叶子类目的公开规格筛选条件
   COMMERCE_SUBMIT: "/api/v1/commerce/merchant/products/submit", // 草稿提交审核
   COMMERCE_PUBLISH: "/api/v1/commerce/merchant/products/publish", // 审核后上架
   COMMERCE_UNPUBLISH: "/api/v1/commerce/merchant/products/unpublish", // 本店商品下架
@@ -81,6 +82,15 @@ export const HGMANAGER_API = {
   COMMERCE_STOCK: "/api/v1/commerce/merchant/inventory", // 本店 debug 库存版本与数量
   COMMERCE_STOCK_ADJUST: "/api/v1/commerce/merchant/inventory/adjust", // 本店 debug 有审计的盘点
   COMMERCE_QUOTE: "/api/v1/commerce/orders/preview", // 生产 CNY debug 服务端报价
+  COMMERCE_CHECKOUT_CAPABILITIES: "/api/v1/commerce/checkout/capabilities",
+  COMMERCE_CHECKOUT_PREVIEW: "/api/v1/commerce/checkout/preview",
+  COMMERCE_CHECKOUT_ORDERS: "/api/v1/commerce/checkout/orders",
+  COMMERCE_CHECKOUT_DETAIL: "/api/v1/commerce/checkout/orders/detail",
+  COMMERCE_CHECKOUT_GROUPS: "/api/v1/commerce/checkout/groups",
+  COMMERCE_CHECKOUT_PAYMENT: "/api/v1/commerce/checkout/orders/payment",
+  COMMERCE_CHECKOUT_REFRESH: "/api/v1/commerce/checkout/orders/refresh",
+  COMMERCE_CHECKOUT_CANCEL: "/api/v1/commerce/checkout/orders/cancel",
+  COMMERCE_CHECKOUT_REFUND: "/api/v1/commerce/checkout/orders/refund",
   COMMERCE_ORDER_CREATE: "/api/v1/commerce/orders", // 生产 CNY debug 库存预占
   COMMERCE_ORDERS: "/api/v1/commerce/orders", // 本人订单游标页
   COMMERCE_ORDER_DETAIL: "/api/v1/commerce/orders/detail", // 本人订单详情

@@ -984,6 +984,7 @@ export default class HGMerchantCommercePage extends React.Component {
             与 M币商品及旧 debug 模拟商城独立；正式人民币付款仍未开放，debug 可在独立测试工作台验证模拟交易。
           </p>
           {import.meta.env.MODE === "debug" && <p><Link to={ROUTE_PATH.COMMERCE_DEBUG_TRADE}>打开隔离模拟交易工作台（库存盘点 / 本店发货）</Link></p>}
+          {["pre", "release"].includes(import.meta.env.MODE) && <p><Link to={`${ROUTE_PATH.COMMERCE_CHECKOUT}?view=seller`}>本店正式订单与发货</Link></p>}
           {this.state.hgShowPlans && hgMerchant?.status === 1 && <HGCommerceMembershipPlans hgOnClose={() => this.setState({ hgShowPlans: false })} />}
           {hgLoading ? (
             <p role="status" className={styles.loading}>

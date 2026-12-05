@@ -15,9 +15,10 @@ export const ROUTE_PATH = Object.freeze({
   MALL_CNY: "/mall/cny", // 独立人民币沙箱商城，不复用 M币商品 ID
   MALL_CNY_DETAIL: "/mall/cny/products/:productId", // 人民币商品详情及服务端试算
   MALL_CNY_ORDER: "/mall/cny/orders/:orderId", // 本人模拟交易订单
-  COMMERCE_PRODUCTS: "/mall/commerce", // 生产人民币商品只读目录，当前不接支付
+  COMMERCE_PRODUCTS: "/mall/commerce", // 人民币商品目录
   COMMERCE_DETAIL: "/mall/commerce/:productId", // 已审核已上架商品详情
   COMMERCE_CART: "/mall/commerce/cart", // 人民币商城本人购物车
+  COMMERCE_CHECKOUT: "/mall/commerce/checkout", // pre/release 正式结算；渠道是否可用由 Go 返回
   COMMERCE_DEBUG_TRADE: "/mall/commerce-debug", // 仅 Vite debug 可见的隔离模拟交易工作台
   COMMERCE_CATEGORY_CREATE: "/mall/commerce/category/create", // 平台普通类目新建页（类目管理列表右上角进入）
   COMMERCE_CATEGORY_EDIT: "/mall/commerce/category/:categoryId/edit", // 平台普通叶子类目编辑页

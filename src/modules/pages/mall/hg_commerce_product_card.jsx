@@ -42,7 +42,7 @@ export default class HGCommerceProductCard extends React.Component {
       const hgOptions = await HGCommerceVM.skuOptions(hgProductID);
       if (!this.hgMounted) return;
       const hgPrior = hgMatchedSKU(this.state.hgOptions, this.state.hgSelection); // 刷新时尽量恢复原 SKU。
-      const hgRestored = hgRestoreSKUSelection(hgOptions, hgPrior?.skuId);
+      const hgRestored = hgRestoreSKUSelection(hgOptions, hgPrior?.skuId || this.props.hgProduct.matchedSkuId);
       this.hgExpires = Date.now() + hgMatrixTTL;
       this.setState({ hgOptions, hgSelection: hgRestored.values, hgNotice: hgRestored.notice });
     } catch (hgException) {
@@ -61,7 +61,7 @@ export default class HGCommerceProductCard extends React.Component {
     const hgChosen = hgSelectedSKULabel(hgOptions, hgSelection);
     const hgPrice = hgSKU?.priceCent ?? hgProduct.minPriceCent;
     const hgPath = ROUTE_PATH.COMMERCE_DETAIL.replace(":productId", encodeURIComponent(hgProduct.productId));
-    const hgLink = hgWithSkuId(hgPath, hgSKU);
+    const hgLink = hgWithSkuId(hgPath, hgSKU || { skuId: hgProduct.matchedSkuId }); // 筛选结果直接打开命中的 SKU，不必先展开矩阵。
     return <article className={`${styles.surface} ${styles.catalogCard}`}>
       <Link to={hgLink} className={styles.cardCoverLink} aria-label={`查看 ${hgProduct.title} 的详情`}>
         {hgCover ? <img className={styles.catalogCover} src={normalizeVideoCoverUrl(hgCover)} alt={`${hgProduct.title} 主图`} loading="lazy" /> : <div className={`${styles.catalogCover} ${styles.placeholder}`} role="img" aria-label="暂无商品图片"><HGIconPage type="image-broken" /></div>}

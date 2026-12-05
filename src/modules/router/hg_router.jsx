@@ -77,6 +77,7 @@ const WrappedHGMallCNYPage = WithNavigation(React.lazy(() => import("../pages/ma
 const WrappedHGCommerceCatalogPage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_catalog_page.jsx")));
 const HGCommerceCartPage = React.lazy(() => import("../pages/mall/hg_commerce_cart_page.jsx"));
 const WrappedHGCommerceDebugTradePage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_debug_trade_page.jsx")));
+const WrappedHGCommerceCheckoutPage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_checkout_page.jsx")));
 // 类目新建/编辑/删除为独立路由页；编辑与删除需要路由参数，均注入导航能力。
 const WrappedHGCommerceCategoryCreatePage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_category_create_page.jsx")));
 const WrappedHGCommerceCategoryEditPage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_category_edit_page.jsx")));
@@ -141,6 +142,10 @@ const HGRouter = createBrowserRouter([
         path: ROUTE_PATH.COMMERCE_DEBUG_TRADE,
         element: hgLazyElement(<WrappedHGCommerceDebugTradePage />, "正在加载隔离模拟交易..."),
       },
+      ...(["pre", "release"].includes(import.meta.env.MODE) ? [{
+        path: ROUTE_PATH.COMMERCE_CHECKOUT,
+        element: hgLazyElement(<WrappedHGCommerceCheckoutPage />, "正在加载正式结算…"),
+      }] : []),
       {
         path: ROUTE_PATH.COMMERCE_CATEGORY_CREATE,
         element: hgLazyElement(<WrappedHGCommerceCategoryCreatePage />, "正在加载新建类目..."),

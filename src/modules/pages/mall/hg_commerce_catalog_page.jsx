@@ -28,13 +28,19 @@ export default class HGCommerceCatalogPage extends React.Component {
     hgLeafId: "", // 三级业务 ID；空表示选中二级及其全部后代。
     hgCategoryError: "", // 类目读取失败的提示；空表示正常，失败不影响商品目录。
     hgCatalogSource: "CNY", // 当前目录来源：CNY 普通类目或 MLC_COIN 虚拟入口；默认只展示 CNY。
+    hgSpecSets: [], // 当前人民币叶子类目的公开筛选项；父类目或无模板时为空。
+    hgSpecType: "", // 筛选使用的商品类型；无筛选模板时为空。
+    hgSpecDraft: {}, // 尚未应用的规格值，按公开属性 ID 存储。
+    hgAppliedSpecs: null, // 绑定到当前游标的规格条件；null 表示普通类目浏览。
+    hgSpecError: "", // 买家筛选项读取失败时不阻断目录浏览。
   };
   hgMounted = false; // 卸载后丢弃旧网络响应。
   hgSeq = 0; // 路由变化及翻页时的请求代数。
   hgCategorySeq = 0; // 类目下钻请求代数，切换上级时丢弃旧子节点。
+  hgSpecSeq = 0; // 筛选选项单独计代，不让旧类目覆盖新条件。
 
   componentDidMount() { this.hgMounted = true; this.hgLoad(); this.hgLoadRoots(); }
-  componentWillUnmount() { this.hgMounted = false; this.hgSeq += 1; this.hgCategorySeq += 1; }
+  componentWillUnmount() { this.hgMounted = false; this.hgSeq += 1; this.hgCategorySeq += 1; this.hgSpecSeq += 1; }
 
   /** 根目录请求失败保留「全部商品」筛选，不用 M币编码替代人民币类目。 */
   hgLoadRoots = async () => {
@@ -54,7 +60,7 @@ export default class HGCommerceCatalogPage extends React.Component {
     if (hgId === this.state.hgTopId) return;
     const hgSeq = ++this.hgCategorySeq;
     this.setState({ hgTopId: hgId, hgSubId: "", hgLeafId: "", hgChildren: [], hgLeaves: [], hgCategoryError: "", hgCatalogSource: "CNY" });
-    this.hgLoad("", hgId, "CNY");
+    this.hgBrowseCategory(hgId, "CNY");
     if (!hgId) return;
     try {
       const hgChildren = await HGCommerceVM.publicCategories(hgId);
@@ -74,7 +80,7 @@ export default class HGCommerceCatalogPage extends React.Component {
     const hgSelected = this.state.hgChildren.find((hgItem) => hgItem.categoryId === hgId);
     const hgSource = hgSelected?.catalogType === hgMallCoinCatalogType ? hgMallCoinCatalogType : "CNY";
     this.setState({ hgSubId: hgId, hgLeafId: "", hgLeaves: [], hgCategoryError: "", hgCatalogSource: hgSource });
-    this.hgLoad("", hgSource === "CNY" ? (hgId || this.state.hgTopId) : "", hgSource);
+    this.hgBrowseCategory(hgId || this.state.hgTopId, hgSource);
     if (hgSource !== "CNY") return;
     if (!hgId) return;
     try {
@@ -93,18 +99,55 @@ export default class HGCommerceCatalogPage extends React.Component {
     const hgSelected = this.state.hgLeaves.find((hgItem) => hgItem.categoryId === hgId);
     const hgSource = hgSelected?.catalogType === hgMallCoinCatalogType ? hgMallCoinCatalogType : "CNY";
     this.setState({ hgLeafId: hgId, hgCatalogSource: hgSource });
-    this.hgLoad("", hgSource === "CNY" ? (hgId || this.state.hgSubId) : "", hgSource);
+    this.hgBrowseCategory(hgId || this.state.hgSubId || this.state.hgTopId, hgSource);
   };
 
   hgActiveCategory = () => this.state.hgLeafId || this.state.hgSubId || this.state.hgTopId;
 
-  hgLoad = async (hgCursor = "", hgCategoryId = this.hgActiveCategory(), hgSource = this.state.hgCatalogSource) => {
+  /** 切换类目重置游标和组合条件。M 币导航不请求人民币筛选模板。 */
+  hgBrowseCategory = (hgCategoryId, hgSource) => {
+    void this.hgLoad("", hgCategoryId, hgSource, null);
+    void this.hgLoadSpecFilters(hgSource === "CNY" ? hgCategoryId : "");
+  };
+
+  hgLoadSpecFilters = async (hgCategoryId) => {
+    const hgSeq = ++this.hgSpecSeq; // 只保留最后一次类目切换对应的模板。
+    this.setState({ hgSpecSets: [], hgSpecType: "", hgSpecDraft: {}, hgAppliedSpecs: null, hgSpecError: "" });
+    if (!hgCategoryId) return;
+    try {
+      const hgResult = await HGCommerceVM.specFilters(hgCategoryId); // 普通父类目返回空列表。
+      if (!this.hgMounted || hgSeq !== this.hgSpecSeq) return;
+      const hgSets = Array.isArray(hgResult) ? hgResult : [];
+      this.setState({ hgSpecSets: hgSets, hgSpecType: hgSets[0]?.productType || "" });
+    } catch {
+      if (this.hgMounted && hgSeq === this.hgSpecSeq) this.setState({ hgSpecError: "规格筛选项暂不可用，可继续按类目浏览。" });
+    }
+  };
+
+  hgSubmitSpecs = (hgEvent) => {
+    hgEvent.preventDefault();
+    const { hgSpecDraft, hgSpecType } = this.state;
+    const hgSpecs = Object.entries(hgSpecDraft).filter(([, hgValue]) => hgValue)
+      .map(([hgID, hgValue]) => `${hgID}=${hgValue}`).sort().join(","); // 只组合服务端提供的稳定 ID。
+    const hgQuery = hgSpecs ? { hgSpecs, hgType: hgSpecType } : null; // 空条件退回普通列表。
+    this.setState({ hgAppliedSpecs: hgQuery });
+    void this.hgLoad("", this.hgActiveCategory(), "CNY", hgQuery);
+  };
+
+  hgClearSpecs = () => {
+    this.setState({ hgSpecDraft: {}, hgAppliedSpecs: null });
+    void this.hgLoad("", this.hgActiveCategory(), "CNY", null);
+  };
+
+  hgLoad = async (hgCursor = "", hgCategoryId = this.hgActiveCategory(), hgSource = this.state.hgCatalogSource, hgFilter = this.state.hgAppliedSpecs) => {
     const hgSeq = ++this.hgSeq; // 只接受最后一次请求结果。
     this.setState({ hgLoading: true, hgError: "", hgItems: [], hgNext: "" });
     try {
       const hgPage = hgSource === hgMallCoinCatalogType
         ? await HGMallVM.products("", hgCursor)
-        : await HGCommerceVM.products(hgCursor, hgCategoryId);
+        : hgFilter
+          ? await HGCommerceVM.products(hgCursor, hgCategoryId, hgFilter.hgSpecs, hgFilter.hgType)
+          : await HGCommerceVM.products(hgCursor, hgCategoryId);
       if (this.hgMounted && hgSeq === this.hgSeq) this.setState({ hgItems: hgPage.list || [], hgNext: hgPage.hasMore ? hgPage.nextCursor : "" });
     } catch (hgError) { if (this.hgMounted && hgSeq === this.hgSeq) this.setState({ hgError: hgError?.message || "商品目录暂不可用" }); }
     finally { if (this.hgMounted && hgSeq === this.hgSeq) this.setState({ hgLoading: false }); }
@@ -133,23 +176,53 @@ export default class HGCommerceCatalogPage extends React.Component {
     </div>;
   }
 
+  renderSpecFilters() {
+    const { hgSpecSets, hgSpecType, hgSpecDraft, hgSpecError, hgAppliedSpecs } = this.state;
+    const hgSet = hgSpecSets.find((hgOption) => hgOption.productType === hgSpecType); // 当前商品类型的筛选项，缺省不渲染。
+    if (!hgSet) return hgSpecError ? <p className={hgStudio.muted} role="status">{hgSpecError}</p> : null;
+    return <form className={`${hgStudio.box} ${hgStudio.stack}`} aria-label="精确规格筛选" onSubmit={this.hgSubmitSpecs}>
+      <div><strong>精确规格筛选</strong><p className={hgStudio.muted}>所有条件必须同时匹配同一个 SKU。</p></div>
+      <div className={hgStudio.grid}>
+        {hgSpecSets.length > 1 && <label className={hgStudio.field}>商品类型<select value={hgSpecType} onChange={(hgEvent) => this.setState({ hgSpecType: hgEvent.target.value, hgSpecDraft: {} })}>
+          {hgSpecSets.map(({ productType }) => <option key={productType} value={productType}>{productType === "MEMBERSHIP_CARD" ? "会员卡" : "实物商品"}</option>)}
+        </select></label>}
+        {hgSet.fields.map(({ attributeId, name, options }) => <label className={hgStudio.field} key={attributeId}>{name}
+          <select value={hgSpecDraft[attributeId] || ""} onChange={(hgEvent) => {
+            const hgValue = hgEvent.target.value; // 空值表示该维度不限。
+            this.setState((hgState) => ({ hgSpecDraft: { ...hgState.hgSpecDraft, [attributeId]: hgValue } }));
+          }}>
+            <option value="">不限</option>
+            {options.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>)}
+      </div>
+      <div className={hgStudio.row}>
+        <button type="submit" className={hgStudio.primary}>应用规格筛选</button>
+        {hgAppliedSpecs && <button type="button" className={hgStudio.secondary} onClick={this.hgClearSpecs}>清除规格筛选</button>}
+      </div>
+    </form>;
+  }
+
   render() {
-    const { hgItems, hgNext, hgLoading, hgError, hgCatalogSource } = this.state;
+    const { hgItems, hgNext, hgLoading, hgError, hgCatalogSource, hgAppliedSpecs } = this.state;
     const hgCoinSelected = hgCatalogSource === hgMallCoinCatalogType; // 仅切换目录视图，不改变人民币商品详情协议。
     return <main className={hgStudio.studio} aria-label={hgCoinSelected ? "M币商品目录" : "人民币商品目录"}>
       <section className={`${hgStudio.surface} ${hgStudio.stack}`}>
         <div className={`${hgStudio.row} ${hgStudio.split}`}>
           <div><span className={hgStudio.eyebrow}>MLC 商品目录</span><h2>{hgCoinSelected ? "M币商品" : "人民币商品"}</h2>
-            <p className={hgStudio.muted}>{hgCoinSelected ? "此分类商品的价格和购买均使用 M 币。" : "按类目浏览，或在卡片上直接选择规格；正式人民币支付尚未开放。"}</p></div>
+             <p className={hgStudio.muted}>{hgCoinSelected ? "此分类商品的价格和购买均使用 M 币。" : "可按类目和规格组合浏览，也可直接在商品卡片上切换规格。"}</p></div>
           {!hgCoinSelected && <Link className={hgStudio.secondary} to={ROUTE_PATH.COMMERCE_CART}>我的购物车</Link>}
         </div>
         {this.renderFilters()}
+        {!hgCoinSelected && this.renderSpecFilters()}
       </section>
       {hgError && <div className={hgStudio.stack}><p role="alert" className={hgStudio.error}>{hgError}</p><button type="button" className={hgStudio.secondary} onClick={() => this.hgLoad()}>重试读取商品</button></div>}
       {hgLoading ? <p role="status" className={hgStudio.surface}>正在读取线上商品…</p> : !hgError && <>
         <div className={hgCoinSelected ? styles.grid : hgStudio.catalogGrid}>{hgItems.map((hgItem) => hgCoinSelected ? this.renderCoinCard(hgItem) : <HGCommerceProductCard key={hgItem.productId} hgProduct={hgItem} />)}</div>
-        {!hgItems.length && <div className={`${hgStudio.surface} ${hgStudio.stack}`}><strong>暂无已上架商品</strong><span className={hgStudio.muted}>商家完成审核并确认上架后会在此展示。</span></div>}
-        {hgNext && <button type="button" className={hgStudio.secondary} onClick={() => this.hgLoad(hgNext)}>下一页</button>}
+        {!hgItems.length && <div className={`${hgStudio.surface} ${hgStudio.stack}`}><strong>{hgAppliedSpecs ? "本页没有匹配规格" : "暂无已上架商品"}</strong>
+          <span className={hgStudio.muted}>{hgAppliedSpecs ? (hgNext ? "可继续查找后面的商品。" : "可以减少筛选条件后重新查询。") : "商家完成审核并确认上架后会在此展示。"}</span>
+        </div>}
+        {hgNext && <button type="button" className={hgStudio.secondary} onClick={() => this.hgLoad(hgNext)}>{hgAppliedSpecs ? "继续查找" : "下一页"}</button>}
       </>}
     </main>;
   }

@@ -104,8 +104,23 @@ export default class HGCommerceVM {
   static myMemberships() {
     return this.hgRequest("get", "COMMERCE_MY_MEMBERSHIPS");
   }
-  static products(cursor = "", categoryId = "") {
-    return this.hgRequest("get", "COMMERCE_PRODUCTS", { cursor, ...(categoryId ? { categoryId } : {}) });
+  /** 正式结算完全独立于 debug 路径；客户端只能提交结算意图或订单号。 */
+  static checkoutCapabilities() { return this.hgRequest("get", "COMMERCE_CHECKOUT_CAPABILITIES"); }
+  static checkoutPreview(body) { return this.hgRequest("post", "COMMERCE_CHECKOUT_PREVIEW", body); }
+  static checkoutCreate(body) { return this.hgRequest("post", "COMMERCE_CHECKOUT_ORDERS", body); }
+  static checkoutOrders(cursor = "") { return this.hgRequest("get", "COMMERCE_CHECKOUT_ORDERS", { cursor }); }
+  static checkoutDetail(orderId) { return this.hgRequest("get", "COMMERCE_CHECKOUT_DETAIL", { orderId }); }
+  static checkoutGroups(productId, skuId) { return this.hgRequest("get", "COMMERCE_CHECKOUT_GROUPS", { productId, skuId }); }
+  static checkoutPayment(orderId) { return this.hgRequest("post", "COMMERCE_CHECKOUT_PAYMENT", { orderId }); }
+  static checkoutRefresh(orderId) { return this.hgRequest("post", "COMMERCE_CHECKOUT_REFRESH", { orderId }); }
+  static checkoutCancel(orderId) { return this.hgRequest("post", "COMMERCE_CHECKOUT_CANCEL", { orderId }); }
+  static checkoutRefund(orderId) { return this.hgRequest("post", "COMMERCE_CHECKOUT_REFUND", { orderId }); }
+  /** specs 缺省走普通列表；组合查询限定叶子类目和商品类型，并绑定到同一 SKU。 */
+  static products(cursor = "", categoryId = "", specs = "", filterType = "") {
+    return this.hgRequest("get", "COMMERCE_PRODUCTS", { cursor, ...(categoryId ? { categoryId } : {}), ...(specs ? { specs, filterType } : {}) });
+  }
+  static specFilters(categoryId) {
+    return this.hgRequest("get", "COMMERCE_SPEC_FILTERS", { categoryId });
   }
   static detail(productId) {
     return this.hgRequest("get", "COMMERCE_DETAIL", { productId });

@@ -28,13 +28,23 @@ export default class HGCommerceBuyerDetail extends React.Component {
     hgCartMessage: "", // 加入购物车成功反馈。
     hgCartError: "", // 加入购物车失败原因，不影响浏览详情。
     hgCartBusy: false, // 正在持久化购物车时禁用按钮。
+    hgFormalEnabled: false, // 当前环境已装配正式渠道时才显示结算入口。
   };
   hgSequence = 0; // 路由切换或卸载后丢弃过期结果。
-  componentDidMount() { this.hgLoad(); }
+  hgMounted = false; // 正式能力请求可能晚于商品详情响应。
+  componentDidMount() { this.hgMounted = true; this.hgLoad(); void this.hgLoadFormalCapability(); }
   componentDidUpdate(hgPrevious) {
     if (hgPrevious.hgProductId !== this.props.hgProductId || hgPrevious.hgPreferredSKU !== this.props.hgPreferredSKU) this.hgLoad();
   }
-  componentWillUnmount() { this.hgSequence += 1; }
+  componentWillUnmount() { this.hgMounted = false; this.hgSequence += 1; }
+
+  hgLoadFormalCapability = async () => {
+    if (!["pre", "release"].includes(import.meta.env.MODE)) return;
+    try {
+      const hgCapability = await HGCommerceVM.checkoutCapabilities(); // 仅服务端能够授权开启。
+      if (this.hgMounted) this.setState({ hgFormalEnabled: hgCapability?.enabled === true });
+    } catch { /* 渠道不可用仍允许浏览和加购。 */ }
+  };
 
   hgAddToCart = async (hgSKU) => {
     if (this.state.hgCartBusy || !hgSKU?.available || hgSKU.disabled) return;
@@ -86,11 +96,13 @@ export default class HGCommerceBuyerDetail extends React.Component {
   }
 
   renderPurchase(hgProduct, hgSKU) {
-    const { hgOptions, hgSelection, hgNotice, hgOptionsError, hgCartBusy, hgCartError, hgCartMessage } = this.state;
+    const { hgOptions, hgSelection, hgNotice, hgOptionsError, hgCartBusy, hgCartError, hgCartMessage, hgFormalEnabled } = this.state;
     const hgPrice = hgSKU?.priceCent ?? hgProduct.minPriceCent; // 未选完整时仅展示商品参考价。
     const hgLabel = hgSelectedSKULabel(hgOptions, hgSelection);
     const hgStatus = hgSKU ? hgSKU.disabled ? "此规格已停售" : hgSKU.available ? "有货" : "此规格已售罄" : "请选择完整规格";
     const hgDebugPath = hgWithSkuId(`${ROUTE_PATH.COMMERCE_DEBUG_TRADE}?productId=${encodeURIComponent(hgProduct.productId)}`, hgSKU);
+    const hgCheckoutPath = hgWithSkuId(`${ROUTE_PATH.COMMERCE_CHECKOUT}?productId=${encodeURIComponent(hgProduct.productId)}`, hgSKU); // 正式结算只携带 SKU，不携带价格。
+    const hgCanCheckout = hgFormalEnabled && hgProduct.productType === "PHYSICAL" && hgSKU?.available && !hgSKU.disabled;
     return <section className={`${styles.surface} ${styles.stack}`} aria-label="商品规格与价格">
       <span className={styles.eyebrow}>{hgProduct.shopName || "MLC 商城"}</span>
       <h1>{hgProduct.title}</h1>
@@ -105,11 +117,13 @@ export default class HGCommerceBuyerDetail extends React.Component {
       <div className={styles.row}>
         <button type="button" className={styles.primary} onClick={() => this.hgAddToCart(hgSKU)} disabled={hgCartBusy || !hgSKU?.available || hgSKU.disabled}>加入购物车</button>
         {import.meta.env.MODE === "debug" && hgSKU?.available && !hgSKU.disabled && <Link to={hgDebugPath} className={styles.secondary}>前往模拟下单</Link>}
+        {hgCanCheckout && <Link className={styles.secondary} to={hgCheckoutPath}>正式结算</Link>}
+        {hgCanCheckout && hgSKU.groupPriceCent > 0 && <Link className={styles.secondary} to={`${hgCheckoutPath}&purchaseType=group_create`}>发起拼单</Link>}
         <Link className={styles.secondary} to={ROUTE_PATH.COMMERCE_CART}>我的购物车</Link>
       </div>
       {hgCartMessage && <p role="status" className={styles.notice}>{hgCartMessage}</p>}
       {hgCartError && <p role="alert" className={styles.error}>{hgCartError}</p>}
-      <small className={styles.muted}>正式人民币支付尚未开放。</small>
+      {(!hgFormalEnabled || hgProduct.productType !== "PHYSICAL") && <small className={styles.muted}>当前商品暂无正式支付入口。</small>}
     </section>;
   }
 
