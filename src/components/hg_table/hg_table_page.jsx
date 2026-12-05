@@ -43,7 +43,7 @@ const FILL_BODY_ESTIMATE = 500;
  * @property {React.Key} [key] 列的稳定标识；缺省依次使用 dataIndex 或 title。
  * @property {React.ReactNode} [title] 表头内容。
  * @property {string} [dataIndex] 当前列读取的记录字段。
- * @property {number} [width] 固定列宽（px）。
+ * @property {number} [width] 固定列宽（px）；自然行高下缺省列宽由实际内容撑开。
  * @property {number} [minWidth] 弹性列最小宽度（px）。
  * @property {HGTableAlign} [align] 当前列标题和内容的水平对齐；优先级高于 HGTablePage.align。
  * @property {HGTableAlign} [titleAlign] 仅覆盖当前列表头对齐；优先级高于当前列 align。
@@ -155,11 +155,15 @@ function findStartIndex(items, scrollTop) {
   return Math.max(0, lo);
 }
 
-/** 表头和表体共用列宽规则；align 控制标题与内容，titleAlign 只覆盖标题。 */
-function getColumnStyle(col, isHeader = false) {
+/** 表头和表体共用列宽；内容宽度未启用时沿用虚拟表格的弹性列。 */
+function getColumnStyle(col, isHeader = false, hgContentWidth) {
+  // 自然行高用共同的内容宽度作为伸展基准；剩余空间继续分给弹性列。
+  const hgFlexStyle = hgContentWidth === undefined
+    ? { flex: "1 0 0" }
+    : { "--hg-table-column-basis": `${hgContentWidth}px` };
   const widthStyle = col.width
     ? { width: col.width, flex: `0 0 ${col.width}px` }
-    : { flex: "1 0 0", minWidth: col.minWidth ?? 0 }; // 未指定 width 时平分剩余空间。
+    : { ...hgFlexStyle, minWidth: col.minWidth ?? 0 }; // 显式最小宽度始终生效。
   const requestedAlign = isHeader ? col.titleAlign ?? col.align : col.align; // 标题未单独配置时沿用列对齐方式。
   const align = hgNormalizeTableAlign(requestedAlign); // 缺省或非法值统一居中。
   return isHeader
@@ -219,6 +223,7 @@ class VirtualSectionFooter extends React.PureComponent {
  * @property {number} rowIndex 必传，无默认值；真实数据行号，从 0 开始。
  * @property {number} [stripeIndex] 默认使用 rowIndex；分组序号相同的行使用相同斑马纹。
  * @property {boolean} [autoRowHeight=false] 默认固定行高，true 允许内容换行撑高。
+ * @property {number[]} [hgContentColumnWidths=undefined] 自然行高模式共享的列内容宽度（px）；缺省使用虚拟列表列宽，空数组表示尚未测量。
  * @property {boolean} [selected=false] 默认未选中，true 使用选中底色。
  * @property {Function} [onSelect] 默认 undefined 不响应行选择；传入后点击非交互内容可选中行。
  * @property {React.ReactNode} [rowAction] 默认 undefined 不渲染行尾操作。
@@ -229,7 +234,7 @@ class VirtualRow extends React.PureComponent {
   render() {
     // stripeIndex 缺省为实际行号；分组时可由表格注入同一根节点的序号，让父子行共用背景色。
     // reserveRowAction 即使叶子行没有按钮，也保持与表头相同的末列宽度。
-    const { columns, record, rowIndex, stripeIndex = rowIndex, autoRowHeight, selected, onSelect, rowAction, reserveRowAction } = this.props;
+    const { columns, record, rowIndex, stripeIndex = rowIndex, autoRowHeight, hgContentColumnWidths, selected, onSelect, rowAction, reserveRowAction } = this.props;
     if (!record) return <div className={styles.row} />;
 
     return (
@@ -244,15 +249,16 @@ class VirtualRow extends React.PureComponent {
           }
         } : undefined}
       >
-        {columns.map((col) => {
+        {columns.map((col, hgIndex) => {
           const value = record[col.dataIndex];
           const rendered = col.render ? col.render(value, record, rowIndex) : value;
+          const hgAutoWidth = hgContentColumnWidths !== undefined && !col.width; // 无固定宽度时，该单元格才参与测量。
           return (
             <div
               key={col.key || col.dataIndex || col.title}
               // autoHeightCell 负责取消省略号和单行限制，让长字段按列宽换行完整展示。
-              className={`${styles.cell} ${autoRowHeight ? styles.autoHeightCell : ""}`}
-              style={getColumnStyle(col)}
+              className={`${styles.cell} ${autoRowHeight ? styles.autoHeightCell : ""} ${hgAutoWidth ? styles.autoWidthCell : ""}`}
+              style={getColumnStyle(col, false, hgAutoWidth ? hgContentColumnWidths[hgIndex] ?? 0 : undefined)}
             >
               {rendered}
             </div>
@@ -338,7 +344,7 @@ class HGTablePage extends React.Component {
     scroll: undefined,
     /** 默认填满父级可用宽高；无父级高度时保留 500px 表体；false 且无 scroll.y 时随内容展开。 */
     fillHeight: true,
-    /** 默认按内容换行计算行高；false 使用 48px 固定行高复用池，sections 始终使用分组复用池。 */
+    /** 默认按内容撑开未指定宽度的列并允许文本换行；false 使用 48px 固定行高复用池，sections 始终使用分组复用池。 */
     autoRowHeight: true,
     /** 全部列默认水平居中；columns[].align 优先，其次使用本属性，最后回落到 center。 @type {HGTableAlign} */
     align: "center",
@@ -362,6 +368,7 @@ class HGTablePage extends React.Component {
       offset: 0, // 固定行高虚拟列表的起始行索引；0 表示从首行开始。
       scrollTop: 0, // section 列表的纵向滚动位置（px）；初始为顶部。
       fillBodyHeight: null, // 填充模式（fillHeight）下实测的表体可用高度；null 表示尚未完成首次测量。
+      hgContentColumnWidths: [], // 自然行高时，表头与当前行中各弹性列的最大最小内容宽度（px）；空表示未测量。
     };
     this.scrollRef = React.createRef(); // 当前表体滚动节点；挂载前 current 为 null。
     // 表头与表体独立滚动，以 ref 同步像素位置而不触发 React 重渲染。
@@ -375,16 +382,21 @@ class HGTablePage extends React.Component {
   /** 监听表体可视宽度变化，包含窗口缩放及纵向滚动条出现/消失。 */
   componentDidMount() {
     if (typeof ResizeObserver !== "undefined") {
-      this.hgResizeObserver = new ResizeObserver(this.hgRefreshScrollLayout);
+      this.hgResizeObserver = new ResizeObserver(() => {
+        this.hgMeasureContentColumns();
+        this.hgRefreshScrollLayout();
+      });
       // 填充模式需跟踪容器高度：窗口缩放或父级高度变化时重算表体可用高度。
       this.hgContainerResizeObserver = new ResizeObserver(this.hgMeasureFillHeight);
     }
     this.hgObserveScrollBody();
+    this.hgMeasureContentColumns();
   }
 
   /** 数据、列及模式更新后，重新绑定可能更换的表体并对齐位置。 */
-  componentDidUpdate() {
+  componentDidUpdate(hgPreviousProps) {
     this.hgObserveScrollBody();
+    if (hgPreviousProps !== this.props) this.hgMeasureContentColumns();
   }
 
   /** 卸载后停止尺寸监听，避免访问已移除的滚动节点。 */
@@ -397,10 +409,13 @@ class HGTablePage extends React.Component {
   /** 仅在表体节点更换时重建监听，不在每次虚拟列表更新时重复订阅。 */
   hgObserveScrollBody = () => {
     const body = this.scrollRef.current;
-    if (body !== this.hgObservedBody) {
+    const hgContent = this.hgUsesContentColumns() ? body?.firstElementChild : null; // 自然表体内容变化也可能改变列宽。
+    if (body !== this.hgObservedBody || hgContent !== this.hgObservedContent) {
       this.hgResizeObserver?.disconnect();
       if (body) this.hgResizeObserver?.observe(body);
+      if (hgContent) this.hgResizeObserver?.observe(hgContent);
       this.hgObservedBody = body;
+      this.hgObservedContent = hgContent;
     }
     // 填充或显式整体高度下按需监听容器节点；节点更换（如模式切换）时重建监听。
     const container = this.containerRef.current;
@@ -436,6 +451,46 @@ class HGTablePage extends React.Component {
 
   /** 默认填充或显式整体高度都由容器向表体分配剩余空间；scroll.y 仍单独约束表体。 */
   hgUsesContainerHeight = () => Boolean(this.props.height != null || this.hgFillsParent());
+
+  /** 仅测量完整挂载的自然行高列表，避免虚拟滚动时列宽随可见行跳变。 */
+  hgUsesContentColumns = () => Boolean(this.props.autoRowHeight && !this.isSectionMode());
+
+  /** 以最小内容宽度测量单元格：普通文字仍能换行，不换行的组合控件则整体撑开列。 */
+  hgMeasureContentColumns = () => {
+    if (!this.hgUsesContentColumns()) return;
+    const hgTable = this.containerRef.current; // 测量样式只能作用于本表格，且必须在本次读取后恢复。
+    const hgHeaderRow = this.headerRef.current?.firstElementChild; // 列序与自然行一致，包含固定的选择列。
+    const hgBody = this.scrollRef.current; // 尚未可见时不采集宽度，等尺寸监听在可见时重测。
+    if (!hgTable || !hgHeaderRow || !hgBody?.clientWidth) return;
+
+    const hgColumnIndexes = []; // 只读取未声明 width 的列。
+    Array.from(hgHeaderRow.children).forEach((hgCell, hgIndex) => {
+      if (hgCell.classList.contains(styles.autoWidthCell)) hgColumnIndexes.push(hgIndex);
+    });
+    if (!hgColumnIndexes.length) return;
+    const hgContent = hgBody.firstElementChild; // 空态不含数据行，但表头自身也参与撑宽。
+    const hgWidths = Array(hgHeaderRow.children.length).fill(0); // 按真实列位置保存跨行最大值，固定列保持 0。
+    const hgRows = hgContent?.classList.contains(styles.autoHeightBodyInner)
+      ? [hgHeaderRow, ...hgContent.children]
+      : [hgHeaderRow];
+    hgTable.classList.add(styles.measuringColumns);
+    try {
+      hgRows.forEach((hgRow) => {
+        hgColumnIndexes.forEach((hgIndex) => {
+          // 按边框盒向上取整，保留内边距和子像素宽度，不裁掉最后一个控件。
+          const hgWidth = Math.ceil(hgRow.children[hgIndex].getBoundingClientRect().width);
+          hgWidths[hgIndex] = Math.max(hgWidths[hgIndex], hgWidth);
+        });
+      });
+    } finally {
+      hgTable.classList.remove(styles.measuringColumns);
+    }
+
+    const hgPrevious = this.state.hgContentColumnWidths; // 等宽时不更新，避免测量与 ResizeObserver 反复触发。
+    if (hgWidths.length !== hgPrevious.length || hgWidths.some((hgWidth, hgIndex) => hgWidth !== hgPrevious[hgIndex])) {
+      this.setState({ hgContentColumnWidths: hgWidths });
+    }
+  };
 
   /** 表头使用表体的可视宽度，使两端最大横滚范围相同且列保持像素对齐。 */
   hgRefreshScrollLayout = () => {
@@ -562,15 +617,15 @@ class HGTablePage extends React.Component {
 
   /**
    * 计算表头与表体共同使用的最小列宽。
-   * 单元格为 border-box，显式 width 已包含 padding；无 width 的列按至少 120px 估算，
-   * 可用 minWidth 提高个别弹性列的最小宽度。
+   * 单元格为 border-box，显式 width 已包含 padding；自然行高使用实测内容宽度，
+   * 首次测量前和虚拟列表使用 120px 估算，显式 minWidth 可以提高下限。
    * 行尾操作不参与列布局，需额外预留末列间距、按钮尺寸及右侧间距。
    */
-  getTotalColumnsWidth = () => {
-    const columns = this.getColumns();
-    const DEFAULT_COL_WIDTH = 120; // 未设置宽度的弹性列预留的最小估算宽度（px）。
-    const columnsWidth = columns.reduce((sum, col) => {
-      const w = col.width ? Number(col.width) : Math.max(DEFAULT_COL_WIDTH, Number(col.minWidth) || 0); // 弹性列至少保留可读宽度。
+  getTotalColumnsWidth = (columns = this.getColumns()) => {
+    const DEFAULT_COL_WIDTH = 120; // 尚无可用实测值时的最小估算宽度（px）。
+    const hgWidths = this.hgUsesContentColumns() ? this.state.hgContentColumnWidths : null; // 虚拟行不使用此前的自然行高测量。
+    const columnsWidth = columns.reduce((sum, col, hgIndex) => {
+      const w = col.width ? Number(col.width) : Math.max(hgWidths?.[hgIndex] || DEFAULT_COL_WIDTH, Number(col.minWidth) || 0);
       return sum + w;
     }, 0);
     return columnsWidth + (this.props.renderRowAction ? 68 : 0); // 末列间距 20px、按钮 32px、右间距 16px。
@@ -876,24 +931,29 @@ class HGTablePage extends React.Component {
    */
   renderHeader = () => {
     const columns = this.getColumns();
-    const totalWidth = this.getTotalColumnsWidth();
+    const totalWidth = this.getTotalColumnsWidth(columns);
+    const hgWidths = this.hgUsesContentColumns() ? this.state.hgContentColumnWidths : null; // 与自然行高表体共用同一组宽度。
     const reserveRowAction = Boolean(this.props.renderRowAction); // 与表体一致，末列伸缩但保留行尾按钮区域。
     return (
-      <div className={styles.headerWrap} ref={this.headerRef} onScroll={this.handleHeaderScroll} {...this.hgBodyDragProps()}>
+      <div className={styles.headerWrap} ref={this.headerRef} onScroll={this.handleHeaderScroll}
+        onLoadCapture={hgWidths ? this.hgMeasureContentColumns : undefined} {...this.hgBodyDragProps()}>
         {/*
           表头必须采用“外层 100% 可视宽度 + 内层 totalWidth 总列宽”的结构。
           这样 headerWrap 才会拥有真实横向滚动空间，表体滚动时设置 scrollLeft 才能移动 title 行。
         */}
         <div className={`${styles.row} ${reserveRowAction ? styles.actionRow : ""}`} style={{ minWidth: totalWidth }}>
-          {columns.map((col) => (
-            <div
-              key={col.key || col.dataIndex || col.title}
-              className={styles.headerCell}
-              style={getColumnStyle(col, true)}
-            >
-              {col.title}
-            </div>
-          ))}
+          {columns.map((col, hgIndex) => {
+            const hgAutoWidth = hgWidths !== null && !col.width; // 显式宽度不受表头内容影响。
+            return (
+              <div
+                key={col.key || col.dataIndex || col.title}
+                className={`${styles.headerCell} ${hgAutoWidth ? styles.autoWidthCell : ""}`}
+                style={getColumnStyle(col, true, hgAutoWidth ? hgWidths[hgIndex] ?? 0 : undefined)}
+              >
+                {col.title}
+              </div>
+            );
+          })}
         </div>
       </div>
     );
@@ -917,7 +977,7 @@ class HGTablePage extends React.Component {
     const { offset, scrollTop } = this.state;
     const bodyHeight = this.getBodyHeight();
     const { items, totalHeight, sectionMetas } = flattenSections(sections);
-    const totalWidth = this.getTotalColumnsWidth();
+    const totalWidth = this.getTotalColumnsWidth(columns);
 
     if (items.length === 0) {
       return (
@@ -1059,7 +1119,7 @@ class HGTablePage extends React.Component {
     const totalCount = dataSource.length;
     const totalHeight = totalCount * ROW_HEIGHT;
     const poolSize = Math.ceil(bodyHeight / ROW_HEIGHT) + BUFFER_ROWS * 2;
-    const totalWidth = this.getTotalColumnsWidth();
+    const totalWidth = this.getTotalColumnsWidth(columns);
 
     if (totalCount === 0) {
       return (
@@ -1133,7 +1193,7 @@ class HGTablePage extends React.Component {
     const columns = this.getColumns();
     const hgBodyStyle = this.hgAutoBodyStyle();
     // 表体内层宽度必须和表头内层宽度一致，否则横向滚动距离与 title 列无法对齐。
-    const totalWidth = this.getTotalColumnsWidth();
+    const totalWidth = this.getTotalColumnsWidth(columns);
 
     if (dataSource.length === 0) {
       return (
@@ -1155,6 +1215,7 @@ class HGTablePage extends React.Component {
         style={hgBodyStyle}
         ref={this.scrollRef}
         onScroll={this.handleAutoRowHeightScroll}
+        onLoadCapture={this.hgMeasureContentColumns}
         {...this.hgBodyDragProps()}
       >
         {/*
@@ -1170,6 +1231,7 @@ class HGTablePage extends React.Component {
               rowIndex={rowIndex}
               stripeIndex={this.getStripeIndex(record, rowIndex)}
               autoRowHeight
+              hgContentColumnWidths={this.hgUsesContentColumns() ? this.state.hgContentColumnWidths : undefined}
               selected={rowSelection?.selectedRowKeys?.includes(this.getRowKey(record, rowIndex))}
               onSelect={rowSelection ? this.handleSelectRow : undefined}
               rowAction={renderRowAction?.(record, rowIndex)}

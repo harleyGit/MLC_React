@@ -1,21 +1,26 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
+import HGIconPage from "../../../components/hg_icon/hg_icon_page";
 import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
 import HGTablePage from "../../../components/hg_table/hg_table_page";
-import HGIconPage from "../../../components/hg_icon/hg_icon_page";
+import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
+import HGCommerceShopCategories from "./hg_commerce_shop_categories.jsx";
 import HGCommerceVM from "./hg_commerce_vm.js";
 import HGMallVM from "./hg_mall_vm.js";
-import HGCommerceTemplateEditor from "./hg_commerce_template_editor.jsx";
-import HGCommerceShopCategories from "./hg_commerce_shop_categories.jsx";
 import styles from "./hg_merchant_center.module.css";
 
 // 类目层级编码对应展示文案；服务端约束 1-5。
-const HG_CATEGORY_DEPTH_LABELS = { 1: "一级", 2: "二级", 3: "三级", 4: "四级", 5: "五级" };
+const HG_CATEGORY_DEPTH_LABELS = {
+  1: "一级",
+  2: "二级",
+  3: "三级",
+  4: "四级",
+  5: "五级",
+};
 
 /**
  * 平台普通类目管理列表页（个人中心「商家中心 → 普通类目管理」子菜单内容）。
- * 职责：按父子关系展示平台普通类目；审核员从右上角进入新建页、行内进入编辑/删除页。
+ * 职责：按父子关系展示平台普通类目；审核员可进入新建、编辑、删除和属性模板的独立页面。
  * 约束：数据来自管理员类目接口，受监管或已禁用类目不在本页；读写权限由服务端最终校验。
  */
 export default class HGCommerceCategoryPage extends React.Component {
@@ -27,7 +32,6 @@ export default class HGCommerceCategoryPage extends React.Component {
     hgPageCurrent: 1, // 按根节点前端分页；完整树从服务端有界分页读取。
     hgPageSize: 10, // 每页条数；随分页器 showSizeChanger 变化。
     hgCollapsedIds: [], // 已收起的父类目 ID；默认空数组表示全部展开，刷新后复位。
-    hgTemplateCategory: null, // 正在编辑模板的类目；null 表示编辑器关闭。
     hgShopPolicyOpen: false, // 店铺经营名单不默认读取或写入。
   };
 
@@ -104,12 +108,21 @@ export default class HGCommerceCategoryPage extends React.Component {
     const hgStart = (hgSafeCurrent - 1) * hgPageSize; // 当前页根节点起始偏移。
     const hgRows = []; // 展平后供 HGTablePage 渲染的当前页可见行。
     const hgAppend = (hgNode, hgLevel, hgGroupIndex) => {
-      hgRows.push({ ...hgNode.hgItem, hgTreeLevel: hgLevel, hgHasChildren: hgNode.hgChildren.length > 0, hgStripeGroupIndex: hgGroupIndex });
+      hgRows.push({
+        ...hgNode.hgItem,
+        hgTreeLevel: hgLevel,
+        hgHasChildren: hgNode.hgChildren.length > 0,
+        hgStripeGroupIndex: hgGroupIndex,
+      });
       if (!hgCollapsedIds.includes(hgNode.hgItem.categoryId)) {
-        hgNode.hgChildren.forEach((hgChild) => hgAppend(hgChild, hgLevel + 1, hgGroupIndex));
+        hgNode.hgChildren.forEach((hgChild) =>
+          hgAppend(hgChild, hgLevel + 1, hgGroupIndex)
+        );
       }
     };
-    hgRoots.slice(hgStart, hgStart + hgPageSize).forEach((hgRoot, hgIndex) => hgAppend(hgRoot, 0, hgStart + hgIndex));
+    hgRoots
+      .slice(hgStart, hgStart + hgPageSize)
+      .forEach((hgRoot, hgIndex) => hgAppend(hgRoot, 0, hgStart + hgIndex));
     return hgRows;
   };
 
@@ -128,7 +141,10 @@ export default class HGCommerceCategoryPage extends React.Component {
   /** 首列展示带层级缩进的 ID；长 ID 按列宽换行。 */
   renderCategoryId(hgID, hgCategory) {
     return (
-      <span className={styles.categoryTreeCell} style={{ paddingLeft: hgCategory.hgTreeLevel * 20 }}>
+      <span
+        className={styles.categoryTreeCell}
+        style={{ paddingLeft: hgCategory.hgTreeLevel * 20 }}
+      >
         {hgID}
       </span>
     );
@@ -137,31 +153,47 @@ export default class HGCommerceCategoryPage extends React.Component {
   /** 只为有子类目的行提供行尾按钮；收起与展开保持同一行尾位置。 */
   renderCategoryToggle = (hgCategory) => {
     if (!hgCategory.hgHasChildren) return null;
-    const hgCollapsed = this.state.hgCollapsedIds.includes(hgCategory.categoryId); // 当前父类目是否已收起。
+    const hgCollapsed = this.state.hgCollapsedIds.includes(
+      hgCategory.categoryId
+    ); // 当前父类目是否已收起。
     return (
-      <button type="button" className={styles.categoryTreeToggle}
+      <button
+        type="button"
+        className={styles.categoryTreeToggle}
         aria-label={`${hgCollapsed ? "展开" : "收起"}类目 ${hgCategory.name}`}
-        aria-expanded={!hgCollapsed} onClick={() => this.hgToggleCategory(hgCategory.categoryId)}>
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none"
-          stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
-          aria-hidden="true" focusable="false">
+        aria-expanded={!hgCollapsed}
+        onClick={() => this.hgToggleCategory(hgCategory.categoryId)}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="20"
+          height="20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          focusable="false"
+        >
           <path d={hgCollapsed ? "M9 6l6 6-6 6" : "M6 9l6 6 6-6"} />
         </svg>
       </button>
     );
   };
 
-  /** 行内操作列随表格列对齐方式布局；编辑与删除仍进入独立页面，不在列表内写入。 */
+  /** 行内操作单行居中，三个入口只传类目 ID，各自独立加载业务数据。 */
   renderActions(hgCategory) {
     if (!this.state.hgCanReview)
       return <span className={styles.fieldHint}>—</span>;
+    const hgCategoryID = encodeURIComponent(hgCategory.categoryId); // 路由段仅包含编码后的业务 ID。
     return (
       <div className={`${styles.actions} ${styles.categoryActions}`}>
         <Link
           className={styles.btnGhost}
           to={ROUTE_PATH.COMMERCE_CATEGORY_EDIT.replace(
             ":categoryId",
-            encodeURIComponent(hgCategory.categoryId)
+            hgCategoryID
           )}
         >
           编辑
@@ -170,30 +202,71 @@ export default class HGCommerceCategoryPage extends React.Component {
           className={styles.btnDanger}
           to={ROUTE_PATH.COMMERCE_CATEGORY_DELETE.replace(
             ":categoryId",
-            encodeURIComponent(hgCategory.categoryId)
+            hgCategoryID
           )}
         >
           删除
         </Link>
-        <button type="button" className={styles.btnGhost} onClick={() => this.setState({ hgTemplateCategory: hgCategory, hgShopPolicyOpen: false })}>
+        <Link
+          className={styles.btnGhost}
+          to={ROUTE_PATH.COMMERCE_CATEGORY_TEMPLATE.replace(
+            ":categoryId",
+            hgCategoryID
+          )}
+        >
           属性模板
-        </button>
+        </Link>
       </div>
     );
   }
 
-  /** 类目列统一使用表格默认等分宽度；无图片时用铺满缩略图的裂纹图标，操作按钮在窄屏下自行换行。 */
+  /**
+   * 类目列由内容撑宽；操作列保持单行，容器不足时由表格横向滚动。
+   * @returns {import("../../../components/hg_table/hg_table_contract.js").HGTableColumn[]}
+   */
   hgColumns = () => [
-    { title: "类目 ID", dataIndex: "categoryId", render: (hgID, hgCategory) => this.renderCategoryId(hgID, hgCategory) },
-    { title: "类目名称", dataIndex: "name", render: (hgName, hgItem) => <>{hgName}{hgItem.regulated ? " · 需资质" : hgItem.navigationOnly ? " · 仅导航" : ""}</> },
+    {
+      title: "类目 ID",
+      dataIndex: "categoryId",
+      render: (hgID, hgCategory) => this.renderCategoryId(hgID, hgCategory),
+    },
+    {
+      title: "类目名称",
+      dataIndex: "name",
+      render: (hgName, hgItem) => (
+        <>
+          {hgName}
+          {hgItem.regulated
+            ? " · 需资质"
+            : hgItem.navigationOnly
+            ? " · 仅导航"
+            : ""}
+        </>
+      ),
+    },
     {
       title: "类目图片",
       dataIndex: "imageURL",
-      render: (hgURL) => hgURL
-        ? <img className={styles.editThumb} src={normalizeVideoCoverUrl(hgURL)} alt="类目图片" loading="lazy" />
-        : <span className={styles.categoryImagePlaceholder} role="img" aria-label="暂无类目图片">
-            <HGIconPage type="image-broken" className={styles.categoryImagePlaceholderIcon} />
-          </span>,
+      render: (hgURL) =>
+        hgURL ? (
+          <img
+            className={styles.editThumb}
+            src={normalizeVideoCoverUrl(hgURL)}
+            alt="类目图片"
+            loading="lazy"
+          />
+        ) : (
+          <span
+            className={styles.categoryImagePlaceholder}
+            role="img"
+            aria-label="暂无类目图片"
+          >
+            <HGIconPage
+              type="image-broken"
+              className={styles.categoryImagePlaceholderIcon}
+            />
+          </span>
+        ),
     },
     {
       title: "层级",
@@ -204,6 +277,7 @@ export default class HGCommerceCategoryPage extends React.Component {
     {
       title: "操作",
       dataIndex: "hgActions",
+      align: "center",
       render: (_, hgCategory) => this.renderActions(hgCategory),
     },
   ];
@@ -213,7 +287,13 @@ export default class HGCommerceCategoryPage extends React.Component {
     if (!this.state.hgCanReview) return null;
     return (
       <div className={styles.actions}>
-        <button type="button" className={styles.btnGhost} onClick={() => this.setState({ hgShopPolicyOpen: true, hgTemplateCategory: null })}>店铺经营类目</button>
+        <button
+          type="button"
+          className={styles.btnGhost}
+          onClick={() => this.setState({ hgShopPolicyOpen: true })}
+        >
+          店铺经营类目
+        </button>
         <Link className={styles.btn} to={ROUTE_PATH.COMMERCE_CATEGORY_CREATE}>
           新建普通类目
         </Link>
@@ -221,10 +301,42 @@ export default class HGCommerceCategoryPage extends React.Component {
     );
   }
 
-  render() {
-    const { hgLoading, hgError, hgPageCurrent, hgPageSize, hgTemplateCategory, hgShopPolicyOpen } =
-      this.state;
+  /** 列宽交给表格计算，分页仅统计根类目。 */
+  renderCategoryList() {
+    const { hgLoading, hgPageCurrent, hgPageSize } = this.state; // 当前列表的加载状态及根节点分页参数。
     const hgRoots = this.hgCategoryRoots(); // 根节点总数用于分页；展开的子行不额外占分页名额。
+    return (
+      <section className={`${styles.panel} ${styles.categoryPanel}`}>
+        <div className={styles.head}>
+          <h2>普通类目管理</h2>
+          {this.renderToolbar()}
+        </div>
+        <p className={styles.desc}>
+          点击箭头展开或收起子类目。需资质、仅导航的类目不开放人民币发布；已停用类目的
+          ID 保留。
+        </p>
+        <HGTablePage
+          columns={this.hgColumns()}
+          dataSource={this.hgCurrentPageCategories(hgRoots)}
+          getRowStripeIndex={this.hgStripeIndex}
+          renderRowAction={this.renderCategoryToggle}
+          rowHover={false}
+          rowKey="categoryId"
+          loading={hgLoading}
+          pagination={{
+            current: hgPageCurrent,
+            pageSize: hgPageSize,
+            total: hgRoots.length,
+            showSizeChanger: true,
+          }}
+          onChange={this.hgHandleTableChange}
+        />
+      </section>
+    );
+  }
+
+  render() {
+    const { hgError, hgShopPolicyOpen } = this.state; // 列表错误及店铺经营类目面板的可见状态。
     return (
       <main className={styles.page} aria-label="平台普通类目管理">
         {hgError && (
@@ -232,33 +344,12 @@ export default class HGCommerceCategoryPage extends React.Component {
             {hgError}
           </p>
         )}
-        {hgTemplateCategory && <HGCommerceTemplateEditor hgCategory={hgTemplateCategory} hgOnClose={() => this.setState({ hgTemplateCategory: null })} />}
-        {hgShopPolicyOpen && <HGCommerceShopCategories hgOnClose={() => this.setState({ hgShopPolicyOpen: false })} />}
-        <section className={styles.panel}>
-          <div className={styles.head}>
-            <h2>普通类目管理</h2>
-            {this.renderToolbar()}
-          </div>
-          <p className={styles.desc}>
-            点击箭头展开或收起子类目。需资质、仅导航的类目不开放人民币发布；已停用类目的 ID 保留。
-          </p>
-          <HGTablePage
-            columns={this.hgColumns()}
-            dataSource={this.hgCurrentPageCategories(hgRoots)}
-            getRowStripeIndex={this.hgStripeIndex}
-            renderRowAction={this.renderCategoryToggle}
-            rowHover={false}
-            rowKey="categoryId"
-            loading={hgLoading}
-            pagination={{
-              current: hgPageCurrent,
-              pageSize: hgPageSize,
-              total: hgRoots.length,
-              showSizeChanger: true,
-            }}
-            onChange={this.hgHandleTableChange}
+        {hgShopPolicyOpen && (
+          <HGCommerceShopCategories
+            hgOnClose={() => this.setState({ hgShopPolicyOpen: false })}
           />
-        </section>
+        )}
+        {this.renderCategoryList()}
       </main>
     );
   }

@@ -94,15 +94,6 @@
   width: 100%;
 }
 
-.autoHeightBodyWrap {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.autoHeightBodyWrap::-webkit-scrollbar {
-  display: none;
-}
-
 .autoHeightBodyInner {
   overflow: hidden;
   width: 100%;
@@ -203,6 +194,18 @@
   white-space: normal;
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+/* 自然行高的弹性列先满足实际内容，再与其他弹性列分配剩余宽度。 */
+.autoWidthCell {
+  flex: 1 0 var(--hg-table-column-basis, 0px);
+}
+
+/* 只在同步测量期间读取内在宽度；直接子级选择器避免影响嵌套表格。 */
+.measuringColumns > .headerWrap > .row > .autoWidthCell,
+.measuringColumns > .autoHeightBodyWrap > .autoHeightBodyInner > .row > .autoWidthCell {
+  flex: none;
+  width: min-content;
 }
 
 /* ===== 空数据 ===== */

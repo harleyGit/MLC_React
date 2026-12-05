@@ -137,6 +137,9 @@
 }
 
 /* 类目树：长 ID 在首列内换行；展开按钮由表格行尾定位。 */
+.categoryPanel {
+  min-width: 0;
+}
 .categoryTreeCell {
   display: block;
   min-width: 0;
@@ -144,8 +147,13 @@
   overflow-wrap: anywhere;
 }
 .categoryActions {
-  width: 100%;
+  /* 保留全部按钮及间距的自然宽度，由单元格居中，不压缩到第二行。 */
+  width: max-content;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: inherit;
+  white-space: nowrap;
 }
 .categoryTreeToggle {
   display: grid;

@@ -23,6 +23,7 @@ export const ROUTE_PATH = Object.freeze({
   COMMERCE_CATEGORY_CREATE: "/mall/commerce/category/create", // 平台普通类目新建页（类目管理列表右上角进入）
   COMMERCE_CATEGORY_EDIT: "/mall/commerce/category/:categoryId/edit", // 平台普通叶子类目编辑页
   COMMERCE_CATEGORY_DELETE: "/mall/commerce/category/:categoryId/delete", // 平台普通类目停用确认页
+  COMMERCE_CATEGORY_TEMPLATE: "/mall/commerce/category/:categoryId/template", // 平台类目属性模板及版本管理页
   MALL_ORDER_DETAIL: "/mall/orders/:orderId", // 本人商品订单详情；商家查询由独立权限接口处理
   DEFAULT: "/", //默认路由
   HOME: "/home", //首页

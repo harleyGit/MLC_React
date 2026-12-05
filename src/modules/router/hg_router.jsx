@@ -82,6 +82,8 @@ const WrappedHGCommerceCheckoutPage = WithNavigation(React.lazy(() => import("..
 const WrappedHGCommerceCategoryCreatePage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_category_create_page.jsx")));
 const WrappedHGCommerceCategoryEditPage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_category_edit_page.jsx")));
 const WrappedHGCommerceCategoryDeletePage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_category_delete_page.jsx")));
+// 属性模板只从路由读取类目 ID，可独立加载且不依赖列表页状态。
+const WrappedHGCommerceCategoryTemplatePage = WithNavigation(getHGPageConfig(PAGE.COMMERCE_CATEGORY_TEMPLATE).component);
 const WrappedHGWalletSpendingPage = WithNavigation(HGWalletSpendingPage);
 const WrappedHGVideoUploadEditPage = WithNavigation(HGVideoUploadEditPage);
 const WrappedHGUserSpacePage = WithNavigation(HGUserSpacePage);
@@ -157,6 +159,10 @@ const HGRouter = createBrowserRouter([
       {
         path: ROUTE_PATH.COMMERCE_CATEGORY_DELETE,
         element: hgLazyElement(<WrappedHGCommerceCategoryDeletePage />, "正在加载类目删除..."),
+      },
+      {
+        path: ROUTE_PATH.COMMERCE_CATEGORY_TEMPLATE,
+        element: hgLazyElement(<WrappedHGCommerceCategoryTemplatePage />, "正在加载类目属性模板..."),
       },
       {
         path: ROUTE_PATH.MALL_ORDER_DETAIL,

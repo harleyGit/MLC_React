@@ -1,5 +1,10 @@
 import React from "react";
+import { Link } from "react-router-dom";
+import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
+import { hgBuildSubMenuUrl } from "../../../components/hg_navigation/hg_sub_nav.js";
+import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
 import HGCommerceVM from "./hg_commerce_vm.js";
+import HGMallVM from "./hg_mall_vm.js";
 import HGCommerceTemplateBindings, { hgReadTemplateRules, hgTemplateBindingPayload } from "./hg_commerce_template_bindings.jsx";
 import styles from "./hg_commerce_studio.module.css";
 
@@ -10,18 +15,32 @@ const hgInputs = [
 ]; // 模板字段按定义渲染，销售规格只使用多选类输入。
 const hgEmptyRow = { attributeId: "", name: "", kind: "basic", inputType: "text", optionsText: "", defaultText: "" }; // 尚未填写的属性不自动命名。
 
-/** 平台修改模板时生成新版本，已发布的草稿与历史订单都不被覆盖。 */
-export default class HGCommerceTemplateEditor extends React.Component {
+// 直达或刷新后找不到历史来源时，返回运维的类目列表。
+const hgCategoryListUrl = hgBuildSubMenuUrl(ROUTE_PATH.OPERATION_MANAGEMENT, "mall_commerce_categories");
+
+/**
+ * @typedef {Object} HGCategoryTemplateParams
+ * @property {string} categoryId URL 中的类目业务 ID，无默认值；缺失时不请求管理数据。
+ */
+
+/**
+ * 类目属性模板独立页；直达时按 URL 定位类目，写入继续使用版本锁。
+ * 已发布草稿与历史订单不因保存新版本被覆盖。
+ */
+export default class HGCommerceCategoryTemplatePage extends React.Component {
   static defaultProps = {
-    hgCategory: null, // 当前操作的类目 {categoryId, name}；null 不渲染编辑器。
-    hgOnClose: undefined, // 关闭编辑器的父级回调；未传时不提供关闭按钮。
+    /** WithNavigation 注入的路由参数，无业务默认值；undefined 表示没有路由上下文。 @type {HGCategoryTemplateParams|undefined} */
+    params: undefined,
+    /** WithNavigation 注入的导航器，无默认值；缺省时返回链接直接进入运维的类目列表。 @type {import("../../../components/hg_navigation/hg_page_navigator.jsx").HGPageNavigator|undefined} */
+    pageNavigator: undefined,
   };
 
   state = {
+    hgCategory: null, // 审核权限下重新读取的目标类目；null 表示尚未定位或不可操作。
     hgType: "PHYSICAL", // 默认为实物商品，可切换到会员卡模板。
     hgTemplate: null, // 最近一次读取或写入的权威模板；null 表示不可保存。
     hgRows: [], // 属性表单行，保留局部行身份便于修改属性 ID。
-    hgBusy: false, // 读取或写入时禁止切换并发编辑。
+    hgBusy: true, // 初次读取或写入时为 true，禁止切换和并发编辑。
     hgDirty: false, // 尚有未保存的属性修改时禁止发布旧版本。
     hgError: "", // 读写失败文案；空表示无错误。
     hgNotice: "", // 操作成功反馈；空表示没有提示。
@@ -34,9 +53,9 @@ export default class HGCommerceTemplateEditor extends React.Component {
   hgSequence = 0; // 类目/类型变化和卸载时使旧响应失效。
   hgRowSequence = 0; // 每次新增行使用独立的本地 React key。
 
-  componentDidMount() { this.hgLoad(this.state.hgType); }
+  componentDidMount() { void this.hgLoad(this.state.hgType); }
   componentDidUpdate(hgPrevious) {
-    if (hgPrevious.hgCategory?.categoryId !== this.props.hgCategory?.categoryId) this.hgLoad(this.state.hgType);
+    if (hgPrevious.params?.categoryId !== this.props.params?.categoryId) void this.hgLoad(this.state.hgType);
   }
   componentWillUnmount() { this.hgSequence += 1; }
 
@@ -55,16 +74,29 @@ export default class HGCommerceTemplateEditor extends React.Component {
     })),
   });
 
+  /** 首次进入先检查审核权限、解析类目；同一类目切换商品类型时只读取该类型模板。 */
   hgLoad = async (hgType) => {
-    const hgCategoryID = this.props.hgCategory?.categoryId; // 仅从当前所选运营类目获取。
-    if (!hgCategoryID) return;
+    const hgCategoryID = this.props.params?.categoryId; // 只使用当前 URL 中的 ID，不读取来源列表的状态。
+    const hgKnownCategory = this.state.hgCategory?.categoryId === hgCategoryID
+      ? this.state.hgCategory : null; // 路由变化后不能复用上一个类目的元数据或草稿。
     const hgSequence = ++this.hgSequence; // 防止不同类目模板互相覆盖。
-    this.setState({ hgType, hgTemplate: null, hgRows: [], hgRules: null, hgHistory: null, hgRevision: null, hgPreview: null, hgBusy: true, hgDirty: false, hgError: "", hgNotice: "" });
+    this.setState({ hgCategory: hgKnownCategory, hgType, hgTemplate: null, hgRows: [], hgRules: null, hgHistory: null, hgRevision: null, hgPreview: null, hgBusy: true, hgDirty: false, hgError: "", hgNotice: "" });
     try {
-      const hgTemplate = await HGCommerceVM.adminTemplate(hgCategoryID, hgType);
+      if (!hgCategoryID) throw new Error("缺少类目 ID，请从类目管理列表进入");
+      if (!hgKnownCategory) {
+        const hgAccess = await HGMallVM.reviewAccess(); // 使用类目列表同一权限口径；管理员接口仍由服务端鉴权。
+        if (hgSequence !== this.hgSequence) return;
+        if (!hgAccess?.canReview) throw new Error(`需要商城审核权限 ${HG_PERMISSIONS.MALL_REVIEW} 才能管理类目属性模板`);
+        const hgCategories = await HGCommerceVM.adminCategoryTree(); // 现有管理树有界加载，无需依赖列表页面。
+        if (hgSequence !== this.hgSequence) return;
+        const hgCategory = hgCategories.find((hgItem) => hgItem.categoryId === hgCategoryID); // 不允许为不存在或不再启用的类目编辑模板。
+        if (!hgCategory) throw new Error("未找到启用的类目，请返回类目列表刷新后重试");
+        this.setState({ hgCategory });
+      }
+      const hgTemplate = await HGCommerceVM.adminTemplate(hgCategoryID, hgType); // 按类目和商品类型读取最新管理版本。
       if (hgSequence === this.hgSequence) this.hgSetTemplate(hgTemplate);
     } catch (hgException) {
-      if (hgSequence === this.hgSequence) this.setState({ hgError: hgException.message });
+      if (hgSequence === this.hgSequence) this.setState({ hgError: hgException?.message || "类目属性模板加载失败" });
     } finally {
       if (hgSequence === this.hgSequence) this.setState({ hgBusy: false });
     }
@@ -218,38 +250,74 @@ export default class HGCommerceTemplateEditor extends React.Component {
     );
   }
 
-  render() {
-    const { hgCategory, hgOnClose } = this.props; // 所选平台类目与关闭动作；缺失类目时无编辑区。
-    const { hgType, hgTemplate, hgBusy, hgDirty, hgError, hgNotice } = this.state; // 草稿及加载状态由本编辑器管理。
-    if (!hgCategory) return null;
+  /** 渲染独立页标题；从列表到达时返回实际来源，直达时保留可用的站内链接。 */
+  renderHeader(hgCategory) {
     return (
-      <section className={`${styles.studio} ${styles.surface}`} aria-label="类目属性模板">
-        <div className={`${styles.row} ${styles.split}`}>
-          <div><span className={styles.eyebrow}>发布字段配置</span><h2>{hgCategory.name} · 属性模板</h2></div>
-          {hgOnClose && <button type="button" className={styles.secondary} disabled={hgBusy} onClick={hgOnClose}>关闭</button>}
+      <header className={styles.hero}>
+        <div>
+          <span className={styles.eyebrow}>发布字段配置</span>
+          <h1>{hgCategory ? `${hgCategory.name} · 属性模板` : "类目属性模板"}</h1>
         </div>
-        <label className={styles.field}>商品类型<select value={hgType} disabled={hgBusy} onChange={(hgEvent) => this.hgLoad(hgEvent.target.value)}>
-          <option value="PHYSICAL">实物商品</option><option value="MEMBERSHIP_CARD">会员卡</option>
-        </select></label>
+        <Link
+          className={styles.secondary}
+          to={hgCategoryListUrl}
+          onClick={(hgEvent) => this.props.pageNavigator?.backFromLink(hgEvent, hgCategoryListUrl)}
+        >
+          返回
+        </Link>
+      </header>
+    );
+  }
+
+  /** 保存和发布沿用同一编辑草稿；未保存的修改不能发布。 */
+  renderForm(hgTemplate) {
+    const { hgType, hgBusy, hgDirty } = this.state; // 商品类型用于重新读取；忙碌状态禁用表单；未保存状态禁用发布。
+    return (
+      <form className={styles.stack} onSubmit={(hgEvent) => { hgEvent.preventDefault(); void this.hgWrite(false); }}>
+        <p className={styles.muted}>{hgTemplate.templateVersion ? `V${hgTemplate.templateVersion} · ${hgTemplate.published ? "已发布" : "未发布"}` : "尚未创建"}。修改属性保存为新版本，历史版本不会改变。</p>
+        <fieldset className={`${styles.fieldset} ${styles.stack}`} disabled={hgBusy}>
+          {this.renderFields()}
+          <div className={styles.row}>
+            <button type="submit" className={styles.primary}>保存新版本</button>
+            <button type="button" className={styles.secondary} disabled={hgDirty || hgTemplate.published || !hgTemplate.templateVersion} onClick={() => this.hgWrite(true)}>发布此版本</button>
+            <button type="button" className={styles.secondary} onClick={() => this.hgLoad(hgType)}>重新读取</button>
+          </div>
+        </fieldset>
+      </form>
+    );
+  }
+
+  /** 只有当前 URL 对应的类目已解析时才显示编辑区，换路由不能短暂使用旧草稿。 */
+  renderTemplate(hgCategory) {
+    const { hgType, hgTemplate, hgBusy, hgError, hgNotice } = this.state; // 当前商品类型、权威模板及该页异步反馈。
+    return (
+      <section className={`${styles.surface} ${styles.stack}`} aria-label="模板配置" aria-busy={hgBusy}>
+        {hgCategory && (
+          <label className={styles.field}>商品类型
+            <select value={hgType} disabled={hgBusy} onChange={(hgEvent) => this.hgLoad(hgEvent.target.value)}>
+              <option value="PHYSICAL">实物商品</option>
+              <option value="MEMBERSHIP_CARD">会员卡</option>
+            </select>
+          </label>
+        )}
         {hgBusy && <p role="status" className={styles.muted}>正在处理模板…</p>}
         {hgError && <p role="alert" className={styles.error}>{hgError}</p>}
         {hgNotice && <p role="status" className={styles.notice}>{hgNotice}</p>}
-        {hgTemplate && (
-          <form className={styles.stack} onSubmit={(hgEvent) => { hgEvent.preventDefault(); void this.hgWrite(false); }}>
-            <p className={styles.muted}>{hgTemplate.templateVersion ? `V${hgTemplate.templateVersion} · ${hgTemplate.published ? "已发布" : "未发布"}` : "尚未创建"}。修改属性保存为新版本，历史版本不会改变。</p>
-            <fieldset className={`${styles.fieldset} ${styles.stack}`} disabled={hgBusy}>
-              {this.renderFields()}
-              <div className={styles.row}>
-                <button type="submit" className={styles.primary}>保存新版本</button>
-                <button type="button" className={styles.secondary} disabled={hgDirty || hgTemplate.published || !hgTemplate.templateVersion} onClick={() => this.hgWrite(true)}>发布此版本</button>
-                <button type="button" className={styles.secondary} onClick={() => this.hgLoad(hgType)}>重新读取</button>
-              </div>
-            </fieldset>
-          </form>
-        )}
-        {hgTemplate && this.renderHistory()}
-        {!hgTemplate && hgError && <button type="button" className={styles.secondary} onClick={() => this.hgLoad(hgType)}>重试读取</button>}
+        {hgCategory && hgTemplate && this.renderForm(hgTemplate)}
+        {hgCategory && hgTemplate && this.renderHistory()}
+        {!hgTemplate && hgError && <button type="button" className={styles.secondary} disabled={hgBusy} onClick={() => this.hgLoad(hgType)}>重试读取</button>}
       </section>
+    );
+  }
+
+  render() {
+    const hgCategory = this.state.hgCategory; // 解析出的类目可能在路由参数更新后短暂属于上一个页面。
+    const hgCurrentCategory = hgCategory?.categoryId === this.props.params?.categoryId ? hgCategory : null; // 只渲染与当前路由匹配的草稿。
+    return (
+      <main className={`${styles.studio} ${styles.fitContent}`} aria-label="类目属性模板">
+        {this.renderHeader(hgCurrentCategory)}
+        {this.renderTemplate(hgCurrentCategory)}
+      </main>
     );
   }
 }
