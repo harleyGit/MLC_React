@@ -8,6 +8,7 @@
  */
 import React, { Component } from "react";
 import HGMallCatalog from "./hg_mall_catalog.jsx";
+import HGCommerceBuyerDetail from "./hg_commerce_buyer_detail.jsx";
 import styles from "./hg_ products.module.css";
 
 /**
@@ -17,6 +18,12 @@ import styles from "./hg_ products.module.css";
  * 边界：本页仅服务买家视角；商家工作台的详情交互仍在个人中心内联展示。
  */
 class HGProductDetailPage extends Component {
+  static defaultProps = {
+    params: undefined, // 路由注入 productId；无默认值，不发空查询。
+    location: undefined, // 路由注入 query；缺省时不指定默认 SKU。
+    pageNavigator: undefined, // 详情返回导航，缺省使用普通链接。
+    hgCurrency: "MLC_COIN", // 旧商品详情为 M 币，人民币路由显式传入 CNY。
+  };
   /** 路由参数是唯一数据入口；缺少参数时不再发起请求，直接给出可返回目录的空态。 */
   renderDetail() {
     const hgProductId = (this.props.params?.productId || "").trim();
@@ -29,7 +36,11 @@ class HGProductDetailPage extends Component {
         </div>
       );
     }
-    // 路由详情模式：目录组件按 productId 加载详情，返回列表走路由导航。
+    if (this.props.hgCurrency === "CNY") {
+      const hgSKU = new URLSearchParams(this.props.location?.search).get("skuId") || ""; // 列表携带的 SKU ID，只用于恢复选择。
+      return <HGCommerceBuyerDetail hgProductId={hgProductId} hgPreferredSKU={hgSKU} hgPageNavigator={this.props.pageNavigator} />;
+    }
+    // M 币商品仍复用原购买和订单链，不跨币种解释业务 ID。
     return (
       <HGMallCatalog hgInitialView="catalog" hgProductId={hgProductId} />
     );

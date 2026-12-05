@@ -6,6 +6,7 @@ import HGTablePage from "../../../components/hg_table/hg_table_page";
 import HGIconPage from "../../../components/hg_icon/hg_icon_page";
 import HGCommerceVM from "./hg_commerce_vm.js";
 import HGMallVM from "./hg_mall_vm.js";
+import HGCommerceTemplateEditor from "./hg_commerce_template_editor.jsx";
 import styles from "./hg_merchant_center.module.css";
 
 // 类目层级编码对应展示文案；服务端约束 1-3，未知编码原样展示不猜测。
@@ -25,6 +26,7 @@ export default class HGCommerceCategoryPage extends React.Component {
     hgPageCurrent: 1, // 前端分页当前页码；adminCategories 接口无分页参数，切片在本页完成。
     hgPageSize: 10, // 每页条数；随分页器 showSizeChanger 变化。
     hgCollapsedIds: [], // 已收起的父类目 ID；默认空数组表示全部展开，刷新后复位。
+    hgTemplateCategory: null, // 正在编辑模板的叶子类目；null 表示编辑器关闭。
   };
 
   hgMounted = false; // 卸载后丢弃过期请求结果。
@@ -171,6 +173,11 @@ export default class HGCommerceCategoryPage extends React.Component {
         >
           删除
         </Link>
+        {!hgCategory.hgHasChildren && (
+          <button type="button" className={styles.btnGhost} onClick={() => this.setState({ hgTemplateCategory: hgCategory })}>
+            属性模板
+          </button>
+        )}
       </div>
     );
   }
@@ -214,7 +221,7 @@ export default class HGCommerceCategoryPage extends React.Component {
   }
 
   render() {
-    const { hgLoading, hgError, hgPageCurrent, hgPageSize } =
+    const { hgLoading, hgError, hgPageCurrent, hgPageSize, hgTemplateCategory } =
       this.state;
     const hgRoots = this.hgCategoryRoots(); // 根节点总数用于分页；展开的子行不额外占分页名额。
     return (
@@ -224,6 +231,7 @@ export default class HGCommerceCategoryPage extends React.Component {
             {hgError}
           </p>
         )}
+        {hgTemplateCategory && <HGCommerceTemplateEditor hgCategory={hgTemplateCategory} hgOnClose={() => this.setState({ hgTemplateCategory: null })} />}
         <section className={styles.panel}>
           <div className={styles.head}>
             <h2>普通类目管理</h2>

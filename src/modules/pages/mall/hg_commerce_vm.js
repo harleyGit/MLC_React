@@ -15,6 +15,23 @@ export default class HGCommerceVM {
   static publicCategories(parentId = "") {
     return this.hgRequest("get", "COMMERCE_PUBLIC_CATEGORIES", parentId ? { parentId } : undefined);
   }
+  /** 发布页复用公开类目 URL 的叶子视图；空 cursor 为首屏。 */
+  static publishCategories(cursor = "") {
+    return this.hgRequest("get", "COMMERCE_PUBLIC_CATEGORIES", { view: "publish", ...(cursor ? { cursor } : {}) });
+  }
+  /** version 缺省读取最新已发布版本；编辑旧稿时可固定到原始模板。 */
+  static categoryTemplate(categoryId, productType, version) {
+    return this.hgRequest("get", "COMMERCE_CATEGORY_TEMPLATE", { categoryId, productType, ...(version ? { version } : {}) });
+  }
+  static adminTemplate(categoryId, productType) {
+    return this.hgRequest("get", "COMMERCE_ADMIN_TEMPLATE", { categoryId, productType });
+  }
+  static saveTemplate(body) {
+    return this.hgRequest("post", "COMMERCE_ADMIN_TEMPLATE", body);
+  }
+  static publishTemplate(categoryId, productType, expectedVersion) {
+    return this.hgRequest("post", "COMMERCE_ADMIN_TEMPLATE_PUBLISH", { categoryId, productType, expectedVersion });
+  }
   static createCategory(body) {
     return this.hgRequest("post", "COMMERCE_CATEGORY_CREATE", body);
   }
@@ -66,11 +83,38 @@ export default class HGCommerceVM {
   static mineDetail(productId) {
     return this.hgRequest("get", "COMMERCE_MINE_DETAIL", { productId });
   }
+  static offers(productId) {
+    return this.hgRequest("get", "COMMERCE_OFFERS", { productId });
+  }
+  static updateOffers(body) {
+    return this.hgRequest("post", "COMMERCE_OFFERS", body);
+  }
+  static membershipPlans() {
+    return this.hgRequest("get", "COMMERCE_MEMBERSHIP_PLANS");
+  }
+  static saveMembershipPlan(body) {
+    return this.hgRequest("post", "COMMERCE_MEMBERSHIP_PLANS", body);
+  }
+  static cart() {
+    return this.hgRequest("get", "COMMERCE_CART_ITEMS");
+  }
+  static setCart(productId, skuId, quantity, keepExisting = false) {
+    return this.hgRequest("post", "COMMERCE_CART_ITEMS", { productId, skuId, quantity, ...(keepExisting ? { keepExisting } : {}) });
+  }
+  static myMemberships() {
+    return this.hgRequest("get", "COMMERCE_MY_MEMBERSHIPS");
+  }
   static products(cursor = "", categoryId = "") {
     return this.hgRequest("get", "COMMERCE_PRODUCTS", { cursor, ...(categoryId ? { categoryId } : {}) });
   }
   static detail(productId) {
     return this.hgRequest("get", "COMMERCE_DETAIL", { productId });
+  }
+  static summary(productId) {
+    return this.hgRequest("get", "COMMERCE_DETAIL", { productId, view: "summary" });
+  }
+  static skuOptions(productId) {
+    return this.hgRequest("get", "COMMERCE_SKU_OPTIONS", { productId });
   }
   static pending(cursor = "") {
     return this.hgRequest("get", "COMMERCE_PENDING", { cursor });
@@ -105,12 +149,16 @@ export default class HGCommerceVM {
       expectedVersion,
     });
   }
-  static review(productId, approve, reason = "") {
+  static review(productId, approve, reason = "", expectedVersion) {
     return this.hgRequest("post", "COMMERCE_REVIEW", {
       productId,
       approve,
       reason,
+      ...(expectedVersion ? { expectedVersion } : {}),
     });
+  }
+  static ban(productId, reason) {
+    return this.hgRequest("post", "COMMERCE_BAN", { productId, reason });
   }
   static unusedImages() {
     return this.hgRequest("get", "COMMERCE_IMAGES_UNUSED");

@@ -83,7 +83,7 @@ test("发布与补图可分次多选并预览，移除和卸载会释放 blob UR
   };
   const hgFile = (hgName) => ({ name: hgName, type: "image/png", size: 128 }); // 未上传的合法图片选择项。
   const hgPublish = hgMerchantPage(
-    "hg_merchant_publish_page.jsx",
+    "hg_merchant_coin_publish_page.jsx",
     {},
     { hgMerchant: { status: 1 } },
     hgURL
@@ -239,7 +239,7 @@ test("发布图片部分清理失败保留其余文件和地址，重试只删�
   const hgDeleted = []; // 接口实际接收的删除序列，包含失败的重试项。
   let hgFail = true; // 第一次删除第二张时失败，模拟远端短暂错误。
   const hgRevoked = []; // 成功删除的本地预览及最终放弃时的释放记录。
-  const hgInstance = hgMerchantPage("hg_merchant_publish_page.jsx", {
+  const hgInstance = hgMerchantPage("hg_merchant_coin_publish_page.jsx", {
     deleteImage: async (hgURL) => {
       hgDeleted.push(hgURL);
       if (hgURL === "/2" && hgFail) { hgFail = false; throw new Error("删除失败"); }

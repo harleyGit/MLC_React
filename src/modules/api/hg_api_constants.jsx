@@ -44,6 +44,9 @@ export const HGMANAGER_API = {
   MALL_CNY_PRODUCTS: "/api/v1/mall/cny/products", // 独立人民币商品目录
   COMMERCE_CATEGORIES: "/api/v1/commerce/merchant/categories", // 生产 CNY 本店叶子类目
   COMMERCE_PUBLIC_CATEGORIES: "/api/v1/commerce/categories", // 买家只读普通类目；parentId 仅下钻直属子类目
+  COMMERCE_CATEGORY_TEMPLATE: "/api/v1/commerce/categories/template", // 商家读取已发布模板版本
+  COMMERCE_ADMIN_TEMPLATE: "/api/v1/commerce/admin/categories/template", // 平台读取或保存新的模板草稿
+  COMMERCE_ADMIN_TEMPLATE_PUBLISH: "/api/v1/commerce/admin/categories/template/publish", // 平台发布模板草稿
   COMMERCE_ADMIN_CATEGORIES: "/api/v1/commerce/admin/categories", // 平台审核员独立查询普通叶子类目
   COMMERCE_CATEGORY_IMAGE: "/api/v1/commerce/admin/categories/images", // 审核员上传平台类目图片
   COMMERCE_CATEGORY_IMAGES_UNUSED:
@@ -57,8 +60,13 @@ export const HGMANAGER_API = {
   COMMERCE_EDIT: "/api/v1/commerce/merchant/products/edit", // 本人草稿编辑
   COMMERCE_MINE: "/api/v1/commerce/merchant/products", // 本人 CNY 商品游标页
   COMMERCE_MINE_DETAIL: "/api/v1/commerce/merchant/products/detail", // 本人草稿详情
+  COMMERCE_OFFERS: "/api/v1/commerce/merchant/products/offers", // 已审核 SKU 的独立价格、库存和停售管理
+  COMMERCE_MEMBERSHIP_PLANS: "/api/v1/commerce/merchant/membership-plans", // 本店方案的有界列表及新增版本
+  COMMERCE_CART_ITEMS: "/api/v1/commerce/cart/items", // 本人购物车，数量 0 移除
+  COMMERCE_MY_MEMBERSHIPS: "/api/v1/commerce/membership/me", // 本人隔离模拟会员权益
   COMMERCE_PRODUCTS: "/api/v1/commerce/products", // 已审核已上架公开目录
   COMMERCE_DETAIL: "/api/v1/commerce/products/detail", // 公开线上版本详情
+  COMMERCE_SKU_OPTIONS: "/api/v1/commerce/products/sku-options", // 单商品规格矩阵，目录首次交互时才加载
   COMMERCE_SUBMIT: "/api/v1/commerce/merchant/products/submit", // 草稿提交审核
   COMMERCE_PUBLISH: "/api/v1/commerce/merchant/products/publish", // 审核后上架
   COMMERCE_UNPUBLISH: "/api/v1/commerce/merchant/products/unpublish", // 本店商品下架
@@ -66,6 +74,7 @@ export const HGMANAGER_API = {
   COMMERCE_PENDING: "/api/v1/commerce/admin/products/pending", // 管理员待审游标页
   COMMERCE_PENDING_DETAIL: "/api/v1/commerce/admin/products/detail", // 待审草稿详情
   COMMERCE_REVIEW: "/api/v1/commerce/admin/products/decision", // 管理员审核决定
+  COMMERCE_BAN: "/api/v1/commerce/admin/products/ban", // 平台封禁商品并保留历史
   COMMERCE_IMAGE: "/api/v1/commerce/merchant/images", // 本人商品图片上传
   COMMERCE_IMAGES_UNUSED: "/api/v1/commerce/merchant/images/unused", // 未使用资产
   COMMERCE_IMAGE_DELETE: "/api/v1/commerce/merchant/images/delete", // 本人未绑定资产清理

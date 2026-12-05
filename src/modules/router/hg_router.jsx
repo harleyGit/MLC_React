@@ -75,6 +75,7 @@ const WrappedHGMallOrderPage = WithNavigation(HGMallOrderPage);
 const WrappedHGProductDetailPage = WithNavigation(HGProductDetailPage);
 const WrappedHGMallCNYPage = WithNavigation(React.lazy(() => import("../pages/mall/hg_mall_cny_page.jsx")));
 const WrappedHGCommerceCatalogPage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_catalog_page.jsx")));
+const HGCommerceCartPage = React.lazy(() => import("../pages/mall/hg_commerce_cart_page.jsx"));
 const WrappedHGCommerceDebugTradePage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_debug_trade_page.jsx")));
 // 类目新建/编辑/删除为独立路由页；编辑与删除需要路由参数，均注入导航能力。
 const WrappedHGCommerceCategoryCreatePage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_category_create_page.jsx")));
@@ -130,7 +131,11 @@ const HGRouter = createBrowserRouter([
       },
       {
         path: ROUTE_PATH.COMMERCE_DETAIL,
-        element: hgLazyElement(<WrappedHGCommerceCatalogPage />, "正在加载人民币商品详情..."),
+        element: hgLazyElement(<WrappedHGProductDetailPage hgCurrency="CNY" />, "正在加载人民币商品详情..."),
+      },
+      {
+        path: ROUTE_PATH.COMMERCE_CART,
+        element: hgLazyElement(<HGCommerceCartPage />, "正在加载购物车..."),
       },
       {
         path: ROUTE_PATH.COMMERCE_DEBUG_TRADE,

@@ -97,7 +97,7 @@ export default class HGMerchantApplyPage extends React.Component {
         <section>
           <h2>商家入驻</h2>
           <p>
-            申请由管理员审核，通过后可发布单规格商品；商品再次审核通过才公开。
+            申请由管理员审核，通过后可发布商品；新版人民币商品支持按类目配置多款 SKU。
           </p>
           {this.state.hgMerchantLoading ? (
             <p role="status">正在读取店铺与商品...</p>

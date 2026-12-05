@@ -17,6 +17,7 @@ export const USER_CENTER_MENU_KEYS = {
   MERCHANT: "merchant", // 商家中心 → 商家入驻申请。
   MERCHANT_PRODUCTS: "merchant_products", // 商家中心 → 我的商品（列表、资料修改、补图与归档）。
   MERCHANT_PUBLISH: "merchant_publish", // 商家中心 → 新增商品（发布草稿与图片）。
+  MERCHANT_COIN_PUBLISH: "merchant_coin_publish", // 旧 M 币商品保留独立发布协议。
   MERCHANT_ORDERS: "merchant_orders", // 商家中心 → 本店实物订单与发货。
   MERCHANT_COMMERCE: "merchant_commerce", // 独立生产人民币商品草稿、审核与上架；不包含交易。
   MERCHANT_COMMERCE_CATEGORY: "merchant_commerce_category", // 平台普通类目管理（列表、新建、编辑与删除）。
@@ -46,13 +47,14 @@ export const USER_CENTER_MENU_ITEMS = [
     label: "商家中心",
     children: [
       { key: USER_CENTER_MENU_KEYS.MERCHANT, label: "商家入驻申请" },
-      { key: USER_CENTER_MENU_KEYS.MERCHANT_PRODUCTS, label: "我的商品" },
       { key: USER_CENTER_MENU_KEYS.MERCHANT_PUBLISH, label: "新增商品" },
-      { key: USER_CENTER_MENU_KEYS.MERCHANT_ORDERS, label: "本店订单与发货" },
       {
         key: USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE,
-        label: "人民币商品·发布审核",
+        label: "人民币商品与审核",
       },
+      { key: USER_CENTER_MENU_KEYS.MERCHANT_PRODUCTS, label: "M 币商品管理" },
+      { key: USER_CENTER_MENU_KEYS.MERCHANT_COIN_PUBLISH, label: "新增 M 币商品" },
+      { key: USER_CENTER_MENU_KEYS.MERCHANT_ORDERS, label: "本店订单与发货" },
       {
         key: USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE_CATEGORY,
         label: "普通类目管理",

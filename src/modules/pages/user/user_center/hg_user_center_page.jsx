@@ -11,6 +11,7 @@ import HGMallPendingOrdersPage from "../../mall/hg_mall_pending_orders_page";
 import HGMerchantApplyPage from "./hg_merchant_apply/hg_merchant_apply_page";
 import HGMerchantProductsPage from "../../mall/hg_merchant_products_page";
 import HGMerchantPublishPage from "../../mall/hg_merchant_publish_page";
+import HGMerchantCoinPublishPage from "../../mall/hg_merchant_coin_publish_page";
 import HGMerchantOrdersPage from "../../mall/hg_merchant_orders_page";
 import HGMerchantCommercePage from "../../mall/hg_merchant_commerce_page";
 import HGCommerceCategoryPage from "../../mall/hg_commerce_category_page";
@@ -76,7 +77,11 @@ class HGUserCenterPage extends Component {
       return <HGMerchantProductsPage />;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_PUBLISH) {
-      return <HGMerchantPublishPage />;
+      const hgProductId = new URLSearchParams(this.props.location?.search).get("productId") || ""; // 管理列表进入草稿编辑时携带业务编号。
+      return <HGMerchantPublishPage key={hgProductId || "new"} hgProductId={hgProductId} />;
+    }
+    if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_COIN_PUBLISH) {
+      return <HGMerchantCoinPublishPage />;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_ORDERS) {
       return <HGMerchantOrdersPage />;

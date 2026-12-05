@@ -15,6 +15,9 @@ export default class HGCommerceDebugTradePage extends React.Component {
     hgAddresses: [], // 本人最多20条地址；空表示未登记或尚未读取。
     hgAddress: "", // 本人选定地址业务 ID；空时不能提交。
     hgQuote: null, // 服务端报价；null 表示尚未确认或输入已变化。
+    hgApplyMembership: false, // 实物购物默认不使用模拟会员优惠。
+    hgQuoteCoins: "", // 只读 M 币试算数量；空表示不试算，不传给建单。
+    hgMemberships: [], // 已验签模拟支付开通的本人权益，按需读取。
     hgOrders: [], // 本人最多20笔订单；默认空。
     hgSellerOrders: [], // 本店最多20笔已付订单；仅手动查询，空不表示无商家权限。
     hgMerchantProduct: "", // 盘点所需本店商品 ID，默认空。
@@ -44,7 +47,10 @@ export default class HGCommerceDebugTradePage extends React.Component {
   /** 只自动读取本人资料；商家/管理员权限数据均由对应按钮明确请求。 */
   hgLoadBuyer = async () => {
     try {
-      const hgProductID = new URLSearchParams(this.props.location?.search || "").get("productId"); // 路由注入的可选商品 ID；空表示只看订单。
+      const hgQuery = new URLSearchParams(this.props.location?.search || ""); // 路由携带商品与消费者已选择的 SKU。
+      const hgProductID = hgQuery.get("productId");
+      const hgSelectedSKU = hgQuery.get("skuId");
+      const hgQuantity = hgQuery.get("quantity"); // 从购物车回填的有界购买数量。
       const [hgAddresses, hgPage, hgProduct] = await Promise.all([
         HGCommerceVM.addresses(), HGCommerceVM.orders(), hgProductID ? HGCommerceVM.detail(hgProductID) : Promise.resolve(null),
       ]);
@@ -52,7 +58,8 @@ export default class HGCommerceDebugTradePage extends React.Component {
       this.setState({
         hgAddresses: Array.isArray(hgAddresses) ? hgAddresses : [],
         hgAddress: (Array.isArray(hgAddresses) ? hgAddresses.find((hgItem) => hgItem.isDefault) || hgAddresses[0] : null)?.addressId || "",
-        hgOrders: hgPage?.list || [], hgProduct, hgSKU: hgProduct?.skus?.[0]?.skuId || "",
+        hgOrders: hgPage?.list || [], hgProduct, hgSKU: hgSelectedSKU ? (hgProduct?.skus?.find((hgSKU) => hgSKU.skuId === hgSelectedSKU)?.skuId || "") : (hgProduct?.skus?.[0]?.skuId || ""),
+        hgQuantity: hgProduct?.productType === "MEMBERSHIP_CARD" ? "1" : /^(?:[1-9]|10)$/.test(hgQuantity || "") ? hgQuantity : "1",
       });
     } catch (hgError) { if (this.hgMounted) this.setState({ hgError: hgError?.message || "debug 交易资料读取失败" }); }
   };
@@ -80,8 +87,18 @@ export default class HGCommerceDebugTradePage extends React.Component {
 
   hgQuoteOrder = () => this.hgWrite(async () => {
     const hgQuantity = Number(this.state.hgQuantity); // 文本数量仅在符合有界整数时转换。
-    if (!this.state.hgQuantity.trim() || !Number.isInteger(hgQuantity) || hgQuantity < 1 || hgQuantity > 10 || !this.state.hgProduct || !this.state.hgAddress || !this.state.hgSKU) throw new Error("请选择规格与本人地址，并输入1-10件");
-    const hgBody = { productId: this.state.hgProduct.productId, skuId: this.state.hgSKU, addressId: this.state.hgAddress, quantity: hgQuantity, expectedCent: 1, requestId: hgSecureRequestId() }; // 试算协议要求有效字段；金额由服务端返回。
+    const hgMember = this.state.hgProduct?.productType === "MEMBERSHIP_CARD";
+    if (!this.state.hgQuantity.trim() || !Number.isInteger(hgQuantity) || hgQuantity < 1 || hgQuantity > 10 || !this.state.hgProduct || (!hgMember && !this.state.hgAddress) || !this.state.hgSKU) throw new Error("请完整选择规格、数量和所需的本人地址");
+    const hgCoinInput = this.state.hgQuoteCoins.trim(); // 仅试算请求支持 M 币。
+    if (!hgMember && hgCoinInput && (!/^(?:0|[1-9]\d{0,5})$/.test(hgCoinInput) || Number(hgCoinInput) > 100000)) throw new Error("M 币试算数量须为 0–100000 整币");
+    const hgBody = {
+      productId: this.state.hgProduct.productId, skuId: this.state.hgSKU, addressId: hgMember ? "" : this.state.hgAddress,
+      quantity: hgMember ? 1 : hgQuantity, expectedCent: 1, requestId: hgSecureRequestId(),
+      ...(hgMember ? { membership: true } : {
+        ...(this.state.hgApplyMembership ? { applyMembership: true } : {}),
+        ...(Number(hgCoinInput) > 0 ? { previewCoins: Number(hgCoinInput) } : {}),
+      }),
+    }; // 试算金额来自服务端，客户端不计算订单价格。
     const hgQuote = await HGCommerceVM.quote(hgBody); // 返回金额后必须再次明确下单。
     if (this.hgMounted) this.setState({ hgQuote });
   }, "服务端报价已返回；这不是已锁库存或已支付");
@@ -91,7 +108,12 @@ export default class HGCommerceDebugTradePage extends React.Component {
     if (!this.hgPendingCreate) {
       const hgQuote = this.state.hgQuote; // 只有服务端响应的整数分金额可参与建单。
       if (!Number.isSafeInteger(hgQuote.totalCent) || hgQuote.totalCent <= 0) throw new Error("报价格式无效，请重新试算");
-      this.hgPendingCreate = { productId: hgQuote.productId, skuId: hgQuote.skuId, quantity: hgQuote.quantity, addressId: this.state.hgAddress, expectedCent: hgQuote.totalCent, requestId: hgSecureRequestId() };
+      const hgMember = this.state.hgProduct?.productType === "MEMBERSHIP_CARD";
+      this.hgPendingCreate = {
+        productId: hgQuote.productId, skuId: hgQuote.skuId, quantity: hgQuote.quantity, addressId: hgMember ? "" : this.state.hgAddress,
+        expectedCent: hgQuote.totalCent, requestId: hgSecureRequestId(),
+        ...(hgMember ? { membership: true } : this.state.hgApplyMembership ? { applyMembership: true } : {}),
+      };
     }
     await HGCommerceVM.order(this.hgPendingCreate);
     this.hgPendingCreate = null;
@@ -146,16 +168,30 @@ export default class HGCommerceDebugTradePage extends React.Component {
     if (this.hgMounted) this.setState({ hgReconciliation });
   }, "模拟账本对账已完成");
 
+  hgLoadMemberships = () => this.hgWrite(async () => {
+    const hgMemberships = await HGCommerceVM.myMemberships(); // 权益绑定已验签的本人交易，不读取其他买家。
+    if (this.hgMounted) this.setState({ hgMemberships: hgMemberships || [] });
+  }, "已刷新本人模拟会员权益");
+
   renderBuyer() {
-    const { hgProduct,hgSKU,hgQuantity,hgAddress,hgAddresses,hgQuote,hgOrders,hgBusy } = this.state;
+    const { hgProduct, hgSKU, hgQuantity, hgAddress, hgAddresses, hgQuote, hgOrders, hgBusy, hgApplyMembership, hgQuoteCoins, hgMemberships } = this.state;
+    const hgMember = hgProduct?.productType === "MEMBERSHIP_CARD"; // 会员商品只购买一份，不读取发货地址作为下单条件。
     return <section className={styles.sectionCard}><div className={styles.sectionHead}><h2>买家 · debug 订单</h2></div><div className={styles.sectionBody}>
-      {hgProduct && <><h3>{hgProduct.title}</h3><label htmlFor="commerce-debug-sku">规格</label><select id="commerce-debug-sku" disabled={hgBusy || !!this.hgPendingCreate} value={hgSKU} onChange={(hgEvent) => this.hgSetOrderInput("hgSKU", hgEvent.target.value)}>{hgProduct.skus?.map((hgItem) => <option key={hgItem.skuId} value={hgItem.skuId}>{hgItem.skuCode} · {hgCentToYuan(hgItem.priceCent)}</option>)}</select>
+      {hgProduct && <><h3>{hgProduct.title}</h3><label htmlFor="commerce-debug-sku">规格</label><select id="commerce-debug-sku" disabled={hgBusy || !!this.hgPendingCreate} value={hgSKU} onChange={(hgEvent) => this.hgSetOrderInput("hgSKU", hgEvent.target.value)}><option value="">请选择规格</option>{hgProduct.skus?.map((hgItem) => <option key={hgItem.skuId} value={hgItem.skuId}>{Object.values(hgItem.specs || {}).join(" / ") || hgItem.skuCode} · {hgCentToYuan(hgItem.priceCent)}</option>)}</select>
+        {hgMember ? <p>会员权益订单不需要收货地址，每笔开通或续期一份。</p> : <>
         <label htmlFor="commerce-debug-qty">件数（1-10）</label><input id="commerce-debug-qty" type="number" min="1" max="10" value={hgQuantity} disabled={hgBusy || !!this.hgPendingCreate} onChange={(hgEvent) => this.hgSetOrderInput("hgQuantity", hgEvent.target.value)} />
         <label htmlFor="commerce-debug-address">本人地址</label><select id="commerce-debug-address" value={hgAddress} disabled={hgBusy || !!this.hgPendingCreate} onChange={(hgEvent) => this.hgSetOrderInput("hgAddress", hgEvent.target.value)}><option value="">请选择已登记地址</option>{hgAddresses.map((hgItem) => <option key={hgItem.addressId} value={hgItem.addressId}>{hgItem.region} · {hgItem.detailAddress}</option>)}</select>
+        <label><input type="checkbox" checked={hgApplyMembership} disabled={hgBusy || !!this.hgPendingCreate} onChange={(hgEvent) => this.hgSetOrderInput("hgApplyMembership", hgEvent.target.checked)} /> 使用本店模拟会员优惠</label>
+        <label>试算 M 币（可选，不扣币）<input type="number" min="0" max="100000" value={hgQuoteCoins} disabled={hgBusy || !!this.hgPendingCreate} onChange={(hgEvent) => this.hgSetOrderInput("hgQuoteCoins", hgEvent.target.value)} /></label>
+        </>}
         <div className={styles.actions}><button type="button" className={styles.btnGhost} disabled={hgBusy || !!this.hgPendingCreate} onClick={this.hgQuoteOrder}>获取服务端报价</button><button type="button" className={styles.btn} disabled={hgBusy || (!hgQuote && !this.hgPendingCreate)} onClick={this.hgCreateOrder}>{this.hgPendingCreate ? "原样重试建单" : "确认预占库存"}</button></div>
         {hgQuote && <p role="status">报价 {hgCentToYuan(hgQuote.totalCent)}；库存可能随时变化，确认后才创建待支付订单。</p>}
+        {hgQuote?.membershipDiscountCent > 0 && <p>本店模拟会员优惠：−{hgCentToYuan(hgQuote.membershipDiscountCent)}</p>}
+        {hgQuote?.membershipPlan && <p>权益有效期 {hgQuote.membershipPlan.durationDays} 天；付款前请核对方案版本 V{hgQuote.membershipPlan.version}。</p>}
+        {hgQuote?.coinEstimateCent != null && <p>当前 M 币余额 {hgQuote.coinBalance}，最多可估算抵扣 {hgCentToYuan(hgQuote.coinEstimateCent)}；模拟订单不会扣减 M 币。</p>}
       </>}
-      <div className={styles.actions}><Link to={ROUTE_PATH.COMMERCE_PRODUCTS}>选择人民币商品</Link><button type="button" className={styles.btnGhost} disabled={hgBusy} onClick={this.hgRefreshOrders}>刷新本人订单</button></div>
+      <div className={styles.actions}><Link to={ROUTE_PATH.COMMERCE_PRODUCTS}>选择人民币商品</Link><button type="button" className={styles.btnGhost} disabled={hgBusy} onClick={this.hgRefreshOrders}>刷新本人订单</button><button type="button" className={styles.btnGhost} disabled={hgBusy} onClick={this.hgLoadMemberships}>查询我的模拟权益</button></div>
+      {hgMemberships.map((hgGrant) => <p key={hgGrant.orderId}>{hgGrant.level} · 店铺 {hgGrant.merchantId} · {hgGrant.revoked ? "已撤销" : `${new Date(hgGrant.startsAt).toLocaleString()} 至 ${new Date(hgGrant.endsAt).toLocaleString()}`}</p>)}
       {hgOrders.map((hgOrder) => <article key={hgOrder.orderId} className={styles.pendingPanel}><strong>{hgOrder.title} · {hgOrder.orderId}</strong><p>{hgCentToYuan(hgOrder.totalCent)} · 状态 {hgOrder.status}（1待支付 / 2模拟已付 / 3已发货 / 5取消 / 6模拟退款）</p>
         <div className={styles.actions}>{hgOrder.status===1 && <><button type="button" className={styles.btn} disabled={hgBusy} onClick={() => this.hgOrderAction(hgOrder,"payment")}>创建模拟支付尝试</button><button type="button" className={styles.btnGhost} disabled={hgBusy} onClick={() => this.hgOrderAction(hgOrder,"cancel")}>取消预占</button></>}{hgOrder.status===2 && <button type="button" className={styles.btnGhost} disabled={hgBusy} onClick={() => this.hgOrderAction(hgOrder,"refund")}>模拟未发货退款</button>}</div>
       </article>)}
