@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 // 由 Go 路由验收进程传入临时令牌与签名配置；只接受环回测试地址，不读取真实本地账号。
 const root = fileURLToPath(new URL("../", import.meta.url));
 const temp = await mkdtemp(join(process.env.MLC_COMMERCE_TEST_TEMP || tmpdir(), "commerce-attribute-e2e-"));
-const { createServer } = await import(`${root}/node_modules/vite/dist/node/index.js`);
+const { createServer, normalizePath } = await import(new URL("../node_modules/vite/dist/node/index.js", import.meta.url));
 const { default: react } = await import(`${root}/node_modules/@vitejs/plugin-react-swc/index.js`);
-const entry = `${root}/__attribute_authenticated.jsx`;
+const entry = normalizePath(join(root, "__attribute_authenticated.jsx")); // 与 Vite 规范化后的 ID 一致。
 const source = `
 import React from "react";
 import { createRoot } from "react-dom/client";
@@ -93,6 +93,7 @@ const chrome = spawn(chromePath, [
   "--headless=new", "--remote-debugging-port=0", "--disable-background-networking", "--no-first-run", `--user-data-dir=${profile}`, "about:blank",
 ], { stdio: ["ignore", "ignore", "pipe"] });
 let ws;
+let scenarioError;
 try {
   const endpoint = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Chrome 启动超时")), 8000);
@@ -106,11 +107,17 @@ try {
   ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { ws.addEventListener("open", resolve, { once: true }); ws.addEventListener("error", reject, { once: true }); });
   const responses = new Map();
+  const navigation = new Map(); // 按 Chrome loader ID 保存已加载事件或本次导航的等待回调。
   const failures = [];
   let count = 0;
   ws.addEventListener("message", (evt) => {
     const msg = JSON.parse(evt.data);
     if (msg.method === "Runtime.exceptionThrown") failures.push(msg.params.exceptionDetails.text);
+    if (msg.method === "Page.lifecycleEvent" && msg.params.name === "load") {
+      const loader = msg.params.loaderId;
+      navigation.get(loader)?.();
+      navigation.set(loader, null);
+    }
     if (msg.method === "Network.responseReceived") {
       const { url, status } = msg.params.response;
       if (url.includes("/api/v1/commerce/") && status >= 400) failures.push(`${new URL(url).pathname}: ${status}`);
@@ -148,9 +155,22 @@ try {
   })()`);
   const field = (text) => `[...document.querySelectorAll("label")].find(l=>l.textContent.trim().startsWith(${JSON.stringify(text)}))?.querySelector("input,textarea")`;
   const open = async (scenario, ready) => {
-    await send("Page.navigate", { url: `${origin}/__attribute-ui?scenario=${scenario}` });
+    const { loaderId, errorText } = await send("Page.navigate", { url: `${origin}/__attribute-ui?scenario=${scenario}` });
+    assert.ok(loaderId && !errorText, `Chrome 未能打开验收场景：${scenario}`);
+    if (!navigation.has(loaderId)) {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          navigation.delete(loaderId);
+          reject(new Error(`Chrome 场景加载超时：${scenario}`));
+        }, 10000);
+        navigation.set(loaderId, () => { clearTimeout(timer); resolve(); });
+      });
+    }
+    navigation.delete(loaderId); // 新文档就绪后才查询 DOM，不把监听挂在上一个场景。
     await wait(`location.search === "?scenario=${scenario}" && document.readyState !== "loading" && (${ready})`);
   };
+  await send("Page.enable");
+  await send("Page.setLifecycleEventsEnabled", { enabled: true });
   await send("Runtime.enable");
   await send("Network.enable");
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, mobile: false, deviceScaleFactor: 1 });
@@ -220,17 +240,25 @@ try {
   await wait(`${bodyHas(fixture.matchedTitle)} && ${bodyHas(fixture.splitTitle)}`);
   console.log("Chrome：跨两款 SKU 不误命中，颜色同维 OR 恢复命中，商品链接携带真实 matchedSkuId。");
   assert.deepEqual(failures, []);
+} catch (error) {
+  scenarioError = error;
+  throw error;
 } finally {
   ws?.close();
   try {
     if (chrome.pid && chrome.exitCode == null && chrome.signalCode == null) {
-      const exited = once(chrome, "exit");
+      const closed = once(chrome, "close");
       chrome.kill();
       const deadline = setTimeout(() => chrome.kill("SIGKILL"), 3000);
-      try { await exited; } finally { clearTimeout(deadline); }
+      try { await closed; } finally { clearTimeout(deadline); }
     }
     await vite.close();
   } finally {
-    await rm(temp, { recursive: true, force: true }); // 仅删除 mkdtemp 创建的 Chrome 配置与 Vite 缓存。
+    try {
+      await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 }); // 等待残留浏览器子进程释放本次临时目录。
+    } catch (cleanupError) {
+      if (!scenarioError) throw cleanupError;
+      console.error(`Chrome 临时目录清理失败：${cleanupError.code || "未知错误"}`);
+    }
   }
 }

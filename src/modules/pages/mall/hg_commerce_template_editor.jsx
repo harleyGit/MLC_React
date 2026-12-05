@@ -176,7 +176,7 @@ export default class HGCommerceTemplateEditor extends React.Component {
     </>;
     return <>
       <HGCommerceTemplateBindings hgModel={hgRules} hgCompiled={hgPreview || hgTemplate.attributes} hgProductType={hgType}
-        onChange={(hgRules) => this.setState({ hgRules, hgDirty: true, hgPreview: null })} />
+        hgOnChange={(hgRules) => this.setState({ hgRules, hgDirty: true, hgPreview: null })} />
       <button type="button" className={styles.secondary}
         onClick={() => this.hgReadExtra(async () => ({ hgPreview: (await HGCommerceVM.validateTemplate(this.hgWriteBody())).attributes }))}>校验并预览继承结果</button>
       {hgPreview && <p className={styles.muted} role="status">编译结果：{hgPreview.map((hgAttr) => `${hgAttr.name}（${hgAttr.attributeId}）`).join("、") || "无额外属性"}</p>}
