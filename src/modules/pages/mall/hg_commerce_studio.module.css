@@ -173,6 +173,7 @@
 .thumbnailBar button { padding: .25rem; }
 .thumbnailBar img { width: 3rem; height: 3rem; object-fit: contain; }
 .skuChoices { display: grid; justify-items: start; gap: .75rem; }
+.attributeImage { display: block; width: min(100%, 10rem); height: auto; border-radius: .55rem; }
 .skuChoices legend { margin-bottom: .4rem; font-size: .85rem; font-weight: 650; }
 .skuChoices .chip { font-size: .82rem; }
 .parameters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; margin: 0; }

@@ -31,8 +31,9 @@ function hgPage(hgCategories) {
             if (hgResult instanceof Error) throw hgResult;
             return typeof hgResult === "function" ? hgResult() : (hgResult || []);
           },
-          products: async (hgCursor, hgCategory) => {
-            hgProducts.push([hgCursor, hgCategory]);
+          specFilters: async () => [],
+          products: async (...hgArgs) => {
+            hgProducts.push(hgArgs);
             return { list: [], nextCursor: "", hasMore: false };
           },
         },
@@ -55,7 +56,7 @@ function hgPage(hgCategories) {
   });
   const hgInstance = new hgModule.exports.default({}); // 无路由参数时展示目录。
   hgInstance.setState = (hgChange) => {
-    hgInstance.state = { ...hgInstance.state, ...hgChange };
+    hgInstance.state = { ...hgInstance.state, ...(typeof hgChange === "function" ? hgChange(hgInstance.state) : hgChange) };
   };
   hgInstance.hgMounted = true; // 模拟已挂载；页面本身通过代数取消过期请求。
   return { hgInstance, hgRequests, hgProducts, hgCoinProducts };
@@ -73,7 +74,7 @@ test("一级/二级/三级筛选请求直属子类目，商品游标沿用当前
   await hgInstance.hgSelectSub("sub");
   hgInstance.hgSelectLeaf("leaf");
   await hgInstance.hgLoad("100");
-  assert.deepEqual(hgRequests, ["", "root", "sub"]);
+  assert.deepEqual(hgRequests, ["", "root", "sub", "leaf"]);
   assert.deepEqual(hgProducts.map((hgArgs) => Array.from(hgArgs)), [
     ["", "root"], ["", "sub"], ["", "leaf"], ["100", "leaf"],
   ]);
@@ -82,6 +83,20 @@ test("一级/二级/三级筛选请求直属子类目，商品游标沿用当前
   hgInstance.hgSelectLeaf("");
   await Promise.resolve();
   assert.equal(hgProducts.at(-1)[1], "sub", "三级「全部」回退二级及后代");
+});
+
+test("消费者同一个属性多选用 OR，不同属性保持独立条件及分页游标", async () => {
+  const { hgInstance, hgProducts } = hgPage({});
+  hgInstance.setState({ hgLeafId: "phone", hgSpecType: "PHYSICAL" });
+  hgInstance.hgToggleFilter("color", "white");
+  hgInstance.hgToggleFilter("color", "black");
+  hgInstance.hgToggleFilter("material", "metal");
+  hgInstance.hgSubmitSpecs({ preventDefault() {} });
+  await hgInstance.hgLoad("30");
+  assert.deepEqual(hgProducts, [
+    ["", "phone", "color=black|white,material=metal", "PHYSICAL"],
+    ["30", "phone", "color=black|white,material=metal", "PHYSICAL"],
+  ]);
 });
 
 test("下钻失败保留选中的二级商品过滤；切换一级不接纳过期三级结果", async () => {

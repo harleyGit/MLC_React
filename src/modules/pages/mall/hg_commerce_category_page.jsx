@@ -7,10 +7,11 @@ import HGIconPage from "../../../components/hg_icon/hg_icon_page";
 import HGCommerceVM from "./hg_commerce_vm.js";
 import HGMallVM from "./hg_mall_vm.js";
 import HGCommerceTemplateEditor from "./hg_commerce_template_editor.jsx";
+import HGCommerceShopCategories from "./hg_commerce_shop_categories.jsx";
 import styles from "./hg_merchant_center.module.css";
 
-// 类目层级编码对应展示文案；服务端约束 1-3，未知编码原样展示不猜测。
-const HG_CATEGORY_DEPTH_LABELS = { 1: "一级", 2: "二级", 3: "三级" };
+// 类目层级编码对应展示文案；服务端约束 1-5。
+const HG_CATEGORY_DEPTH_LABELS = { 1: "一级", 2: "二级", 3: "三级", 4: "四级", 5: "五级" };
 
 /**
  * 平台普通类目管理列表页（个人中心「商家中心 → 普通类目管理」子菜单内容）。
@@ -23,10 +24,11 @@ export default class HGCommerceCategoryPage extends React.Component {
     hgCanReview: false, // 现有商城审核权限接口结果；无权限不展示管理入口。
     hgLoading: true, // 首次加载状态，避免误显示空表。
     hgError: "", // 最近一次失败提示；空表示无错误。
-    hgPageCurrent: 1, // 前端分页当前页码；adminCategories 接口无分页参数，切片在本页完成。
+    hgPageCurrent: 1, // 按根节点前端分页；完整树从服务端有界分页读取。
     hgPageSize: 10, // 每页条数；随分页器 showSizeChanger 变化。
     hgCollapsedIds: [], // 已收起的父类目 ID；默认空数组表示全部展开，刷新后复位。
-    hgTemplateCategory: null, // 正在编辑模板的叶子类目；null 表示编辑器关闭。
+    hgTemplateCategory: null, // 正在编辑模板的类目；null 表示编辑器关闭。
+    hgShopPolicyOpen: false, // 店铺经营名单不默认读取或写入。
   };
 
   hgMounted = false; // 卸载后丢弃过期请求结果。
@@ -54,7 +56,7 @@ export default class HGCommerceCategoryPage extends React.Component {
           });
         return;
       }
-      const hgCategories = await HGCommerceVM.adminCategories(); // 审核员专属列表，不要求商家身份。
+      const hgCategories = await HGCommerceVM.adminCategoryTree(); // 审核员专属列表，包含导航及受监管类目。
       if (!this.hgMounted) return;
       this.setState({
         hgCategories: hgCategories || [],
@@ -173,11 +175,9 @@ export default class HGCommerceCategoryPage extends React.Component {
         >
           删除
         </Link>
-        {!hgCategory.hgHasChildren && (
-          <button type="button" className={styles.btnGhost} onClick={() => this.setState({ hgTemplateCategory: hgCategory })}>
-            属性模板
-          </button>
-        )}
+        <button type="button" className={styles.btnGhost} onClick={() => this.setState({ hgTemplateCategory: hgCategory, hgShopPolicyOpen: false })}>
+          属性模板
+        </button>
       </div>
     );
   }
@@ -185,7 +185,7 @@ export default class HGCommerceCategoryPage extends React.Component {
   /** 类目列统一使用表格默认等分宽度；无图片时用铺满缩略图的裂纹图标，操作按钮在窄屏下自行换行。 */
   hgColumns = () => [
     { title: "类目 ID", dataIndex: "categoryId", render: (hgID, hgCategory) => this.renderCategoryId(hgID, hgCategory) },
-    { title: "类目名称", dataIndex: "name" },
+    { title: "类目名称", dataIndex: "name", render: (hgName, hgItem) => <>{hgName}{hgItem.regulated ? " · 需资质" : hgItem.navigationOnly ? " · 仅导航" : ""}</> },
     {
       title: "类目图片",
       dataIndex: "imageURL",
@@ -213,6 +213,7 @@ export default class HGCommerceCategoryPage extends React.Component {
     if (!this.state.hgCanReview) return null;
     return (
       <div className={styles.actions}>
+        <button type="button" className={styles.btnGhost} onClick={() => this.setState({ hgShopPolicyOpen: true, hgTemplateCategory: null })}>店铺经营类目</button>
         <Link className={styles.btn} to={ROUTE_PATH.COMMERCE_CATEGORY_CREATE}>
           新建普通类目
         </Link>
@@ -221,7 +222,7 @@ export default class HGCommerceCategoryPage extends React.Component {
   }
 
   render() {
-    const { hgLoading, hgError, hgPageCurrent, hgPageSize, hgTemplateCategory } =
+    const { hgLoading, hgError, hgPageCurrent, hgPageSize, hgTemplateCategory, hgShopPolicyOpen } =
       this.state;
     const hgRoots = this.hgCategoryRoots(); // 根节点总数用于分页；展开的子行不额外占分页名额。
     return (
@@ -232,13 +233,14 @@ export default class HGCommerceCategoryPage extends React.Component {
           </p>
         )}
         {hgTemplateCategory && <HGCommerceTemplateEditor hgCategory={hgTemplateCategory} hgOnClose={() => this.setState({ hgTemplateCategory: null })} />}
+        {hgShopPolicyOpen && <HGCommerceShopCategories hgOnClose={() => this.setState({ hgShopPolicyOpen: false })} />}
         <section className={styles.panel}>
           <div className={styles.head}>
             <h2>普通类目管理</h2>
             {this.renderToolbar()}
           </div>
           <p className={styles.desc}>
-            列表展示已启用且无需经营资质的类目，点击箭头展开或收起子类目；已停用类目的 ID 仍被占用，不在列表中展示。
+            点击箭头展开或收起子类目。需资质、仅导航的类目不开放人民币发布；已停用类目的 ID 保留。
           </p>
           <HGTablePage
             columns={this.hgColumns()}

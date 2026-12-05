@@ -56,7 +56,7 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
   /** 加载管理端类目列表供上级下拉选择；失败不阻塞表单，仅可创建一级类目。 */
   hgLoadCategories = async () => {
     try {
-      const hgList = await HGCommerceVM.adminCategories(); // GET /admin/categories，含字符串业务 categoryId。
+      const hgList = await HGCommerceVM.adminCategoryTree(); // GET /admin/categories 分页；上级只选普通未达五级节点。
       if (this.hgMounted) this.setState({ hgAdminCategories: hgList || [] });
     } catch (hgError) {
       if (this.hgMounted)
@@ -307,7 +307,7 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
             <h2>新建普通类目</h2>
           </div>
           <p className={styles.desc}>
-            仅创建普通（无需经营资质）类目；上级留空表示一级类目，最多三级。
+            仅创建普通类目；上级留空表示一级，上限五级。选中仅导航的上级会沿用其发布限制。
           </p>
           <form className={styles.publishForm} onSubmit={this.hgSubmit}>
             <fieldset className={styles.commerceFieldset} disabled={hgBusy}>
@@ -351,7 +351,7 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
                   }
                 >
                   <option value="">一级类目（无上级）</option>
-                  {this.state.hgAdminCategories.map((hgItem) => (
+                  {this.state.hgAdminCategories.filter((hgItem) => hgItem.depth < 5 && !hgItem.regulated).map((hgItem) => (
                     <option key={hgItem.categoryId} value={hgItem.categoryId}>
                       {hgItem.name}（ID: {hgItem.categoryId}）
                     </option>

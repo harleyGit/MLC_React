@@ -284,6 +284,9 @@ const PAGE_MAP = {
   hg_recharge_sku: HGRechargeSkuPage,
   // 商城管理：商品类目独立维护；四类待审资源分别维护列表状态，避免菜单切换时混用游标。
   mall_commerce_categories: HGCommerceCategoryPage,
+  mall_commerce_attributes: lazy(() => import("../mall/hg_commerce_attributes_page.jsx")),
+  mall_commerce_attribute_create: lazy(() => import("../mall/hg_commerce_attribute_editor_page.jsx")),
+  mall_commerce_attribute_edit: lazy(() => import("../mall/hg_commerce_attribute_editor_page.jsx")),
   mall_pending_merchants: HGPendingMerchantReviewPage,
   mall_pending_products: HGPendingProductReviewPage,
   mall_pending_media: HGPendingMediaReviewPage,
@@ -296,6 +299,22 @@ const PAGE_MAP = {
  * - breadcrumb：面包屑兜底路径，结构与 HGSideMenuVM.findPathToKey 返回一致。
  */
 const HIDDEN_BREADCRUMB_PATHS = {
+  mall_commerce_attribute_create: {
+    parentKey: "mall_commerce_attributes",
+    breadcrumb: [
+      { key: "mall", label: "商城" },
+      { key: "mall_commerce_attributes", label: "商品属性" },
+      { key: "mall_commerce_attribute_create", label: "新建属性" },
+    ],
+  },
+  mall_commerce_attribute_edit: {
+    parentKey: "mall_commerce_attributes",
+    breadcrumb: [
+      { key: "mall", label: "商城" },
+      { key: "mall_commerce_attributes", label: "商品属性" },
+      { key: "mall_commerce_attribute_edit", label: "编辑属性" },
+    ],
+  },
   system_notify_send_create: {
     parentKey: "system_notify_send",
     breadcrumb: [

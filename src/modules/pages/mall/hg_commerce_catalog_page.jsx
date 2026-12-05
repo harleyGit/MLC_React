@@ -26,11 +26,12 @@ export default class HGCommerceCatalogPage extends React.Component {
     hgTopId: "", // 一级业务 ID；空表示浏览全部商品。
     hgSubId: "", // 二级业务 ID；空表示选中一级及其全部后代。
     hgLeafId: "", // 三级业务 ID；空表示选中二级及其全部后代。
+    hgExtraLevels: [], // 三级以下的四、五级选项；每级保留父节点、候选及选中 ID。
     hgCategoryError: "", // 类目读取失败的提示；空表示正常，失败不影响商品目录。
     hgCatalogSource: "CNY", // 当前目录来源：CNY 普通类目或 MLC_COIN 虚拟入口；默认只展示 CNY。
     hgSpecSets: [], // 当前人民币叶子类目的公开筛选项；父类目或无模板时为空。
     hgSpecType: "", // 筛选使用的商品类型；无筛选模板时为空。
-    hgSpecDraft: {}, // 尚未应用的规格值，按公开属性 ID 存储。
+    hgSpecDraft: {}, // 尚未应用的候选值数组，按公开属性 ID 存储。
     hgAppliedSpecs: null, // 绑定到当前游标的规格条件；null 表示普通类目浏览。
     hgSpecError: "", // 买家筛选项读取失败时不阻断目录浏览。
   };
@@ -59,7 +60,7 @@ export default class HGCommerceCatalogPage extends React.Component {
   hgSelectTop = async (hgId) => {
     if (hgId === this.state.hgTopId) return;
     const hgSeq = ++this.hgCategorySeq;
-    this.setState({ hgTopId: hgId, hgSubId: "", hgLeafId: "", hgChildren: [], hgLeaves: [], hgCategoryError: "", hgCatalogSource: "CNY" });
+    this.setState({ hgTopId: hgId, hgSubId: "", hgLeafId: "", hgChildren: [], hgLeaves: [], hgExtraLevels: [], hgCategoryError: "", hgCatalogSource: "CNY" });
     this.hgBrowseCategory(hgId, "CNY");
     if (!hgId) return;
     try {
@@ -79,7 +80,7 @@ export default class HGCommerceCatalogPage extends React.Component {
     // 虚拟子类目只作为 M币专区导航，不对其发起 commerce 类目或商品查询。
     const hgSelected = this.state.hgChildren.find((hgItem) => hgItem.categoryId === hgId);
     const hgSource = hgSelected?.catalogType === hgMallCoinCatalogType ? hgMallCoinCatalogType : "CNY";
-    this.setState({ hgSubId: hgId, hgLeafId: "", hgLeaves: [], hgCategoryError: "", hgCatalogSource: hgSource });
+    this.setState({ hgSubId: hgId, hgLeafId: "", hgLeaves: [], hgExtraLevels: [], hgCategoryError: "", hgCatalogSource: hgSource });
     this.hgBrowseCategory(hgId || this.state.hgTopId, hgSource);
     if (hgSource !== "CNY") return;
     if (!hgId) return;
@@ -98,11 +99,35 @@ export default class HGCommerceCatalogPage extends React.Component {
     if (hgId === this.state.hgLeafId) return;
     const hgSelected = this.state.hgLeaves.find((hgItem) => hgItem.categoryId === hgId);
     const hgSource = hgSelected?.catalogType === hgMallCoinCatalogType ? hgMallCoinCatalogType : "CNY";
-    this.setState({ hgLeafId: hgId, hgCatalogSource: hgSource });
+    const hgSeq = ++this.hgCategorySeq; // 更换三级节点立即丢弃旧的四、五级请求。
+    this.setState({ hgLeafId: hgId, hgExtraLevels: [], hgCategoryError: "", hgCatalogSource: hgSource });
     this.hgBrowseCategory(hgId || this.state.hgSubId || this.state.hgTopId, hgSource);
+    if (hgId && hgSource === "CNY") void this.hgLoadExtra(hgId, 4, hgSeq);
   };
 
-  hgActiveCategory = () => this.state.hgLeafId || this.state.hgSubId || this.state.hgTopId;
+  /** 只加载当前选中节点的直属后代，且响应须仍属于同一导航代。 */
+  hgLoadExtra = async (hgParent, hgDepth, hgSeq) => {
+    try {
+      const hgResult = await HGCommerceVM.publicCategories(hgParent); // 复用普通类目 API，不拉取整树。
+      const hgItems = (Array.isArray(hgResult) ? hgResult : []).filter((hgItem) => hgItem.parentId === hgParent && hgItem.depth === hgDepth);
+      if (this.hgMounted && hgSeq === this.hgCategorySeq && hgItems.length)
+        this.setState((hgState) => ({ hgExtraLevels: [...hgState.hgExtraLevels, { hgParent, hgDepth, hgItems, hgID: "" }] }));
+    } catch {
+      if (this.hgMounted && hgSeq === this.hgCategorySeq)
+        this.setState({ hgCategoryError: "细分类目暂不可用，仍显示当前层级" });
+    }
+  };
+
+  hgSelectExtra = (hgLevel, hgID) => {
+    if (hgID === hgLevel.hgID) return;
+    const hgSeq = ++this.hgCategorySeq; // 取消下级旧响应。
+    this.setState((hgState) => ({ hgCategoryError: "", hgExtraLevels: hgState.hgExtraLevels.filter((hgItem) => hgItem.hgDepth <= hgLevel.hgDepth)
+      .map((hgItem) => hgItem.hgDepth === hgLevel.hgDepth ? { ...hgItem, hgID } : hgItem) }));
+    this.hgBrowseCategory(hgID || hgLevel.hgParent, "CNY");
+    if (hgID && hgLevel.hgDepth < 5) void this.hgLoadExtra(hgID, hgLevel.hgDepth + 1, hgSeq);
+  };
+
+  hgActiveCategory = () => this.state.hgExtraLevels.findLast((hgLevel) => hgLevel.hgID)?.hgID || this.state.hgLeafId || this.state.hgSubId || this.state.hgTopId;
 
   /** 切换类目重置游标和组合条件。M 币导航不请求人民币筛选模板。 */
   hgBrowseCategory = (hgCategoryId, hgSource) => {
@@ -127,15 +152,30 @@ export default class HGCommerceCatalogPage extends React.Component {
   hgSubmitSpecs = (hgEvent) => {
     hgEvent.preventDefault();
     const { hgSpecDraft, hgSpecType } = this.state;
-    const hgSpecs = Object.entries(hgSpecDraft).filter(([, hgValue]) => hgValue)
-      .map(([hgID, hgValue]) => `${hgID}=${hgValue}`).sort().join(","); // 只组合服务端提供的稳定 ID。
+    const hgSpecs = Object.entries(hgSpecDraft).filter(([, hgValues]) => hgValues.length)
+      .map(([hgID, hgValues]) => `${hgID}=${[...hgValues].sort().join("|")}`).sort().join(","); // 属性内 OR，属性组按稳定 ID 排序并取 AND。
+    if (hgSpecs.length > 1536) {
+      this.setState({ hgSpecError: "筛选条件过长，请减少选项。" });
+      return;
+    }
     const hgQuery = hgSpecs ? { hgSpecs, hgType: hgSpecType } : null; // 空条件退回普通列表。
-    this.setState({ hgAppliedSpecs: hgQuery });
+    this.setState({ hgAppliedSpecs: hgQuery, hgSpecError: "" });
     void this.hgLoad("", this.hgActiveCategory(), "CNY", hgQuery);
   };
 
+  hgToggleFilter = (hgID, hgValue) => this.setState(({ hgSpecDraft }) => {
+    const hgValues = hgSpecDraft[hgID] || []; // 同一属性最多选择八个可替代值。
+    const hgSelected = hgValues.includes(hgValue); // 重复点击只取消，不生成重复筛选值。
+    if (!hgSelected && (hgValues.length >= 8 || (!hgValues.length && Object.values(hgSpecDraft).filter((hgItems) => hgItems.length).length >= 8)))
+      return { hgSpecError: "最多筛选 8 个属性，每个属性最多选择 8 个值。" };
+    return {
+      hgSpecError: "",
+      hgSpecDraft: { ...hgSpecDraft, [hgID]: hgSelected ? hgValues.filter((hgItem) => hgItem !== hgValue) : [...hgValues, hgValue] },
+    };
+  });
+
   hgClearSpecs = () => {
-    this.setState({ hgSpecDraft: {}, hgAppliedSpecs: null });
+    this.setState({ hgSpecDraft: {}, hgAppliedSpecs: null, hgSpecError: "" });
     void this.hgLoad("", this.hgActiveCategory(), "CNY", null);
   };
 
@@ -161,7 +201,7 @@ export default class HGCommerceCatalogPage extends React.Component {
     </Link>;
   }
 
-  /** 三级类目最多展示到 depth=3；各级的「全部」表示当前父节点及所有后代。 */
+  /** 各级的「全部」表示当前父节点及所有后代。 */
   renderFilters() {
     const { hgRoots, hgChildren, hgLeaves, hgTopId, hgSubId, hgLeafId, hgCategoryError } = this.state;
     return <div className={hgFilters.filters}>
@@ -172,6 +212,9 @@ export default class HGCommerceCatalogPage extends React.Component {
       </nav>
       {hgChildren.length > 0 && <HGTabPlacement ariaLabel="二级类目" hgVariant="pill" activeKey={hgSubId} onChange={this.hgSelectSub} tabs={[{ key: "", label: "全部" }, ...hgChildren.map((hgItem) => ({ key: hgItem.categoryId, label: hgItem.name }))]} />}
       {hgSubId && hgLeaves.length > 0 && <HGTabPlacement ariaLabel="三级类目" hgVariant="pill" activeKey={hgLeafId} onChange={this.hgSelectLeaf} tabs={[{ key: "", label: "全部" }, ...hgLeaves.map((hgItem) => ({ key: hgItem.categoryId, label: hgItem.name }))]} />}
+      {this.state.hgExtraLevels.map((hgLevel) => <HGTabPlacement key={hgLevel.hgParent} ariaLabel={`${hgLevel.hgDepth}级类目`}
+        hgVariant="pill" activeKey={hgLevel.hgID} onChange={(hgID) => this.hgSelectExtra(hgLevel, hgID)}
+        tabs={[{ key: "", label: "全部" }, ...hgLevel.hgItems.map((hgItem) => ({ key: hgItem.categoryId, label: hgItem.name }))]} />)}
       {hgCategoryError && <p role="status" className={styles.desc}>{hgCategoryError}</p>}
     </div>;
   }
@@ -181,25 +224,24 @@ export default class HGCommerceCatalogPage extends React.Component {
     const hgSet = hgSpecSets.find((hgOption) => hgOption.productType === hgSpecType); // 当前商品类型的筛选项，缺省不渲染。
     if (!hgSet) return hgSpecError ? <p className={hgStudio.muted} role="status">{hgSpecError}</p> : null;
     return <form className={`${hgStudio.box} ${hgStudio.stack}`} aria-label="精确规格筛选" onSubmit={this.hgSubmitSpecs}>
-      <div><strong>精确规格筛选</strong><p className={hgStudio.muted}>所有条件必须同时匹配同一个 SKU。</p></div>
+      <div><strong>商品属性与规格筛选</strong><p className={hgStudio.muted}>同一属性可多选，任一值匹配即可；不同销售规格必须同时命中同一个 SKU。</p></div>
       <div className={hgStudio.grid}>
         {hgSpecSets.length > 1 && <label className={hgStudio.field}>商品类型<select value={hgSpecType} onChange={(hgEvent) => this.setState({ hgSpecType: hgEvent.target.value, hgSpecDraft: {} })}>
           {hgSpecSets.map(({ productType }) => <option key={productType} value={productType}>{productType === "MEMBERSHIP_CARD" ? "会员卡" : "实物商品"}</option>)}
         </select></label>}
-        {hgSet.fields.map(({ attributeId, name, options }) => <label className={hgStudio.field} key={attributeId}>{name}
-          <select value={hgSpecDraft[attributeId] || ""} onChange={(hgEvent) => {
-            const hgValue = hgEvent.target.value; // 空值表示该维度不限。
-            this.setState((hgState) => ({ hgSpecDraft: { ...hgState.hgSpecDraft, [attributeId]: hgValue } }));
-          }}>
-            <option value="">不限</option>
-            {options.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        </label>)}
+        {hgSet.fields.map(({ attributeId, name, options, kind }) => <fieldset className={`${hgStudio.fieldset} ${hgStudio.box}`} key={attributeId}>
+          <legend>{name} <small className={hgStudio.muted}>{kind && kind !== "sale" ? "商品属性" : "销售规格"}</small></legend>
+          <div className={hgStudio.row}>
+            {options.map(({ id, label }) => <button className={hgStudio.chip} type="button" key={id} aria-pressed={hgSpecDraft[attributeId]?.includes(id) || false}
+              onClick={() => this.hgToggleFilter(attributeId, id)}>{label}</button>)}
+          </div>
+        </fieldset>)}
       </div>
       <div className={hgStudio.row}>
         <button type="submit" className={hgStudio.primary}>应用规格筛选</button>
         {hgAppliedSpecs && <button type="button" className={hgStudio.secondary} onClick={this.hgClearSpecs}>清除规格筛选</button>}
       </div>
+      {hgSpecError && <p className={hgStudio.error} role="status">{hgSpecError}</p>}
     </form>;
   }
 

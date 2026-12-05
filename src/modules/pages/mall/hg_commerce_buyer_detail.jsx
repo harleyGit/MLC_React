@@ -131,7 +131,9 @@ export default class HGCommerceBuyerDetail extends React.Component {
     return <section className={`${styles.surface} ${styles.stack}`} aria-label="商品详情参数">
       <h2>商品详情</h2>
       <p className={styles.description}>{hgProduct.description || "商家暂未填写商品详情。"}</p>
-      {!!hgProduct.attributeDisplay?.length && <dl className={styles.parameters}>{hgProduct.attributeDisplay.map((hgAttr) => <div key={hgAttr.name}><dt>{hgAttr.name}</dt><dd>{hgAttr.values.join("、")}{hgAttr.unit ? ` ${hgAttr.unit}` : ""}</dd></div>)}</dl>}
+      {!!hgProduct.attributeDisplay?.length && <dl className={styles.parameters}>{hgProduct.attributeDisplay.map((hgAttr) => <div key={hgAttr.name}><dt>{hgAttr.name}</dt>
+        <dd>{hgAttr.media ? hgAttr.values.map((hgURL) => <img key={hgURL} className={styles.attributeImage}
+          src={normalizeVideoCoverUrl(hgURL)} alt={hgAttr.name} loading="lazy" />) : <>{hgAttr.values.join("、")}{hgAttr.unit ? ` ${hgAttr.unit}` : ""}</>}</dd></div>)}</dl>}
     </section>;
   }
 

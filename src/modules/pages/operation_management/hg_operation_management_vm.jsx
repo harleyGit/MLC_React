@@ -145,6 +145,11 @@ export const OPERATION_MENU_ITEMS = [
         icon: <HGIconPage type="table" />,
       },
       {
+        key: "mall_commerce_attributes",
+        label: "商品属性",
+        icon: <HGIconPage type="table" />,
+      },
+      {
         key: "mall_pending_merchants",
         label: "待审核商家",
         icon: <HGIconPage type="table" />,

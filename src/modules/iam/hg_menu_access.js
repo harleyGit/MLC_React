@@ -24,6 +24,7 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
   coin_operations: HG_PERMISSIONS.ASSET_BALANCE_READ,
   hg_recharge_sku: HG_PERMISSIONS.RECHARGE_READ,
   mall_commerce_categories: HG_PERMISSIONS.MALL_REVIEW,
+  mall_commerce_attributes: HG_PERMISSIONS.MALL_ATTRIBUTE_READ,
   mall_pending_merchants: HG_PERMISSIONS.MALL_REVIEW,
   mall_pending_products: HG_PERMISSIONS.MALL_REVIEW,
   mall_pending_media: HG_PERMISSIONS.MALL_REVIEW,
@@ -44,6 +45,10 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
 
 /** 根据页面职责检查入口权限，具体读取与操作仍由对应能力控制。 */
 export function hgCanOpenOperation(snapshot, key) {
+  if (key === "mall_commerce_attribute_create" || key === "mall_commerce_attribute_edit") {
+    const hgWrite = key === "mall_commerce_attribute_create" ? HG_PERMISSIONS.MALL_ATTRIBUTE_CREATE : HG_PERMISSIONS.MALL_ATTRIBUTE_UPDATE;
+    return [HG_PERMISSIONS.MALL_ATTRIBUTE_READ, hgWrite].every((permission) => hgEvaluateAccess(snapshot, { permission }).allowed);
+  }
   if (key === "resource_media_scene_edit") {
     return [HG_PERMISSIONS.MEDIA_SCENE_READ, HG_PERMISSIONS.MEDIA_SCENE_WRITE]
       .every((permission) => hgEvaluateAccess(snapshot, { permission }).allowed);

@@ -11,6 +11,18 @@ export default class HGCommerceVM {
   static adminCategories(parentId = "") {
     return this.hgRequest("get", "COMMERCE_ADMIN_CATEGORIES", parentId ? { parentId } : undefined);
   }
+  /** 管理树通过有界页读取全部启用类目；最多 2,000 个节点，超出时提示而不是静默截断。 */
+  static async adminCategoryTree() {
+    const hgNodes = []; // 本次管理视图的平铺树节点，最大 2,000。
+    let hgCursor = ""; // 首次无游标，后续使用服务端末行 ID。
+    for (let hgPage = 0; hgPage < 10; hgPage += 1) {
+      const hgResult = await this.hgRequest("get", "COMMERCE_ADMIN_CATEGORIES", { view: "page", cursor: hgCursor });
+      hgNodes.push(...hgResult.list);
+      if (!hgResult.nextCursor) return hgNodes;
+      hgCursor = hgResult.nextCursor;
+    }
+    throw new Error("当前类目超过管理树加载上限，请联系平台维护人员");
+  }
   /** 已登录买家读取根类目或指定父类目下的直属子类目，不依赖审核员权限。 */
   static publicCategories(parentId = "") {
     return this.hgRequest("get", "COMMERCE_PUBLIC_CATEGORIES", parentId ? { parentId } : undefined);
@@ -23,9 +35,28 @@ export default class HGCommerceVM {
   static categoryTemplate(categoryId, productType, version) {
     return this.hgRequest("get", "COMMERCE_CATEGORY_TEMPLATE", { categoryId, productType, ...(version ? { version } : {}) });
   }
-  static adminTemplate(categoryId, productType) {
-    return this.hgRequest("get", "COMMERCE_ADMIN_TEMPLATE", { categoryId, productType });
+  static adminTemplate(categoryId, productType, version = 0) {
+    return this.hgRequest("get", "COMMERCE_ADMIN_TEMPLATE", { categoryId, productType, ...(version ? { version } : {}) });
   }
+  static templateHistory(categoryId, productType, before = 0) {
+    return this.hgRequest("get", "COMMERCE_ADMIN_TEMPLATE_HISTORY", { categoryId, productType, ...(before ? { before } : {}) });
+  }
+  static validateTemplate(body) { return this.hgRequest("post", "COMMERCE_ADMIN_TEMPLATE_VALIDATE", body); }
+  /** 公共属性管理只调用已签名、需 IAM 的实际接口。 */
+  static attributePage(cursor = "", keyword = "", enabled = false) {
+    return this.hgRequest("get", "COMMERCE_ATTRIBUTES", { cursor, keyword, ...(enabled ? { enabled: "true" } : {}) });
+  }
+  static attributeDetail(attributeId) { return this.hgRequest("get", "COMMERCE_ATTRIBUTE_DETAIL", { attributeId }); }
+  static attributeGroups() { return this.hgRequest("get", "COMMERCE_ATTRIBUTE_GROUPS"); }
+  static saveAttribute(body, editing) {
+    return this.hgRequest("post", editing ? "COMMERCE_ATTRIBUTE_EDIT" : "COMMERCE_ATTRIBUTES", body);
+  }
+  static deleteAttribute(attributeId, version) {
+    return this.hgRequest("post", "COMMERCE_ATTRIBUTE_DELETE", { attributeId, version });
+  }
+  /** 输入店铺业务 ID，不使用登录账号 ID 代替店铺；空名单和开放普通类目有不同协议。 */
+  static shopCategoryPolicy(merchantId) { return this.hgRequest("get", "COMMERCE_SHOP_CATEGORY_POLICY", { merchantId }); }
+  static saveShopCategoryPolicy(body) { return this.hgRequest("post", "COMMERCE_SHOP_CATEGORY_POLICY", body); }
   static saveTemplate(body) {
     return this.hgRequest("post", "COMMERCE_ADMIN_TEMPLATE", body);
   }

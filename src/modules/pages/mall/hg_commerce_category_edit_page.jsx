@@ -46,7 +46,7 @@ export default class HGCommerceCategoryEditPage extends React.Component {
       return;
     }
     try {
-      const hgCategories = await HGCommerceVM.adminCategories();
+      const hgCategories = await HGCommerceVM.adminCategoryTree();
       if (!this.hgMounted) return;
       const hgTarget = (hgCategories || []).find(
         (hgItem) => hgItem.categoryId === hgID
@@ -271,7 +271,7 @@ export default class HGCommerceCategoryEditPage extends React.Component {
                 <select id="category-edit-parent" value={hgParentId} disabled={hgHasChildren} onChange={(hgEvent) => this.setState({ hgParentId: hgEvent.target.value })}>
                   <option value="">一级类目（无上级）</option>
                   {hgParentMissing && <option value={hgParentId}>当前上级（ID: {hgParentId}）</option>}
-                  {hgAdminCategories.filter((hgItem) => hgItem.categoryId !== hgOriginalId && hgItem.categoryId !== hgCategoryId).map((hgItem) => (
+                  {hgAdminCategories.filter((hgItem) => hgItem.depth < 5 && hgItem.categoryId !== hgOriginalId && hgItem.categoryId !== hgCategoryId).map((hgItem) => (
                     <option key={hgItem.categoryId} value={hgItem.categoryId}>{hgItem.name}（ID: {hgItem.categoryId}）</option>
                   ))}
                 </select>

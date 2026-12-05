@@ -1,5 +1,6 @@
 import React from "react";
 import HGCommerceVM from "./hg_commerce_vm.js";
+import HGCommerceTemplateBindings, { hgReadTemplateRules, hgTemplateBindingPayload } from "./hg_commerce_template_bindings.jsx";
 import styles from "./hg_commerce_studio.module.css";
 
 const hgKinds = [["basic", "基础属性"], ["sale", "销售规格"], ["fulfillment", "履约参数"]]; // 服务端支持的属性用途。
@@ -24,6 +25,10 @@ export default class HGCommerceTemplateEditor extends React.Component {
     hgDirty: false, // 尚有未保存的属性修改时禁止发布旧版本。
     hgError: "", // 读写失败文案；空表示无错误。
     hgNotice: "", // 操作成功反馈；空表示没有提示。
+    hgRules: null, // 非空时编辑公共绑定；null 继续兼容原内联模板。
+    hgPreview: null, // 最近一次只读编译结果，规则修改时失效。
+    hgHistory: null, // 运维历史游标页；未查看时为空。
+    hgRevision: null, // 单个历史版本预览，不覆盖编辑草稿。
   };
 
   hgSequence = 0; // 类目/类型变化和卸载时使旧响应失效。
@@ -40,6 +45,8 @@ export default class HGCommerceTemplateEditor extends React.Component {
     hgTemplate,
     hgNotice,
     hgDirty: false,
+    hgRules: hgTemplate.rules || !hgTemplate.attributes.length ? hgReadTemplateRules(hgTemplate.rules) : null,
+    hgPreview: null,
     hgRows: hgTemplate.attributes.map((hgAttribute) => ({
       ...hgAttribute,
       hgKey: ++this.hgRowSequence,
@@ -52,7 +59,7 @@ export default class HGCommerceTemplateEditor extends React.Component {
     const hgCategoryID = this.props.hgCategory?.categoryId; // 仅从当前所选运营类目获取。
     if (!hgCategoryID) return;
     const hgSequence = ++this.hgSequence; // 防止不同类目模板互相覆盖。
-    this.setState({ hgType, hgTemplate: null, hgRows: [], hgBusy: true, hgDirty: false, hgError: "", hgNotice: "" });
+    this.setState({ hgType, hgTemplate: null, hgRows: [], hgRules: null, hgHistory: null, hgRevision: null, hgPreview: null, hgBusy: true, hgDirty: false, hgError: "", hgNotice: "" });
     try {
       const hgTemplate = await HGCommerceVM.adminTemplate(hgCategoryID, hgType);
       if (hgSequence === this.hgSequence) this.hgSetTemplate(hgTemplate);
@@ -101,7 +108,7 @@ export default class HGCommerceTemplateEditor extends React.Component {
     try {
       const hgTemplate = hgPublish
         ? await HGCommerceVM.publishTemplate(categoryId, productType, templateVersion)
-        : await HGCommerceVM.saveTemplate({ categoryId, productType, expectedVersion: templateVersion, attributes: this.hgPayload() });
+        : await HGCommerceVM.saveTemplate(this.hgWriteBody());
       if (hgSequence === this.hgSequence) this.hgSetTemplate(hgTemplate, hgPublish ? "模板已发布，新商品使用此版本。" : "模板草稿已保存，可核对后发布。");
     } catch (hgException) {
       if (hgSequence === this.hgSequence) this.setState({ hgError: hgException.message });
@@ -109,6 +116,72 @@ export default class HGCommerceTemplateEditor extends React.Component {
       if (hgSequence === this.hgSequence) this.setState({ hgBusy: false });
     }
   };
+
+  /** 旧版本仍可读写原内联字段；采用公共绑定后请求只提交管理规则。 */
+  hgWriteBody = () => {
+    const { hgTemplate, hgRules } = this.state; // 当前管理版本及编译来源。
+    return {
+      categoryId: hgTemplate.categoryId, productType: hgTemplate.productType, expectedVersion: hgTemplate.templateVersion,
+      ...(hgRules ? { rules: hgTemplateBindingPayload(hgRules) } : { attributes: this.hgPayload() }),
+    };
+  };
+
+  hgConvert = () => {
+    const hgBindings = this.hgPayload().map(({ options, defaultValues, ...rule }) => ({
+      rule, optionPolicy: options?.length ? "whitelist" : "all", optionIds: options?.map(({ id }) => id),
+      defaults: defaultValues,
+    })); // 历史属性 ID 若未入公共库，校验明确拒绝，可改为选择已登记属性。
+    this.setState({ hgRules: hgReadTemplateRules({ bindings: hgBindings }), hgDirty: true, hgError: "", hgPreview: null });
+  };
+
+  hgReadExtra = async (hgAction) => {
+    if (this.state.hgBusy || !this.state.hgTemplate) return;
+    const hgSeq = ++this.hgSequence; // 权威结果只应用到当前类型和类目。
+    this.setState({ hgBusy: true, hgError: "" });
+    try {
+      const { categoryId, productType } = this.state.hgTemplate; // 当前运维复合主键。
+      const hgPatch = await hgAction(categoryId, productType);
+      if (hgSeq === this.hgSequence) this.setState(hgPatch);
+    } catch (hgError) {
+      if (hgSeq === this.hgSequence) this.setState({ hgError: hgError.message });
+    } finally {
+      if (hgSeq === this.hgSequence) this.setState({ hgBusy: false });
+    }
+  };
+
+  renderHistory() {
+    const { hgHistory, hgRevision, hgBusy } = this.state; // 版本预览不改当前编辑内容。
+    return <section className={`${styles.box} ${styles.stack}`}>
+      <div className={styles.row}><strong>版本历史</strong><button type="button" className={styles.secondary} disabled={hgBusy}
+        onClick={() => this.hgReadExtra(async (hgID, hgType) => ({ hgHistory: await HGCommerceVM.templateHistory(hgID, hgType), hgRevision: null }))}>读取历史</button></div>
+      {hgHistory && <div className={styles.row}>{hgHistory.list.map((hgItem) => <button type="button" className={styles.chip} key={hgItem.templateVersion}
+        disabled={hgBusy} onClick={() => this.hgReadExtra(async (hgID, hgType) => ({ hgRevision: await HGCommerceVM.adminTemplate(hgID, hgType, hgItem.templateVersion) }))}>
+        V{hgItem.templateVersion} · {hgItem.published ? "已发布" : "草稿"}</button>)}
+        {hgHistory.nextBefore > 0 && <button className={styles.secondary} type="button" disabled={hgBusy}
+          onClick={() => this.hgReadExtra(async (hgID, hgType) => ({ hgHistory: await HGCommerceVM.templateHistory(hgID, hgType, hgHistory.nextBefore), hgRevision: null }))}>更早版本</button>}</div>}
+      {hgRevision && <p role="status" className={styles.muted}>V{hgRevision.templateVersion}：{hgRevision.attributes.map((hgAttr) => hgAttr.name).join("、") || "无额外属性"}</p>}
+    </section>;
+  }
+
+  renderFields() {
+    const { hgRules, hgTemplate, hgRows, hgType, hgPreview } = this.state; // 当前编辑来源与预览字段。
+    if (!hgRules) return <>
+      {hgRows.map((hgRow, hgIndex) => this.renderAttribute(hgRow, hgIndex))}
+      <div className={styles.row}>
+        <button type="button" className={styles.secondary} disabled={hgRows.length >= 40} onClick={() => this.setState((hgState) => ({ hgDirty: true, hgRows: [...hgState.hgRows, { ...hgEmptyRow, hgKey: ++this.hgRowSequence }] }))}>添加旧版内联属性</button>
+        <button type="button" className={styles.secondary} onClick={() => {
+          try { this.hgConvert(); } catch (hgError) { this.setState({ hgError: hgError.message }); }
+        }}>改用公共属性库</button>
+      </div>
+    </>;
+    return <>
+      <HGCommerceTemplateBindings hgModel={hgRules} hgCompiled={hgPreview || hgTemplate.attributes} hgProductType={hgType}
+        onChange={(hgRules) => this.setState({ hgRules, hgDirty: true, hgPreview: null })} />
+      <button type="button" className={styles.secondary}
+        onClick={() => this.hgReadExtra(async () => ({ hgPreview: (await HGCommerceVM.validateTemplate(this.hgWriteBody())).attributes }))}>校验并预览继承结果</button>
+      {hgPreview && <p className={styles.muted} role="status">编译结果：{hgPreview.map((hgAttr) => `${hgAttr.name}（${hgAttr.attributeId}）`).join("、") || "无额外属性"}</p>}
+    </>;
+  }
 
   renderAttribute(hgRow, hgIndex) {
     const hgChange = (hgField) => (hgEvent) => this.hgUpdate(hgRow.hgKey, hgField, hgEvent.target.type === "checkbox" ? hgEvent.target.checked : hgEvent.target.value);
@@ -147,7 +220,7 @@ export default class HGCommerceTemplateEditor extends React.Component {
 
   render() {
     const { hgCategory, hgOnClose } = this.props; // 所选平台类目与关闭动作；缺失类目时无编辑区。
-    const { hgType, hgTemplate, hgRows, hgBusy, hgDirty, hgError, hgNotice } = this.state; // 草稿及加载状态由本编辑器管理。
+    const { hgType, hgTemplate, hgBusy, hgDirty, hgError, hgNotice } = this.state; // 草稿及加载状态由本编辑器管理。
     if (!hgCategory) return null;
     return (
       <section className={`${styles.studio} ${styles.surface}`} aria-label="类目属性模板">
@@ -165,9 +238,8 @@ export default class HGCommerceTemplateEditor extends React.Component {
           <form className={styles.stack} onSubmit={(hgEvent) => { hgEvent.preventDefault(); void this.hgWrite(false); }}>
             <p className={styles.muted}>{hgTemplate.templateVersion ? `V${hgTemplate.templateVersion} · ${hgTemplate.published ? "已发布" : "未发布"}` : "尚未创建"}。修改属性保存为新版本，历史版本不会改变。</p>
             <fieldset className={`${styles.fieldset} ${styles.stack}`} disabled={hgBusy}>
-              {hgRows.map((hgRow, hgIndex) => this.renderAttribute(hgRow, hgIndex))}
+              {this.renderFields()}
               <div className={styles.row}>
-                <button type="button" className={styles.secondary} disabled={hgRows.length >= 40} onClick={() => this.setState((hgState) => ({ hgDirty: true, hgRows: [...hgState.hgRows, { ...hgEmptyRow, hgKey: ++this.hgRowSequence }] }))}>添加属性</button>
                 <button type="submit" className={styles.primary}>保存新版本</button>
                 <button type="button" className={styles.secondary} disabled={hgDirty || hgTemplate.published || !hgTemplate.templateVersion} onClick={() => this.hgWrite(true)}>发布此版本</button>
                 <button type="button" className={styles.secondary} onClick={() => this.hgLoad(hgType)}>重新读取</button>
@@ -175,6 +247,7 @@ export default class HGCommerceTemplateEditor extends React.Component {
             </fieldset>
           </form>
         )}
+        {hgTemplate && this.renderHistory()}
         {!hgTemplate && hgError && <button type="button" className={styles.secondary} onClick={() => this.hgLoad(hgType)}>重试读取</button>}
       </section>
     );

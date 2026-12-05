@@ -1,4 +1,5 @@
 import { hgYuanToCent } from "./hg_commerce_amount.js";
+import { hgActivePublishAttributes, hgPublishingDefinitions, hgEmptyPrivateSpecs } from "./hg_commerce_publish_attributes.js";
 
 export const hgSkuLimit = 500; // 服务端允许的最大规范化 SKU 数。
 export const hgPhysicalType = "PHYSICAL"; // 兼容现有人民币实物类型协议。
@@ -15,6 +16,7 @@ export function hgSkuKey(hgPairs) {
 /** 值 ID 转回可读标签，不能用显示文本代替标准枚举 ID 提交。 */
 export function hgAttributeLabel(hgDefinition, hgValue) {
   return hgDefinition?.options?.find((hgOption) => hgOption.id === hgValue)?.label
+    ?? hgDefinition?.hgPrivateValues?.find((hgOption) => hgOption.id === hgValue)?.label
     ?? (hgValue.startsWith("custom:") ? hgValue.slice(7) : hgValue === "true" ? "是" : hgValue === "false" ? "否" : hgValue);
 }
 
@@ -24,6 +26,9 @@ export function hgBuildSkuMatrix(hgDefinitions, hgSelections) {
   const hgMissing = hgSale.find((hgItem) => hgItem.required && !(hgSelections[hgItem.attributeId]?.length)); // 缺少必选维度时不生成空组合。
   if (hgMissing) return { rows: [], problem: `请选择${hgMissing.name}` };
   const hgDimensions = hgSale.filter((hgItem) => hgSelections[hgItem.attributeId]?.length); // 未启用的可选维度不参与。
+  if (hgDimensions.length > 5) return { rows: [], problem: "最多启用 5 个销售规格维度" };
+  const hgTooFew = hgDimensions.find((hgItem) => hgSelections[hgItem.attributeId].length < (hgItem.minValues || 0)); // 配置了最少项时必须达到。
+  if (hgTooFew) return { rows: [], problem: `${hgTooFew.name}至少选择 ${hgTooFew.minValues} 项` };
   const hgTotal = hgDimensions.reduce((hgCount, hgItem) => hgCount * hgSelections[hgItem.attributeId].length, 1); // 规模上限在展开前核对。
   if (hgTotal > hgSkuLimit) return { rows: [], problem: `当前会生成 ${hgTotal} 款，最多支持 ${hgSkuLimit} 款，请精简规格。` };
   const hgRows = hgDimensions.reduce((hgCombinations, hgItem) => hgCombinations.flatMap((hgPairs) => (
@@ -43,7 +48,9 @@ export function hgTemplateDefaults(hgTemplate) {
 
 /** 由已保存版本恢复规格和手工配置，保留曾删除的组合；库存已创建时不经草稿覆盖。 */
 export function hgRestoreDraftMatrix(hgProduct, hgTemplate) {
-  const hgSelected = Object.fromEntries(hgTemplate.attributes.map((hgAttr) => [hgAttr.attributeId, []])); // 编辑时使用真实已保存值，而不是新的默认值。
+  const hgPrivateSpecs = hgProduct.customSpecs ? { ...hgEmptyPrivateSpecs(), ...hgProduct.customSpecs } : hgEmptyPrivateSpecs(); // 允许历史商品缺私有配置。
+  const hgDefinitions = hgPublishingDefinitions(hgTemplate, hgPrivateSpecs); // 编辑使用历史字段与商品自有 ID。
+  const hgSelected = Object.fromEntries(hgDefinitions.map((hgAttr) => [hgAttr.attributeId, []])); // 编辑时使用真实已保存值，而不是新的默认值。
   for (const hgItem of hgProduct.attributes || []) hgSelected[hgItem.attributeId] = [...hgItem.values];
   const hgEdits = {}; // 按规范化组合键记录历次手工设置。
   for (const hgSKU of hgProduct.skus || []) {
@@ -59,10 +66,10 @@ export function hgRestoreDraftMatrix(hgProduct, hgTemplate) {
       imageKey: hgSKU.imageURL || "", plan: hgSKU.membershipPlanId ? `${hgSKU.membershipPlanId}:${hgSKU.membershipPlanVersion}` : "",
     };
   }
-  for (const hgRow of hgBuildSkuMatrix(hgTemplate.attributes, hgSelected).rows) {
+  for (const hgRow of hgBuildSkuMatrix(hgActivePublishAttributes(hgDefinitions, hgSelected), hgSelected).rows) {
     if (!hgEdits[hgRow.key]) hgEdits[hgRow.key] = { excluded: true };
   }
-  return { selections: hgSelected, edits: hgEdits };
+  return { selections: hgSelected, edits: hgEdits, customSpecs: hgPrivateSpecs };
 }
 
 /** 将价格、库存文本转为受限整数，未知或无效值在上传前阻止提交。 */

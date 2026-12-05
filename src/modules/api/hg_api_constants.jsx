@@ -47,6 +47,14 @@ export const HGMANAGER_API = {
   COMMERCE_CATEGORY_TEMPLATE: "/api/v1/commerce/categories/template", // 商家读取已发布模板版本
   COMMERCE_ADMIN_TEMPLATE: "/api/v1/commerce/admin/categories/template", // 平台读取或保存新的模板草稿
   COMMERCE_ADMIN_TEMPLATE_PUBLISH: "/api/v1/commerce/admin/categories/template/publish", // 平台发布模板草稿
+  COMMERCE_ADMIN_TEMPLATE_VALIDATE: "/api/v1/commerce/admin/categories/template/validate", // 编译预览，不写库
+  COMMERCE_ADMIN_TEMPLATE_HISTORY: "/api/v1/commerce/admin/categories/template/history", // 平台查看版本时间线
+  COMMERCE_ATTRIBUTES: "/api/v1/commerce/admin/attributes", // 公共属性游标查询或创建
+  COMMERCE_ATTRIBUTE_DETAIL: "/api/v1/commerce/admin/attributes/detail", // 编辑回填含标准值
+  COMMERCE_ATTRIBUTE_GROUPS: "/api/v1/commerce/admin/attributes/groups", // 公共属性分组
+  COMMERCE_ATTRIBUTE_EDIT: "/api/v1/commerce/admin/attributes/edit", // 按版本更新公共属性
+  COMMERCE_ATTRIBUTE_DELETE: "/api/v1/commerce/admin/attributes/delete", // 按版本软删除公共属性
+  COMMERCE_SHOP_CATEGORY_POLICY: "/api/v1/commerce/admin/merchant/categories", // 平台店铺经营类目读写
   COMMERCE_ADMIN_CATEGORIES: "/api/v1/commerce/admin/categories", // 平台审核员独立查询普通叶子类目
   COMMERCE_CATEGORY_IMAGE: "/api/v1/commerce/admin/categories/images", // 审核员上传平台类目图片
   COMMERCE_CATEGORY_IMAGES_UNUSED:

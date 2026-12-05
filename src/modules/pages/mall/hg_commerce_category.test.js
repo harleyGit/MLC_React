@@ -198,7 +198,7 @@ test("类目图片以 API Guard 约定的原始二进制类型上传", async () 
 });
 
 test("类目列表加载服务端数据并按审核权渲染管理入口", async () => {
-  const hgCommerce = { adminCategories: async () => HG_CATEGORIES, categories: async () => { throw new Error("不应调用商家接口"); } };
+  const hgCommerce = { adminCategoryTree: async () => HG_CATEGORIES, categories: async () => { throw new Error("不应调用商家接口"); } };
   const hgInstance = hgPage("hg_commerce_category_page.jsx", hgCommerce, {
     reviewAccess: async () => ({ canReview: true }),
   });
@@ -271,7 +271,7 @@ test("类目树支持三级、孤儿根节点且翻页不拆散父子类目", as
     { categoryId: "root", parentId: "", name: "一级", depth: 1 },
     { categoryId: "orphan", parentId: "disabled", name: "父类目未返回", depth: 2 },
   ];
-  const hgInstance = hgPage("hg_commerce_category_page.jsx", { adminCategories: async () => hgList }, {
+  const hgInstance = hgPage("hg_commerce_category_page.jsx", { adminCategoryTree: async () => hgList }, {
     reviewAccess: async () => ({ canReview: true }),
   });
   await hgInstance.hgLoad();
@@ -295,7 +295,7 @@ test("类目列表前端分页：按页切片、回传页码并收敛越界页",
     name: `类目${hgIndex + 1}`,
     depth: 1,
   }));
-  const hgCommerce = { adminCategories: async () => hgList, categories: async () => { throw new Error("不应调用商家接口"); } };
+  const hgCommerce = { adminCategoryTree: async () => hgList, categories: async () => { throw new Error("不应调用商家接口"); } };
   const hgInstance = hgPage("hg_commerce_category_page.jsx", hgCommerce, {
     reviewAccess: async () => ({ canReview: true }),
   });
@@ -327,7 +327,7 @@ test("类目列表前端分页：按页切片、回传页码并收敛越界页",
 });
 
 test("无审核权时不读取平台类目并给出缺失权限说明", async () => {
-  const hgCommerce = { adminCategories: async () => { throw new Error("不应调用管理接口"); } };
+  const hgCommerce = { adminCategoryTree: async () => { throw new Error("不应调用管理接口"); } };
   const hgInstance = hgPage("hg_commerce_category_page.jsx", hgCommerce, {
     reviewAccess: async () => ({ canReview: false }),
   });
@@ -411,7 +411,7 @@ test("无效类目名称或 ID 在上传前拒绝，不占用对象存储", asyn
 test("DIG-0001 可作为新类目 ID，上级类目从管理端列表下拉选择", async () => {
   const hgCalls = [];
   const hgCommerce = {
-    adminCategories: async () => HG_CATEGORIES,
+    adminCategoryTree: async () => HG_CATEGORIES,
     createCategory: async (hgBody) => { hgCalls.push(hgBody); return { categoryId: "30" }; },
   };
   const hgInstance = hgPage("hg_commerce_category_create_page.jsx", hgCommerce);
@@ -445,7 +445,7 @@ test("编辑类目页可修改 ID、名称、上级和图片", async () => {
   const hgCalls = [];
   let hgUploads = 0;
   const hgCommerce = {
-    adminCategories: async () => HG_CATEGORIES,
+    adminCategoryTree: async () => HG_CATEGORIES,
     unusedCategoryImages: async () => ({ imageURLs: [] }),
     uploadCategoryImage: async () => {
       hgUploads += 1;
@@ -493,7 +493,7 @@ test("编辑类目页可修改 ID、名称、上级和图片", async () => {
 test("父类目可进入编辑页并只开放名称与图片", async () => {
   const hgCalls = [];
   const hgInstance = hgPage("hg_commerce_category_edit_page.jsx", {
-    adminCategories: async () => HG_CATEGORIES,
+    adminCategoryTree: async () => HG_CATEGORIES,
     editCategory: async (hgID, hgBody) => { hgCalls.push({ hgID, hgBody }); return { ...hgBody }; },
   });
   hgInstance.props = { params: { categoryId: "11" } };
@@ -512,7 +512,7 @@ test("父类目可进入编辑页并只开放名称与图片", async () => {
 test("删除类目页展示目标信息并确认提交到预留接口", async () => {
   const hgCalls = [];
   const hgCommerce = {
-    adminCategories: async () => HG_CATEGORIES,
+    adminCategoryTree: async () => HG_CATEGORIES,
     deleteCategory: async (hgID) => {
       hgCalls.push(hgID);
       return {};
