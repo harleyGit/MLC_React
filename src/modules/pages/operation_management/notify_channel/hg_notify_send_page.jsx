@@ -14,7 +14,9 @@ import { HGIAMContext } from "../../../iam/hg_iam_provider";
 import { hgCurrentIAMUser } from "../../../iam/hg_iam_session";
 import { HG_PERMISSIONS } from "../../../iam/hg_permission_codes";
 import styles from "./hg_notify_channel.module.css";
-import HGNotifyChannelVM, { HG_NOTIFY_TASK_PAGE_SIZE } from "./hg_notify_channel_vm";
+import HGNotifyChannelVM, {
+  HG_NOTIFY_TASK_PAGE_SIZE,
+} from "./hg_notify_channel_vm";
 
 /** 本人记录只保存最近 100 页的入口游标，不缓存前页记录。 */
 const HG_TASK_CURSOR_HISTORY_LIMIT = 100;
@@ -190,7 +192,8 @@ export default class HGNotifySendPage extends React.Component {
 
   /** HGTable 使用一基页码；只允许用已知游标翻相邻页。 */
   hgTurnTaskPage = ({ current }) => {
-    const { taskPageIndex, taskCursorBase, taskCursors, taskCursor } = this.state; // 当前页及相邻页的入口。
+    const { taskPageIndex, taskCursorBase, taskCursors, taskCursor } =
+      this.state; // 当前页及相邻页的入口。
     const target = current - 1; // 服务端只接收游标，不发送这个页码。
     if (target === taskPageIndex + 1 && taskCursor)
       return this.hgLoadTasks(taskCursor, target);
@@ -276,10 +279,13 @@ export default class HGNotifySendPage extends React.Component {
     this.setState({ taskCancelling: true, taskError: "" });
     try {
       await HGNotifyChannelVM.cancelTask(task.taskId);
-      if (!this.hgIsTaskRequestCurrent(request, this.hgTaskCancelRequest)) return;
+      if (!this.hgIsTaskRequestCurrent(request, this.hgTaskCancelRequest))
+        return;
     } catch (error) {
       if (this.hgIsTaskRequestCurrent(request, this.hgTaskCancelRequest))
-        this.setState({ taskError: error?.message || "取消失败，请刷新任务状态" });
+        this.setState({
+          taskError: error?.message || "取消失败，请刷新任务状态",
+        });
       return;
     } finally {
       if (this.hgTaskCancelRequest === request) {
@@ -290,7 +296,10 @@ export default class HGNotifySendPage extends React.Component {
     const { taskPageIndex, taskCursorBase, taskCursors } = this.state; // 保留当前页，不跳回首页。
     return Promise.all([
       this.hgLoadTask(task.taskId),
-      this.hgLoadTasks(taskCursors[taskPageIndex - taskCursorBase], taskPageIndex),
+      this.hgLoadTasks(
+        taskCursors[taskPageIndex - taskCursorBase],
+        taskPageIndex
+      ),
     ]);
   };
 
@@ -331,14 +340,21 @@ export default class HGNotifySendPage extends React.Component {
 
   /** 区分权限、加载失败和真实空列表。 */
   renderTaskListEmpty = (canReadTasks) => {
-    const { dataOwner, tasksLoaded, tasksLoading, taskListError, taskPageIndex } =
-      this.state; // 只有查询成功且结果为空时才提示暂无记录。
+    const {
+      dataOwner,
+      tasksLoaded,
+      tasksLoading,
+      taskListError,
+      taskPageIndex,
+    } = this.state; // 只有查询成功且结果为空时才提示暂无记录。
     if (!HGNotifyChannelVM.isRemote())
       return <HGEmptyState text="本地示例模式不读取真实发送记录" />;
     if (!canReadTasks) {
       if (!this.context || this.context.status === "loading") {
         return (
-          <p role="status" className={styles.fieldHint}>正在核验读取权限…</p>
+          <p role="status" className={styles.fieldHint}>
+            正在核验读取权限…
+          </p>
         );
       }
       if (
@@ -361,7 +377,9 @@ export default class HGNotifySendPage extends React.Component {
     }
     if (tasksLoading || (!tasksLoaded && !taskListError)) {
       return (
-        <p role="status" className={styles.fieldHint}>正在查询本人发送记录…</p>
+        <p role="status" className={styles.fieldHint}>
+          正在查询本人发送记录…
+        </p>
       );
     }
     if (taskListError) {
@@ -395,14 +413,19 @@ export default class HGNotifySendPage extends React.Component {
         title="本人发送记录"
         extra={
           canReadTasks ? (
-            <HGButtonPage loading={tasksLoading} onClick={() => this.hgLoadTasks()}>
+            <HGButtonPage
+              loading={tasksLoading}
+              onClick={() => this.hgLoadTasks()}
+            >
               查询/刷新记录
             </HGButtonPage>
           ) : null
         }
       >
         {canReadTasks && taskListError ? (
-          <p role="alert" className={styles.taskError}>{taskListError}</p>
+          <p role="alert" className={styles.taskError}>
+            {taskListError}
+          </p>
         ) : null}
         <HGTablePage
           {...hgTableProps({
@@ -446,11 +469,14 @@ export default class HGNotifySendPage extends React.Component {
           状态：{task.status} · 已处理 {task.processed}/{task.total} ·
           当前连续失败 {task.attempts} 次
           {task.scheduledAt
-            ? ` · 计划时间 ${new Date(task.scheduledAt).toLocaleString("zh-CN")}`
+            ? ` · 计划时间 ${new Date(task.scheduledAt).toLocaleString(
+                "zh-CN"
+              )}`
             : ""}
         </span>
         <span className={styles.fieldHint}>
-          已处理包含营销偏好拒收，不代表已送达或已读；failed 须人工排查，暂不支持自动重试。
+          已处理包含营销偏好拒收，不代表已送达或已读；failed
+          须人工排查，暂不支持自动重试。
         </span>
         {this.hgCan(HG_PERMISSIONS.NOTIFICATION_SEND_CANCEL) &&
           HG_TASK_CANCELLABLE_STATUSES.has(task.status) && (
@@ -468,7 +494,13 @@ export default class HGNotifySendPage extends React.Component {
 
   /** 行内“查看进度”打开弹窗；可修改本人任务 ID 重新查询，不替换列表。 */
   renderTaskSection = () => {
-    const { taskModalOpen, taskIdInput, taskLoading, taskError, taskCancelling } = this.state; // 关窗后不保留任务输入或详情。
+    const {
+      taskModalOpen,
+      taskIdInput,
+      taskLoading,
+      taskError,
+      taskCancelling,
+    } = this.state; // 关窗后不保留任务输入或详情。
     if (!taskModalOpen || !this.hgCanReadTasks()) return null;
     return (
       <HGModalPage
@@ -478,12 +510,17 @@ export default class HGNotifySendPage extends React.Component {
         closable={!taskCancelling}
         onClose={this.hgCloseTaskSection}
         footer={
-          <HGButtonPage disabled={taskCancelling} onClick={this.hgCloseTaskSection}>
+          <HGButtonPage
+            disabled={taskCancelling}
+            onClick={this.hgCloseTaskSection}
+          >
             关闭
           </HGButtonPage>
         }
       >
-        <p className={styles.fieldHint}>仅可按本人任务 ID 查询；请保存任务 ID。</p>
+        <p className={styles.fieldHint}>
+          仅可按本人任务 ID 查询；请保存任务 ID。
+        </p>
         <div className={styles.sendToolbar}>
           <HGInputPage
             value={taskIdInput}
@@ -502,7 +539,9 @@ export default class HGNotifySendPage extends React.Component {
         </div>
         {taskLoading ? <p role="status">正在查询发送进度…</p> : null}
         {taskError ? (
-          <p role="alert" className={styles.taskError}>{taskError}</p>
+          <p role="alert" className={styles.taskError}>
+            {taskError}
+          </p>
         ) : null}
         {this.renderTaskDetail()}
       </HGModalPage>
@@ -516,9 +555,7 @@ export default class HGNotifySendPage extends React.Component {
         <span className={styles.heroTag}>NOTIFICATION / SEND TASKS</span>
         <h2 className={styles.heroTitle}>发送通知</h2>
       </div>
-      <p className={styles.heroDesc}>
-        查看当前账号的发送记录与任务进度。
-      </p>
+      <p className={styles.heroDesc}>查看当前账号的发送记录与任务进度。</p>
     </div>
   );
 
@@ -530,7 +567,10 @@ export default class HGNotifySendPage extends React.Component {
 
   /** 只读账号不展示入口；在左上角使用现有主题主按钮。 */
   renderCreateTaskAction = () => {
-    if (!this.props.pushPage || !this.hgCan(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE))
+    if (
+      !this.props.pushPage ||
+      !this.hgCan(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE)
+    )
       return null;
     return (
       <HGButtonPage
@@ -546,8 +586,8 @@ export default class HGNotifySendPage extends React.Component {
   render() {
     return (
       <div className={`${styles.container} ${styles.sendPage}`}>
-        {this.renderCreateTaskAction()}
         {this.renderSendHero()}
+        {this.renderCreateTaskAction()}
         {this.renderTaskList()}
         {this.renderTaskSection()}
       </div>
