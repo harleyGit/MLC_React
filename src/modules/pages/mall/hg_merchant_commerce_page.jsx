@@ -1,11 +1,11 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import HGCollectionView from "../../../components/hg_collection_view/hg_collection_view.jsx";
 import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import { hgCentToYuan, hgYuanToCent } from "./hg_commerce_amount.js";
-import HGCommerceVM from "./hg_commerce_vm.js";
 import HGCommerceOfferEditor from "./hg_commerce_offer_editor.jsx";
-import HGCommerceMembershipPlans from "./hg_commerce_membership_plans.jsx";
+import HGCommerceVM from "./hg_commerce_vm.js";
 import { hgSecureRequestId } from "./hg_mall_security.js";
 import HGMallVM from "./hg_mall_vm.js";
 import styles from "./hg_merchant_center.module.css";
@@ -19,10 +19,17 @@ const hgEmptyDraft = () => ({
   imageURLs: [],
   skus: [{ skuCode: "", specs: "", price: "", stock: "" }],
 });
-const hgCommercePublishURL = (hgProductId = "") => `/account/center?menu=merchant_publish${hgProductId ? `&productId=${encodeURIComponent(hgProductId)}` : ""}`; // 工作台统一跳转指定发布页；空 ID 表示新建。
+const hgCommercePublishURL = (hgProductId = "") =>
+  `/account/center?menu=merchant_publish${
+    hgProductId ? `&productId=${encodeURIComponent(hgProductId)}` : ""
+  }`; // 工作台统一跳转指定发布页；空 ID 表示新建。
 
 /** 商家生产 CNY 商品工作台；审核前草稿与旧 M币商品互不复用。 */
 export default class HGMerchantCommercePage extends React.Component {
+  static defaultProps = {
+    hgMembershipPlansURL: undefined, // 个人中心注入本店权益子页地址；未提供时不展示跳转入口。
+  };
+
   state = {
     hgMerchant: null, // 已批准商家快照；null 表示无商家资格或尚未读取。
     hgCategories: [], // 服务端启用且无需经营资质的叶子类目，默认空。
@@ -33,8 +40,7 @@ export default class HGMerchantCommercePage extends React.Component {
     hgDraft: hgEmptyDraft(), // 当前可续编草稿字段，金额文本以人民币元输入。
     hgEditing: "", // 当前编辑的商品业务 ID；空表示创建新草稿。
     hgVersion: 0, // 服务端乐观锁版本；0表示尚未创建商品。
-    hgOfferProduct: null, // 当前打开的已审核商品价格库存表；null 表示关闭。
-    hgShowPlans: false, // 商家需要时才加载本店权益列表。
+    hgOfferProduct: null, // 价格库存弹窗对应的已审核商品；null 表示关闭。
     hgFiles: [], // 本次选中的本地图片，不保存到存储或页面 URL 中。
     hgPreviews: [], // 与文件同序的 blob 预览地址，完成或卸载时释放。
     hgUploaded: [], // 本次已上传成功的 URL，失败重试跳过同一批次的已上传项。
@@ -420,7 +426,12 @@ export default class HGMerchantCommercePage extends React.Component {
     hgEvent.preventDefault();
     const hgProductId = this.state.hgBanProduct.trim();
     const hgReason = this.state.hgBanReason.trim();
-    if (!hgProductId || !hgReason || !window.confirm(`确认封禁 ${hgProductId}？封禁后不能产生新订单。`)) return;
+    if (
+      !hgProductId ||
+      !hgReason ||
+      !window.confirm(`确认封禁 ${hgProductId}？封禁后不能产生新订单。`)
+    )
+      return;
     return this.hgWrite(async () => {
       await HGCommerceVM.ban(hgProductId, hgReason);
       if (this.hgMounted) {
@@ -442,15 +453,18 @@ export default class HGMerchantCommercePage extends React.Component {
 
   renderCard(hgItem) {
     const hgFrozen = ["DELETED", "BANNED"].includes(hgItem.saleStatus); // 归档或封禁不允许继续写入。
-    const hgLabel =
-      hgFrozen ? (hgItem.saleStatus === "BANNED" ? "已封禁" : "已归档") : hgItem.saleStatus === "ON_SHELF"
-        ? "已上架"
-        : {
-            DRAFT: "草稿",
-            PENDING: "待审",
-            APPROVED: "已通过",
-            REJECTED: "已驳回",
-          }[hgItem.auditStatus] || "已下架"; // 展示审核与销售状态，不以客户端控制权限。
+    const hgLabel = hgFrozen
+      ? hgItem.saleStatus === "BANNED"
+        ? "已封禁"
+        : "已归档"
+      : hgItem.saleStatus === "ON_SHELF"
+      ? "已上架"
+      : {
+          DRAFT: "草稿",
+          PENDING: "待审",
+          APPROVED: "已通过",
+          REJECTED: "已驳回",
+        }[hgItem.auditStatus] || "已下架"; // 展示审核与销售状态，不以客户端控制权限。
     const hgBadge =
       hgItem.saleStatus === "ON_SHELF"
         ? styles.badgeOn
@@ -483,8 +497,14 @@ export default class HGMerchantCommercePage extends React.Component {
           </div>
           <div className={styles.actions}>
             {hgItem.auditStatus !== "PENDING" &&
-              !hgFrozen && (hgItem.templateVersion ? (
-                <Link className={styles.btnGhost} to={hgCommercePublishURL(hgItem.productId)}>编辑草稿</Link>
+              !hgFrozen &&
+              (hgItem.templateVersion ? (
+                <Link
+                  className={styles.btnGhost}
+                  to={hgCommercePublishURL(hgItem.productId)}
+                >
+                  编辑草稿
+                </Link>
               ) : (
                 <button
                   type="button"
@@ -506,7 +526,16 @@ export default class HGMerchantCommercePage extends React.Component {
               </button>
             )}
             {!!hgItem.publishedVersion && !hgFrozen && (
-              <button type="button" className={styles.btnGhost} disabled={this.state.hgBusy} onClick={() => this.setState({ hgOfferProduct: hgItem, hgEditing: "" })}>价格库存</button>
+              <button
+                type="button"
+                className={styles.btnGhost}
+                disabled={this.state.hgBusy}
+                onClick={() =>
+                  this.setState({ hgOfferProduct: hgItem, hgEditing: "" })
+                }
+              >
+                价格库存
+              </button>
             )}
             {hgItem.auditStatus === "REJECTED" && (
               <span className={styles.fieldHint}>
@@ -534,20 +563,37 @@ export default class HGMerchantCommercePage extends React.Component {
                 下架
               </button>
             )}
-            {!hgFrozen &&
-              hgItem.auditStatus !== "PENDING" && (
-                <button
-                  type="button"
-                  className={styles.btnDanger}
-                  disabled={this.state.hgBusy || !!this.state.hgPendingCreate}
-                  onClick={() => this.hgArchive(hgItem)}
-                >
-                  永久归档
-                </button>
-              )}
+            {!hgFrozen && hgItem.auditStatus !== "PENDING" && (
+              <button
+                type="button"
+                className={styles.btnDanger}
+                disabled={this.state.hgBusy || !!this.state.hgPendingCreate}
+                onClick={() => this.hgArchive(hgItem)}
+              >
+                永久归档
+              </button>
+            )}
           </div>
         </div>
       </article>
+    );
+  }
+
+  /** 渲染当前游标页或精确查询命中的商品；空数组由页面展示原有空态。 */
+  renderProductCollection(hgItems) {
+    if (!hgItems.length) return null;
+    return (
+      <div className={styles.commerceCollection}>
+        <HGCollectionView
+          items={hgItems}
+          getKey={(hgItem) => hgItem.productId}
+          renderCell={(hgItem) => this.renderCard(hgItem)}
+          fillHeight={false}
+          align="left"
+          ariaLabel="人民币商品列表"
+          loadedText={null}
+        />
+      </div>
     );
   }
 
@@ -568,10 +614,7 @@ export default class HGMerchantCommercePage extends React.Component {
           >
             <option value="">请选择已启用叶子类目</option>
             {hgCategories.map((hgCategory) => (
-              <option
-                key={hgCategory.categoryId}
-                value={hgCategory.categoryId}
-              >
+              <option key={hgCategory.categoryId} value={hgCategory.categoryId}>
                 {hgCategory.name}
               </option>
             ))}
@@ -809,7 +852,8 @@ export default class HGMerchantCommercePage extends React.Component {
             {this.state.hgEditing ? "编辑待审版本" : "创建人民币商品草稿"}
           </legend>
           <p className={styles.fieldHint}>
-            普通实物商品的正式支付宝/微信支付尚未开放；debug 隔离模拟交易不影响 M币商品。
+            普通实物商品的正式支付宝/微信支付尚未开放；debug 隔离模拟交易不影响
+            M币商品。
           </p>
           {this.renderDraftDetails()}
           {this.renderDraftImages()}
@@ -842,9 +886,35 @@ export default class HGMerchantCommercePage extends React.Component {
           <details className={styles.pendingPanel}>
             <summary>封禁商品（保留历史订单）</summary>
             <form className={styles.commerceFieldset} onSubmit={this.hgBan}>
-              <label>商品编号<input required maxLength={64} value={this.state.hgBanProduct} onChange={(hgEvent) => this.setState({ hgBanProduct: hgEvent.target.value })} /></label>
-              <label>封禁原因<input required maxLength={256} value={this.state.hgBanReason} onChange={(hgEvent) => this.setState({ hgBanReason: hgEvent.target.value })} /></label>
-              <button type="submit" className={styles.btnDanger} disabled={this.state.hgBusy}>封禁商品</button>
+              <label>
+                商品编号
+                <input
+                  required
+                  maxLength={64}
+                  value={this.state.hgBanProduct}
+                  onChange={(hgEvent) =>
+                    this.setState({ hgBanProduct: hgEvent.target.value })
+                  }
+                />
+              </label>
+              <label>
+                封禁原因
+                <input
+                  required
+                  maxLength={256}
+                  value={this.state.hgBanReason}
+                  onChange={(hgEvent) =>
+                    this.setState({ hgBanReason: hgEvent.target.value })
+                  }
+                />
+              </label>
+              <button
+                type="submit"
+                className={styles.btnDanger}
+                disabled={this.state.hgBusy}
+              >
+                封禁商品
+              </button>
             </form>
           </details>
           {this.state.hgPending.length ? (
@@ -871,19 +941,28 @@ export default class HGMerchantCommercePage extends React.Component {
                       </p>
                       <h4>{this.state.hgReviewDetail.title}</h4>
                       <p>{this.state.hgReviewDetail.subtitle}</p>
-                       <p className={styles.commerceDescription}>
-                         {this.state.hgReviewDetail.description}
-                       </p>
-                       {this.state.hgReviewDetail.attributeDisplay?.map((hgAttr) => <p key={hgAttr.name}>{hgAttr.name}：{hgAttr.values.join("、")}{hgAttr.unit ? ` ${hgAttr.unit}` : ""}</p>)}
+                      <p className={styles.commerceDescription}>
+                        {this.state.hgReviewDetail.description}
+                      </p>
+                      {this.state.hgReviewDetail.attributeDisplay?.map(
+                        (hgAttr) => (
+                          <p key={hgAttr.name}>
+                            {hgAttr.name}：{hgAttr.values.join("、")}
+                            {hgAttr.unit ? ` ${hgAttr.unit}` : ""}
+                          </p>
+                        )
+                      )}
                       <div className={styles.imgGrid}>
-                        {(this.state.hgReviewDetail.imageURLs || []).map((hgURL) => (
-                          <img
-                            key={hgURL}
-                            className={styles.editThumb}
-                            src={normalizeVideoCoverUrl(hgURL)}
-                            alt="待审商品展示图"
-                          />
-                        ))}
+                        {(this.state.hgReviewDetail.imageURLs || []).map(
+                          (hgURL) => (
+                            <img
+                              key={hgURL}
+                              className={styles.editThumb}
+                              src={normalizeVideoCoverUrl(hgURL)}
+                              alt="待审商品展示图"
+                            />
+                          )
+                        )}
                       </div>
                       <ul>
                         {(this.state.hgReviewDetail.skus || []).map((hgSKU) => (
@@ -977,15 +1056,38 @@ export default class HGMerchantCommercePage extends React.Component {
             {hgMerchant?.shopName && (
               <span className={styles.headSmall}>{hgMerchant.shopName}</span>
             )}
-            {hgMerchant?.status === 1 && <Link className={styles.btnGhost} to={hgCommercePublishURL()}>新增商品</Link>}
-            {hgMerchant?.status === 1 && <button type="button" className={styles.btnGhost} aria-expanded={this.state.hgShowPlans} onClick={() => this.setState({ hgShowPlans: !this.state.hgShowPlans })}>会员权益方案</button>}
+            {hgMerchant?.status === 1 && (
+              <Link className={styles.btnGhost} to={hgCommercePublishURL()}>
+                新增商品
+              </Link>
+            )}
+            {hgMerchant?.status === 1 && this.props.hgMembershipPlansURL && (
+              <Link
+                className={styles.btnGhost}
+                to={this.props.hgMembershipPlansURL}
+              >
+                会员权益方案
+              </Link>
+            )}
           </div>
           <p className={styles.desc}>
-            与 M币商品及旧 debug 模拟商城独立；正式人民币付款仍未开放，debug 可在独立测试工作台验证模拟交易。
+            与 M币商品及旧 debug 模拟商城独立；正式人民币付款仍未开放，debug
+            可在独立测试工作台验证模拟交易。
           </p>
-          {import.meta.env.MODE === "debug" && <p><Link to={ROUTE_PATH.COMMERCE_DEBUG_TRADE}>打开隔离模拟交易工作台（库存盘点 / 本店发货）</Link></p>}
-          {["pre", "release"].includes(import.meta.env.MODE) && <p><Link to={`${ROUTE_PATH.COMMERCE_CHECKOUT}?view=seller`}>本店正式订单与发货</Link></p>}
-          {this.state.hgShowPlans && hgMerchant?.status === 1 && <HGCommerceMembershipPlans hgOnClose={() => this.setState({ hgShowPlans: false })} />}
+          {import.meta.env.MODE === "debug" && (
+            <p>
+              <Link to={ROUTE_PATH.COMMERCE_DEBUG_TRADE}>
+                打开隔离模拟交易工作台（库存盘点 / 本店发货）
+              </Link>
+            </p>
+          )}
+          {["pre", "release"].includes(import.meta.env.MODE) && (
+            <p>
+              <Link to={`${ROUTE_PATH.COMMERCE_CHECKOUT}?view=seller`}>
+                本店正式订单与发货
+              </Link>
+            </p>
+          )}
           {hgLoading ? (
             <p role="status" className={styles.loading}>
               正在加载商家商品...
@@ -1019,11 +1121,7 @@ export default class HGMerchantCommercePage extends React.Component {
                   清除
                 </button>
               </form>
-              <div className={styles.grid}>
-                {(hgFound ? [hgFound] : hgProducts).map((hgItem) =>
-                  this.renderCard(hgItem)
-                )}
-              </div>
+              {this.renderProductCollection(hgFound ? [hgFound] : hgProducts)}
               {!hgFound && this.state.hgNext && (
                 <button
                   type="button"
@@ -1040,10 +1138,20 @@ export default class HGMerchantCommercePage extends React.Component {
                 </div>
               )}
               {this.state.hgEditing && this.renderDraft()}
-              {hgOfferProduct && <HGCommerceOfferEditor key={hgOfferProduct.productId} hgProductId={hgOfferProduct.productId} hgMembership={hgOfferProduct.productType === "MEMBERSHIP_CARD"} hgOnClose={() => this.setState({ hgOfferProduct: null })} hgOnUpdate={() => {
-                this.setState({ hgFound: null });
-                void this.hgLoadMine();
-              }} />}
+              {hgOfferProduct && (
+                <HGCommerceOfferEditor
+                  key={hgOfferProduct.productId}
+                  hgProductId={hgOfferProduct.productId}
+                  hgMembership={
+                    hgOfferProduct.productType === "MEMBERSHIP_CARD"
+                  }
+                  hgOnClose={() => this.setState({ hgOfferProduct: null })}
+                  hgOnUpdate={() => {
+                    this.setState({ hgFound: null });
+                    void this.hgLoadMine();
+                  }}
+                />
+              )}
               {!!hgUnused.length && (
                 <section className={styles.sectionCard}>
                   <div className={styles.sectionHead}>

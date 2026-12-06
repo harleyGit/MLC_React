@@ -88,7 +88,8 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
     const hgLegacyFile = hgChange.target?.files?.[0] || null; // 兼容既有直接调用和渐进迁移场景。
     if (hgChange.target) hgChange.target.value = "";
     const hgFile = hgItem?.originFileObj || hgLegacyFile; // 服务端已有图片没有本地 File。
-    if (hgLegacyFile && this.hgBeforeChooseImage(hgLegacyFile) === false) return;
+    if (hgLegacyFile && this.hgBeforeChooseImage(hgLegacyFile) === false)
+      return;
     if (!hgFile) {
       if (this.state.hgPreview) URL.revokeObjectURL(this.state.hgPreview);
       this.setState({ hgFile: null, hgPreview: "" });
@@ -213,16 +214,16 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
           },
         ]
       : hgImageURL
-        ? [
-            {
-              uid: "category-uploaded-image",
-              name: "已上传类目图片",
-              status: "done",
-              type: "image/*",
-              url: normalizeVideoCoverUrl(hgImageURL),
-            },
-          ]
-        : []; // 受控照片墙列表，本地选择与服务端资产最多展示其一。
+      ? [
+          {
+            uid: "category-uploaded-image",
+            name: "已上传类目图片",
+            status: "done",
+            type: "image/*",
+            url: normalizeVideoCoverUrl(hgImageURL),
+          },
+        ]
+      : []; // 受控照片墙列表，本地选择与服务端资产最多展示其一。
     return (
       <div className={styles.field}>
         <label htmlFor="category-image">
@@ -351,11 +352,13 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
                   }
                 >
                   <option value="">一级类目（无上级）</option>
-                  {this.state.hgAdminCategories.filter((hgItem) => hgItem.depth < 5 && !hgItem.regulated).map((hgItem) => (
-                    <option key={hgItem.categoryId} value={hgItem.categoryId}>
-                      {hgItem.name}（ID: {hgItem.categoryId}）
-                    </option>
-                  ))}
+                  {this.state.hgAdminCategories
+                    .filter((hgItem) => hgItem.depth < 5 && !hgItem.regulated)
+                    .map((hgItem) => (
+                      <option key={hgItem.categoryId} value={hgItem.categoryId}>
+                        {hgItem.name}（ID: {hgItem.categoryId}）
+                      </option>
+                    ))}
                 </select>
                 <p className={styles.fieldHint}>
                   选择已有类目则创建其子类目；选「一级类目」则不设上级。

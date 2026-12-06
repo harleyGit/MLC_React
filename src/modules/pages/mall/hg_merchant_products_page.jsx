@@ -2,14 +2,19 @@
  * @Description: 个人中心「商家中心 → 我的商品」页面：本店商品列表、资料修改、补图与归档。
  */
 import React from "react";
+import { Link } from "react-router-dom";
+import HGCollectionView from "../../../components/hg_collection_view/hg_collection_view.jsx";
+import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
+import { hgBuildSubMenuUrl } from "../../../components/hg_navigation/hg_sub_nav.js";
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
+import { USER_CENTER_MENU_KEYS } from "../user/user_center/hg_user_center_vm.jsx";
 import { HGFormatCoin } from "./hg_mall_amount.js";
 import HGMallVM from "./hg_mall_vm.js";
 import styles from "./hg_merchant_center.module.css";
 
 /**
  * 我的商品管理页。
- * 职责：读取本人有界商品列表与按编号精确查找，提交资料修改、补图与归档申请。
+ * 职责：读取本人有界商品列表与按编号精确查找，打开资料编辑页，提交补图与归档申请。
  * 约束：组合模式（商家工作台）注入 hgMerchant 快照；独立挂载时自行读取商家状态，
  *       未获批商家只展示入驻引导，不发起商品列表请求。
  */
@@ -25,8 +30,6 @@ export default class HGMerchantProductsPage extends React.Component {
     hgSearching: false, // 单件商品查找请求状态，防止重复提交。
     hgFoundProduct: null, // 查找命中结果；null 表示没有进行有效查找。
     hgLoading: false, // 列表读取中；尚未获取时不显示空态。
-    hgEditProductId: "", // 当前编辑文字信息的已上架商品 ID；空为未编辑。
-    hgEditForm: { title: "", summary: "", description: "" }, // 待审文字资料副本；不覆盖公开商品。
     hgMediaProductId: "", // 当前准备补图的本人已上架商品 ID；空表示未选择商品。
     hgMediaFiles: [], // 当前补图选中的文件，最多5张；仅保存在页面内。
     hgMediaPreviews: [], // 补图的本地 blob URL，与 hgMediaFiles 同序；不作为发布地址。
@@ -126,18 +129,6 @@ export default class HGMerchantProductsPage extends React.Component {
     }
   };
 
-  /** 文字变更提交审核，保留旧商品展示直到其他审核员批准。 */
-  hgSubmitEdit = (hgEvent) => {
-    hgEvent.preventDefault();
-    this.hgWrite(async () => {
-      await HGMallVM.stageEdit({
-        productId: this.state.hgEditProductId,
-        ...this.state.hgEditForm,
-      });
-      if (this.hgMounted) this.setState({ hgEditProductId: "" });
-    }, "商品资料修改已提交审核，审核前原资料继续展示");
-  };
-
   /** 商品归档是受限单行软删除；现有订单仍按交易快照履约。 */
   hgArchiveProduct = (hgProductId) => {
     if (
@@ -154,15 +145,11 @@ export default class HGMerchantProductsPage extends React.Component {
             hgState.hgFoundProduct?.productId === hgProductId
               ? { ...hgState.hgFoundProduct, lifecycleStatus: 2 }
               : hgState.hgFoundProduct,
-          hgEditProductId:
-            hgState.hgEditProductId === hgProductId
-              ? ""
-              : hgState.hgEditProductId,
         }));
     }, "商品已归档，不再进入公开目录");
   };
 
-  /** 写操作门闩：归档、资料修改与补图提交共用；成功后刷新当前游标页。 */
+  /** 写操作门闩：归档与补图提交共用；成功后刷新当前游标页。 */
   hgWrite = async (hgAction, hgSuccess) => {
     if (this.hgWriteFlight) return;
     this.hgWriteFlight = true;
@@ -224,8 +211,7 @@ export default class HGMerchantProductsPage extends React.Component {
         const hgResult = await HGMallVM.uploadImage(hgMediaFiles[hgIndex]);
         if (!hgResult?.imageURL) throw new Error("图片上传响应异常，请重试");
         hgURLs.push(hgResult.imageURL);
-        if (this.hgMounted)
-          this.setState({ hgMediaURLs: [...hgURLs] });
+        if (this.hgMounted) this.setState({ hgMediaURLs: [...hgURLs] });
       }
       await HGMallVM.stageMedia(hgMediaProductId, hgURLs);
       if (this.hgMounted) {
@@ -303,7 +289,7 @@ export default class HGMerchantProductsPage extends React.Component {
     });
   };
 
-  /** 明确放弃补图时逐张清理已上传的临时资产；清理失败的记录可在「新增商品」的未使用图片中手动处理。 */
+  /** 明确放弃补图时逐张清理已上传的临时资产；清理失败可在「新增 M 币商品」中手动处理。 */
   hgDiscardMedia = async () => {
     if (this.hgWriteFlight) return;
     this.hgWriteFlight = true;
@@ -325,9 +311,16 @@ export default class HGMerchantProductsPage extends React.Component {
           this.hgReleasePreviews(hgMediaPreviews.slice(hgDeleted));
         this.setState({
           hgBusy: false,
-          hgMediaProductId: hgDeleted === hgMediaURLs.length ? "" : this.state.hgMediaProductId,
-          hgMediaFiles: hgDeleted === hgMediaURLs.length ? [] : hgMediaFiles.slice(hgDeleted),
-          hgMediaPreviews: hgDeleted === hgMediaURLs.length ? [] : hgMediaPreviews.slice(hgDeleted),
+          hgMediaProductId:
+            hgDeleted === hgMediaURLs.length ? "" : this.state.hgMediaProductId,
+          hgMediaFiles:
+            hgDeleted === hgMediaURLs.length
+              ? []
+              : hgMediaFiles.slice(hgDeleted),
+          hgMediaPreviews:
+            hgDeleted === hgMediaURLs.length
+              ? []
+              : hgMediaPreviews.slice(hgDeleted),
           hgMediaURLs: hgMediaURLs.slice(hgDeleted),
         });
       }
@@ -341,7 +334,6 @@ export default class HGMerchantProductsPage extends React.Component {
       hgMediaProductId: hgProductId,
       hgMediaFiles: [],
       hgMediaPreviews: [],
-      hgEditProductId: "",
     });
   };
 
@@ -390,7 +382,11 @@ export default class HGMerchantProductsPage extends React.Component {
             placeholder="按商品编号查找，例如 PRD_..."
             aria-label="按商品编号查找"
             onChange={(hgEvent) => {
-              this.setState({ hgQuery: hgEvent.target.value, hgSearching: false, hgFoundProduct: null });
+              this.setState({
+                hgQuery: hgEvent.target.value,
+                hgSearching: false,
+                hgFoundProduct: null,
+              });
               this.hgSearchSeq += 1;
             }}
           />
@@ -404,7 +400,12 @@ export default class HGMerchantProductsPage extends React.Component {
           disabled={hgLoading}
           onClick={() => {
             this.hgSearchSeq += 1;
-            this.setState({ hgQuery: "", hgSearching: false, hgFoundProduct: null, hgError: "" });
+            this.setState({
+              hgQuery: "",
+              hgSearching: false,
+              hgFoundProduct: null,
+              hgError: "",
+            });
           }}
         >
           清除查询
@@ -413,6 +414,24 @@ export default class HGMerchantProductsPage extends React.Component {
           <span className={styles.headSmall}>当前仅展示命中结果</span>
         )}
       </div>
+    );
+  }
+
+  /** 已上传但未提交的补图需要先处理，不能从这里切换到独立编辑页。 */
+  renderEditAction(hgProductId) {
+    const hgClassName = `${styles.btnGhost} ${styles.btnSmall}`; // 链接和不可用按钮沿用同一操作样式。
+    if (this.state.hgBusy || this.state.hgMediaURLs.length) {
+      return <button type="button" className={hgClassName} disabled>编辑资料</button>;
+    }
+    return (
+      <Link
+        className={hgClassName}
+        to={hgBuildSubMenuUrl(ROUTE_PATH.USER_CENTER, USER_CENTER_MENU_KEYS.MERCHANT_COIN_EDIT, {
+          productId: hgProductId,
+        })}
+      >
+        编辑资料
+      </Link>
     );
   }
 
@@ -451,32 +470,13 @@ export default class HGMerchantProductsPage extends React.Component {
           <div className={styles.actions}>
             {hgItem.lifecycleStatus === 1 && hgItem.status === 1 && (
               <>
-                <button
-                  type="button"
-                  className={`${styles.btnGhost} ${styles.btnSmall}`}
-                  disabled={hgBusy || !!this.state.hgMediaURLs.length}
-                  onClick={() => {
-                    this.hgCloseMedia();
-                    this.setState({
-                      hgEditProductId: hgItem.productId,
-                      hgEditForm: {
-                        title: hgItem.title,
-                        summary: hgItem.summary,
-                        description: hgItem.description || "",
-                      },
-                    });
-                  }}
-                >
-                  编辑资料
-                </button>
+                {this.renderEditAction(hgItem.productId)}
                 {(hgItem.imageURLs?.length || 0) < 5 && (
                   <button
                     type="button"
                     className={`${styles.btnGhost} ${styles.btnSmall}`}
                     disabled={hgBusy || !!this.state.hgMediaURLs.length}
-                    onClick={() =>
-                      this.hgChooseMediaProduct(hgItem.productId)
-                    }
+                    onClick={() => this.hgChooseMediaProduct(hgItem.productId)}
                   >
                     增添图片
                   </button>
@@ -506,6 +506,24 @@ export default class HGMerchantProductsPage extends React.Component {
           </div>
         </div>
       </article>
+    );
+  }
+
+  /** 自然高度集合承载当前页或精确查询结果；加载、空态与游标仍由页面控制。 */
+  renderProductCollection(hgItems) {
+    if (!hgItems.length) return null;
+    return (
+      <div className={styles.commerceCollection}>
+        <HGCollectionView
+          items={hgItems}
+          getKey={(hgItem) => hgItem.productId}
+          renderCell={(hgItem) => this.renderProductCard(hgItem)}
+          fillHeight={false}
+          align="left"
+          ariaLabel="M 币商品列表"
+          loadedText={null}
+        />
+      </div>
     );
   }
 
@@ -596,138 +614,6 @@ export default class HGMerchantProductsPage extends React.Component {
     );
   }
 
-  /** 编辑资料面板：带商品预览头图、状态徽标与字数统计，文字变更走审核。 */
-  renderEditForm() {
-    if (!this.state.hgEditProductId) return null;
-    const { hgBusy, hgEditForm, hgMine, hgFoundProduct } = this.state;
-    // 编辑中的商品快照：从列表或查找结果中定位，用于头图与状态展示。
-    const hgProduct =
-      hgMine.find((hgItem) => hgItem.productId === this.state.hgEditProductId) ||
-      (hgFoundProduct?.productId === this.state.hgEditProductId
-        ? hgFoundProduct
-        : null);
-    const hgCount = (hgValue, hgMax) => {
-      const hgLen = (hgValue || "").length;
-      return (
-        <span
-          className={`${styles.fieldCount} ${
-            hgLen >= hgMax - 10 ? styles.fieldCountWarn : ""
-          }`}
-        >
-          {hgLen}/{hgMax}
-        </span>
-      );
-    };
-    return (
-      <form className={styles.editPanel} onSubmit={this.hgSubmitEdit}>
-        <div className={styles.editHead}>
-          {hgProduct?.imageURLs?.length ? (
-            <img
-              className={styles.editThumb}
-              src={normalizeVideoCoverUrl(hgProduct.imageURLs[0])}
-              alt={`${hgProduct.title} 封面`}
-            />
-          ) : (
-            <div className={`${styles.editThumb} ${styles.coverEmpty}`} />
-          )}
-          <div className={styles.editHeadInfo}>
-            <h3>{hgProduct?.title || "编辑商品资料"}</h3>
-            <span className={styles.productNo}>{this.state.hgEditProductId}</span>
-            <div className={styles.editStatusLine}>
-              {hgProduct && (
-                <span
-                  className={`${styles.badge} ${
-                    this.hgStatusBadge(hgProduct).className
-                  }`}
-                >
-                  {this.hgStatusBadge(hgProduct).label}
-                </span>
-              )}
-              <span className={styles.formHint}>
-                价格、库存与订单快照不会改变
-              </span>
-            </div>
-          </div>
-        </div>
-        <p className={styles.formHint}>
-          审核通过前，商品沿用当前公开资料；修改内容经管理员审核后才对外展示。
-        </p>
-        <div className={styles.field}>
-          <span className={styles.fieldLabel}>
-            <span>
-              商品名称<span className={styles.req}>*</span>
-            </span>
-            {hgCount(hgEditForm.title, 128)}
-          </span>
-          <input
-            required
-            maxLength={128}
-            value={hgEditForm.title}
-            onChange={(hgEvent) =>
-              this.setState((hgState) => ({
-                hgEditForm: {
-                  ...hgState.hgEditForm,
-                  title: hgEvent.target.value,
-                },
-              }))
-            }
-          />
-        </div>
-        <div className={styles.field}>
-          <span className={styles.fieldLabel}>
-            <span>
-              简介<span className={styles.req}>*</span>
-            </span>
-            {hgCount(hgEditForm.summary, 512)}
-          </span>
-          <textarea
-            required
-            maxLength={512}
-            value={hgEditForm.summary}
-            onChange={(hgEvent) =>
-              this.setState((hgState) => ({
-                hgEditForm: {
-                  ...hgState.hgEditForm,
-                  summary: hgEvent.target.value,
-                },
-              }))
-            }
-          />
-        </div>
-        <div className={styles.field}>
-          <span className={styles.fieldLabel}>
-            <span>商品介绍</span>
-            {hgCount(hgEditForm.description, 4096)}
-          </span>
-          <textarea
-            maxLength={4096}
-            value={hgEditForm.description}
-            onChange={(hgEvent) =>
-              this.setState((hgState) => ({
-                hgEditForm: {
-                  ...hgState.hgEditForm,
-                  description: hgEvent.target.value,
-                },
-              }))
-            }
-          />
-        </div>
-        <div className={styles.actions}>
-          <button type="submit" className={styles.btn} disabled={hgBusy}>
-            提交修改审核
-          </button>
-          <button
-            type="button"
-            className={styles.btnGhost}
-            onClick={() => this.setState({ hgEditProductId: "" })}
-          >
-            取消
-          </button>
-        </div>
-      </form>
-    );
-  }
-
   /** 补图表单：仅本人已上架商品可补图；审核期间原商品保持上架。 */
   renderMediaForm() {
     if (!this.state.hgMediaProductId) return null;
@@ -739,8 +625,8 @@ export default class HGMerchantProductsPage extends React.Component {
           仅本人已上架商品可补图；审核期间原商品保持上架，图片审核通过后出现在目录和详情。
         </p>
         <label>
-          选择图片（按住 Command/Ctrl 或 Shift 可多选；已选 {hgMediaFiles.length}{" "}
-          张，总计最多5张）
+          选择图片（按住 Command/Ctrl 或 Shift 可多选；已选{" "}
+          {hgMediaFiles.length} 张，总计最多5张）
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
@@ -759,7 +645,11 @@ export default class HGMerchantProductsPage extends React.Component {
           !!this.state.hgMediaURLs.length
         )}
         <div className={styles.actions}>
-          <button type="submit" className={styles.btn} disabled={hgBusy || !hgMediaFiles.length}>
+          <button
+            type="submit"
+            className={styles.btn}
+            disabled={hgBusy || !hgMediaFiles.length}
+          >
             提交补图审核
           </button>
           <button
@@ -820,9 +710,7 @@ export default class HGMerchantProductsPage extends React.Component {
             </p>
           ) : hgMerchant?.status === 1 ? (
             <>
-              <form onSubmit={this.hgFindProduct}>
-                {this.renderToolbar()}
-              </form>
+              <form onSubmit={this.hgFindProduct}>{this.renderToolbar()}</form>
               {hgLoading && (
                 <p role="status" className={styles.loading}>
                   正在加载本人商品...
@@ -831,21 +719,20 @@ export default class HGMerchantProductsPage extends React.Component {
               {!hgLoading && !hgItems.length && (
                 <div className={styles.empty}>
                   <strong>当前页暂无商品</strong>
-                  <span>可前往「新增商品」发布第一个商品。</span>
+                  <span>可前往「新增 M 币商品」发布第一个商品。</span>
                 </div>
               )}
-              <div className={styles.grid}>
-                {hgItems.map((hgItem) => this.renderProductCard(hgItem))}
-              </div>
+              {this.renderProductCollection(hgItems)}
               {this.renderPendingMediaPanel()}
               {!hgFoundProduct && this.renderPager()}
-              {this.renderEditForm()}
               {this.renderMediaForm()}
             </>
           ) : (
             <div className={styles.empty}>
               <strong>尚未开通商家权限</strong>
-              <span>完成「商家入驻申请」并通过审核后，即可在这里管理商品。</span>
+              <span>
+                完成「商家入驻申请」并通过审核后，即可在这里管理商品。
+              </span>
             </div>
           )}
         </section>

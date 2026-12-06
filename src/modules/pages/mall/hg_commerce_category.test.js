@@ -1,8 +1,8 @@
-import assert from "node:assert/strict";
-import test from "node:test";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import { transformSync } from "@swc/core";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
 import React from "react";
 
 // Link 与 HGTable 的测试替身：只承载 props 断言，不渲染真实 DOM。
@@ -14,7 +14,10 @@ const HGTestIcon = () => null; // 页面图片空态的图标替身，用于核�
 const { ROUTE_PATH } = (() => {
   const hgModule = { exports: {} };
   const hgSource = readFileSync(
-    new URL("../../../components/hg_navigation/hg_route_path.jsx", import.meta.url),
+    new URL(
+      "../../../components/hg_navigation/hg_route_path.jsx",
+      import.meta.url
+    ),
     "utf8"
   );
   const hgCode = transformSync(hgSource, {
@@ -22,7 +25,11 @@ const { ROUTE_PATH } = (() => {
     jsc: { parser: { syntax: "ecmascript", jsx: true }, target: "es2022" },
     module: { type: "commonjs" },
   }).code;
-  runInNewContext(hgCode, { module: hgModule, exports: hgModule.exports, require: () => ({}) });
+  runInNewContext(hgCode, {
+    module: hgModule,
+    exports: hgModule.exports,
+    require: () => ({}),
+  });
   return hgModule.exports;
 })();
 
@@ -30,8 +37,10 @@ const { ROUTE_PATH } = (() => {
 function hgPage(hgSourceName, hgCommerce, hgLegacy = {}) {
   const hgModule = { exports: {} };
   // Node VM 不支持 import.meta；页面中的 Vite 环境判断以 debug 常量替换，仅影响测试转换。
-  const hgSource = readFileSync(new URL(`./${hgSourceName}`, import.meta.url), "utf8")
-    .replace(/import\.meta\.env\.MODE/g, '"debug"');
+  const hgSource = readFileSync(
+    new URL(`./${hgSourceName}`, import.meta.url),
+    "utf8"
+  ).replace(/import\.meta\.env\.MODE/g, '"debug"');
   const hgCode = transformSync(hgSource, {
     filename: hgSourceName,
     jsc: { parser: { syntax: "ecmascript", jsx: true }, target: "es2022" },
@@ -72,7 +81,9 @@ function hgPage(hgSourceName, hgCommerce, hgLegacy = {}) {
   hgInstance.setState = (hgUpdate) => {
     hgInstance.state = {
       ...hgInstance.state,
-      ...(typeof hgUpdate === "function" ? hgUpdate(hgInstance.state) : hgUpdate),
+      ...(typeof hgUpdate === "function"
+        ? hgUpdate(hgInstance.state)
+        : hgUpdate),
     };
   };
   hgInstance.hgMounted = true;
@@ -82,7 +93,10 @@ function hgPage(hgSourceName, hgCommerce, hgLegacy = {}) {
 /** 加载真实商城 VM，并替换网络层以核对原始二进制上传协议。 */
 function hgCommerceVM(hgPost) {
   const hgModule = { exports: {} };
-  const hgSource = readFileSync(new URL("./hg_commerce_vm.js", import.meta.url), "utf8");
+  const hgSource = readFileSync(
+    new URL("./hg_commerce_vm.js", import.meta.url),
+    "utf8"
+  );
   const hgCode = transformSync(hgSource, {
     filename: "hg_commerce_vm.js",
     jsc: { parser: { syntax: "ecmascript" }, target: "es2022" },
@@ -98,7 +112,9 @@ function hgCommerceVM(hgPost) {
         return { default: { post: hgPost }, __esModule: true };
       if (hgDependency.endsWith("hg_api_constants.jsx"))
         return {
-          HGMANAGER_API: { COMMERCE_CATEGORY_IMAGE: "/api/v1/commerce/admin/categories/images" },
+          HGMANAGER_API: {
+            COMMERCE_CATEGORY_IMAGE: "/api/v1/commerce/admin/categories/images",
+          },
           __esModule: true,
         };
       return {};
@@ -127,11 +143,13 @@ function hgFindElement(hgNode, hgType) {
 function hgCollectLinks(hgNode, hgOut = []) {
   if (!hgNode || typeof hgNode !== "object") return hgOut;
   if (React.isValidElement(hgNode)) {
-    if (hgNode.type === HGTestLink) hgOut.push({ to: hgNode.props.to, text: String(hgNode.props.children) });
+    if (hgNode.type === HGTestLink)
+      hgOut.push({ to: hgNode.props.to, text: String(hgNode.props.children) });
     hgCollectLinks(hgNode.props?.children, hgOut);
     return hgOut;
   }
-  if (Array.isArray(hgNode)) hgNode.forEach((hgChild) => hgCollectLinks(hgChild, hgOut));
+  if (Array.isArray(hgNode))
+    hgNode.forEach((hgChild) => hgCollectLinks(hgChild, hgOut));
   return hgOut;
 }
 
@@ -154,12 +172,20 @@ function hgCollectText(hgNode, hgOut = []) {
 
 const HG_CATEGORIES = [
   { categoryId: "11", name: "数码", depth: 1 },
-  { categoryId: "12", parentId: "11", name: "手机", depth: 2, imageURL: "/old.png" },
+  {
+    categoryId: "12",
+    parentId: "11",
+    name: "手机",
+    depth: 2,
+    imageURL: "/old.png",
+  },
 ];
 
 test("类目图片为空时显示可访问的图片占位图标，有图时仍显示原缩略图", () => {
   const hgInstance = hgPage("hg_commerce_category_page.jsx", {});
-  const hgImageColumn = hgInstance.hgColumns().find((hgColumn) => hgColumn.dataIndex === "imageURL");
+  const hgImageColumn = hgInstance
+    .hgColumns()
+    .find((hgColumn) => hgColumn.dataIndex === "imageURL");
   const hgEmpty = hgImageColumn.render(null);
   assert.equal(hgEmpty.type, "span");
   assert.equal(hgEmpty.props.role, "img");
@@ -173,14 +199,22 @@ test("类目图片为空时显示可访问的图片占位图标，有图时仍�
   assert.equal(hgImage.props.alt, "类目图片");
   assert.equal(hgFindElement(hgImage, HGTestIcon), null);
 
-  const hgCSS = readFileSync(new URL("./hg_merchant_center.module.css", import.meta.url), "utf8"); // Node 无布局引擎，核对占位与原缩略图的显式尺寸。
+  const hgCSS = readFileSync(
+    new URL("./hg_merchant_center.module.css", import.meta.url),
+    "utf8"
+  ); // Node 无布局引擎，核对占位与原缩略图的显式尺寸。
   const hgThumbStyle = hgCSS.match(/\.editThumb\s*\{([^}]*)\}/)?.[1];
-  const hgPlaceholderStyle = hgCSS.match(/\.categoryImagePlaceholder\s*\{([^}]*)\}/)?.[1];
+  const hgPlaceholderStyle = hgCSS.match(
+    /\.categoryImagePlaceholder\s*\{([^}]*)\}/
+  )?.[1];
   for (const hgStyle of [hgThumbStyle, hgPlaceholderStyle]) {
     assert.match(hgStyle, /width:\s*72px;/);
     assert.match(hgStyle, /height:\s*72px;/);
   }
-  assert.match(hgCSS, /\.categoryImagePlaceholder\s+\.categoryImagePlaceholderIcon\s*\{[^}]*font-size:\s*72px;/);
+  assert.match(
+    hgCSS,
+    /\.categoryImagePlaceholder\s+\.categoryImagePlaceholderIcon\s*\{[^}]*font-size:\s*72px;/
+  );
 });
 
 test("类目图片以 API Guard 约定的原始二进制类型上传", async () => {
@@ -192,13 +226,24 @@ test("类目图片以 API Guard 约定的原始二进制类型上传", async () 
   const hgFile = { type: "image/png", size: 1024 };
   await HGCommerceVM.uploadCategoryImage(hgFile);
   assert.equal(hgCalls.length, 1);
-  assert.equal(hgCalls[0][0], "/api/v1/commerce/admin/categories/images?ext=png");
+  assert.equal(
+    hgCalls[0][0],
+    "/api/v1/commerce/admin/categories/images?ext=png"
+  );
   assert.equal(hgCalls[0][1], hgFile);
-  assert.equal(hgCalls[0][2].headers["Content-Type"], "application/octet-stream");
+  assert.equal(
+    hgCalls[0][2].headers["Content-Type"],
+    "application/octet-stream"
+  );
 });
 
 test("类目列表加载服务端数据并按审核权渲染管理入口", async () => {
-  const hgCommerce = { adminCategoryTree: async () => HG_CATEGORIES, categories: async () => { throw new Error("不应调用商家接口"); } };
+  const hgCommerce = {
+    adminCategoryTree: async () => HG_CATEGORIES,
+    categories: async () => {
+      throw new Error("不应调用商家接口");
+    },
+  };
   const hgInstance = hgPage("hg_commerce_category_page.jsx", hgCommerce, {
     reviewAccess: async () => ({ canReview: true }),
   });
@@ -210,39 +255,95 @@ test("类目列表加载服务端数据并按审核权渲染管理入口", async
   const hgRendered = hgInstance.render();
   let hgTable = hgFindElement(hgRendered, HGTestTable);
   assert.ok(hgTable, "列表页必须渲染 HGTable 组件");
-  assert.equal(hgTable.props.rowHover, false, "类目父子行在鼠标悬浮时保留分组底色");
+  assert.equal(
+    hgTable.props.rowHover,
+    false,
+    "类目父子行在鼠标悬浮时保留分组底色"
+  );
   assert.deepEqual(
     Array.from(hgTable.props.dataSource, (hgItem) => hgItem.categoryId),
-    ["11", "12"]
+    ["11"],
+    "默认只展示一级类目，子类目收起"
   );
   assert.equal(hgTable.props.pagination.total, 1, "父子类目共占一个分页名额");
-  assert.equal(hgTable.props.dataSource[1].hgTreeLevel, 1);
   assert.equal(hgTable.props.dataSource[0].hgHasChildren, true);
-  assert.deepEqual(Array.from(hgTable.props.dataSource, hgTable.props.getRowStripeIndex), [0, 0], "子行沿用父行的背景组");
   assert.equal(hgTable.props.columns.length, 5, "不为展开按钮增设独立列");
-  assert.ok(hgTable.props.columns.every((hgColumn) => hgColumn.width == null && hgColumn.minWidth == null), "所有类目列等分宽度，不单独拉伸操作列");
-  assert.equal(hgFindElement(hgTable.props.columns[0].render("12", hgTable.props.dataSource[1]), "button"), null, "叶子节点不渲染按钮");
-  assert.equal(hgFindElement(hgTable.props.columns[0].render("11", hgTable.props.dataSource[0]), "button"), null, "首列只展示 ID");
-  assert.equal(hgTable.props.renderRowAction(hgTable.props.dataSource[1]), null, "叶子节点不渲染行尾按钮");
+  assert.ok(
+    hgTable.props.columns.every(
+      (hgColumn) => hgColumn.width == null && hgColumn.minWidth == null
+    ),
+    "所有类目列等分宽度，不单独拉伸操作列"
+  );
+  assert.equal(
+    hgFindElement(
+      hgTable.props.columns[0].render("11", hgTable.props.dataSource[0]),
+      "button"
+    ),
+    null,
+    "首列只展示 ID"
+  );
   const hgToggle = hgTable.props.renderRowAction(hgTable.props.dataSource[0]); // 父节点按钮由表格定位在整行末尾。
   const hgIcon = hgFindElement(hgToggle, "svg"); // 箭头使用固定尺寸的矢量图，不依赖字体字形大小。
   assert.equal(hgIcon.props.width, "20");
   assert.equal(hgIcon.props.height, "20");
-  assert.equal(hgToggle.props["aria-expanded"], true);
+  assert.equal(
+    hgToggle.props["aria-expanded"],
+    false,
+    "默认收起时按钮状态为未展开"
+  );
   hgToggle.props.onClick();
   hgTable = hgFindElement(hgInstance.render(), HGTestTable);
-  assert.deepEqual(Array.from(hgTable.props.dataSource, (hgItem) => hgItem.categoryId), ["11"]);
-  assert.equal(hgTable.props.getRowStripeIndex(hgTable.props.dataSource[0]), 0, "收起后父行底色不变");
-  assert.equal(hgTable.props.renderRowAction(hgTable.props.dataSource[0]).props["aria-expanded"], false);
+  assert.deepEqual(
+    Array.from(hgTable.props.dataSource, (hgItem) => hgItem.categoryId),
+    ["11", "12"],
+    "点击箭头后追加子类目"
+  );
+  assert.equal(hgTable.props.dataSource[1].hgTreeLevel, 1);
+  assert.deepEqual(
+    Array.from(hgTable.props.dataSource, hgTable.props.getRowStripeIndex),
+    [0, 0],
+    "子行沿用父行的背景组"
+  );
+  assert.equal(
+    hgFindElement(
+      hgTable.props.columns[0].render("12", hgTable.props.dataSource[1]),
+      "button"
+    ),
+    null,
+    "叶子节点不渲染按钮"
+  );
+  assert.equal(
+    hgTable.props.renderRowAction(hgTable.props.dataSource[1]),
+    null,
+    "叶子节点不渲染行尾按钮"
+  );
+  assert.equal(
+    hgTable.props.renderRowAction(hgTable.props.dataSource[0]).props[
+      "aria-expanded"
+    ],
+    true
+  );
   hgInstance.hgToggleCategory("11");
-  assert.deepEqual(Array.from(hgFindElement(hgInstance.render(), HGTestTable).props.dataSource, (hgItem) => hgItem.categoryId), ["11", "12"]);
+  hgTable = hgFindElement(hgInstance.render(), HGTestTable);
+  assert.deepEqual(
+    Array.from(hgTable.props.dataSource, (hgItem) => hgItem.categoryId),
+    ["11"],
+    "再次切换后收起子行"
+  );
+  assert.equal(
+    hgTable.props.getRowStripeIndex(hgTable.props.dataSource[0]),
+    0,
+    "收起后父行底色不变"
+  );
 
   const hgToolbarLinks = hgCollectLinks(hgInstance.renderToolbar());
   assert.equal(hgToolbarLinks.length, 1);
   assert.equal(hgToolbarLinks[0].text, "新建普通类目");
   assert.equal(hgToolbarLinks[0].to, ROUTE_PATH.COMMERCE_CATEGORY_CREATE);
 
-  const hgActionLinks = hgCollectLinks(hgInstance.renderActions(HG_CATEGORIES[0]));
+  const hgActionLinks = hgCollectLinks(
+    hgInstance.renderActions(HG_CATEGORIES[0])
+  );
   assert.equal(hgActionLinks.length, 2);
   assert.equal(hgActionLinks[0].text, "编辑");
   assert.equal(
@@ -257,11 +358,37 @@ test("类目列表加载服务端数据并按审核权渲染管理入口", async
 });
 
 test("类目 ID 可收缩换行，操作按钮继承表格列的水平对齐", () => {
-  const css = readFileSync(new URL("./hg_merchant_center.module.css", import.meta.url), "utf8"); // Node 无布局引擎，核对自定义内容的对齐规则。
+  const css = readFileSync(
+    new URL("./hg_merchant_center.module.css", import.meta.url),
+    "utf8"
+  ); // Node 无布局引擎，核对自定义内容的对齐规则。
   const treeStyle = css.match(/\.categoryTreeCell\s*\{([^}]*)\}/)?.[1]; // 类目 ID 不应强占整列宽度。
   assert.match(treeStyle, /max-width:\s*100%;/);
   assert.doesNotMatch(treeStyle, /(?:^|;)\s*width:\s*100%/);
   assert.match(css, /\.categoryActions\s*\{[^}]*justify-content:\s*inherit;/);
+});
+
+test("链接形态的主按钮保持白字，管理入口固定在面板右上角", () => {
+  const css = readFileSync(
+    new URL("./hg_merchant_center.module.css", import.meta.url),
+    "utf8"
+  );
+  const hgSource = readFileSync(
+    new URL("./hg_commerce_category_page.jsx", import.meta.url),
+    "utf8"
+  ); // Node 无布局引擎，核对链接色覆盖顺序与工具条定位规则。
+  const hgLinkPrimary = css.match(/\.page a\.btn\s*\{([^}]*)\}/)?.[1]; // `.page a` 优先级高于 `.btn`，必须由更高优先级规则还原白字。
+  assert.match(hgLinkPrimary, /color:\s*white;/);
+  assert.match(
+    css.match(/\.page a\.btnDanger\s*\{([^}]*)\}/)?.[1],
+    /color:\s*#bc273b;/
+  );
+  assert.match(
+    css,
+    /\.categoryToolbar\s*\{[^}]*margin-left:\s*auto;/
+  );
+  assert.match(hgSource, /styles\.head\} \$\{styles\.categoryHead\}/);
+  assert.match(hgSource, /styles\.actions\} \$\{styles\.categoryToolbar\}/);
 });
 
 test("类目树支持三级、孤儿根节点且翻页不拆散父子类目", async () => {
@@ -269,24 +396,60 @@ test("类目树支持三级、孤儿根节点且翻页不拆散父子类目", as
     { categoryId: "child", parentId: "root", name: "二级", depth: 2 },
     { categoryId: "grandchild", parentId: "child", name: "三级", depth: 3 },
     { categoryId: "root", parentId: "", name: "一级", depth: 1 },
-    { categoryId: "orphan", parentId: "disabled", name: "父类目未返回", depth: 2 },
+    {
+      categoryId: "orphan",
+      parentId: "disabled",
+      name: "父类目未返回",
+      depth: 2,
+    },
   ];
-  const hgInstance = hgPage("hg_commerce_category_page.jsx", { adminCategoryTree: async () => hgList }, {
-    reviewAccess: async () => ({ canReview: true }),
-  });
+  const hgInstance = hgPage(
+    "hg_commerce_category_page.jsx",
+    { adminCategoryTree: async () => hgList },
+    {
+      reviewAccess: async () => ({ canReview: true }),
+    }
+  );
   await hgInstance.hgLoad();
   hgInstance.hgHandleTableChange({ current: 1, pageSize: 1 });
   let hgTable = hgFindElement(hgInstance.render(), HGTestTable);
   assert.equal(hgTable.props.pagination.total, 2);
-  assert.deepEqual(Array.from(hgTable.props.dataSource, (hgItem) => hgItem.categoryId), ["root", "child", "grandchild"]);
+  assert.deepEqual(
+    Array.from(hgTable.props.dataSource, (hgItem) => hgItem.categoryId),
+    ["root"],
+    "默认只展示根节点"
+  );
+  hgInstance.hgToggleCategory("root"); // 逐级展开后三级类目才可见。
+  hgInstance.hgToggleCategory("child");
+  hgTable = hgFindElement(hgInstance.render(), HGTestTable);
+  assert.deepEqual(
+    Array.from(hgTable.props.dataSource, (hgItem) => hgItem.categoryId),
+    ["root", "child", "grandchild"]
+  );
   assert.equal(hgTable.props.dataSource[2].hgTreeLevel, 2);
-  assert.deepEqual(Array.from(hgTable.props.dataSource, hgTable.props.getRowStripeIndex), [0, 0, 0], "三级节点仍沿用根节点底色");
+  assert.deepEqual(
+    Array.from(hgTable.props.dataSource, hgTable.props.getRowStripeIndex),
+    [0, 0, 0],
+    "三级节点仍沿用根节点底色"
+  );
   hgInstance.hgHandleTableChange({ current: 2, pageSize: 1 });
   hgTable = hgFindElement(hgInstance.render(), HGTestTable);
-  assert.deepEqual(Array.from(hgTable.props.dataSource, (hgItem) => hgItem.categoryId), ["orphan"]);
-  assert.equal(hgTable.props.getRowStripeIndex(hgTable.props.dataSource[0]), 1, "翻页后仍按根节点顺序交替");
-  const hgOrphanLinks = hgCollectLinks(hgInstance.renderActions(hgTable.props.dataSource[0]));
-  assert.equal(hgOrphanLinks[0].to, ROUTE_PATH.COMMERCE_CATEGORY_EDIT.replace(":categoryId", "orphan"));
+  assert.deepEqual(
+    Array.from(hgTable.props.dataSource, (hgItem) => hgItem.categoryId),
+    ["orphan"]
+  );
+  assert.equal(
+    hgTable.props.getRowStripeIndex(hgTable.props.dataSource[0]),
+    1,
+    "翻页后仍按根节点顺序交替"
+  );
+  const hgOrphanLinks = hgCollectLinks(
+    hgInstance.renderActions(hgTable.props.dataSource[0])
+  );
+  assert.equal(
+    hgOrphanLinks[0].to,
+    ROUTE_PATH.COMMERCE_CATEGORY_EDIT.replace(":categoryId", "orphan")
+  );
 });
 
 test("类目列表前端分页：按页切片、回传页码并收敛越界页", async () => {
@@ -295,7 +458,12 @@ test("类目列表前端分页：按页切片、回传页码并收敛越界页",
     name: `类目${hgIndex + 1}`,
     depth: 1,
   }));
-  const hgCommerce = { adminCategoryTree: async () => hgList, categories: async () => { throw new Error("不应调用商家接口"); } };
+  const hgCommerce = {
+    adminCategoryTree: async () => hgList,
+    categories: async () => {
+      throw new Error("不应调用商家接口");
+    },
+  };
   const hgInstance = hgPage("hg_commerce_category_page.jsx", hgCommerce, {
     reviewAccess: async () => ({ canReview: true }),
   });
@@ -327,7 +495,11 @@ test("类目列表前端分页：按页切片、回传页码并收敛越界页",
 });
 
 test("无审核权时不读取平台类目并给出缺失权限说明", async () => {
-  const hgCommerce = { adminCategoryTree: async () => { throw new Error("不应调用管理接口"); } };
+  const hgCommerce = {
+    adminCategoryTree: async () => {
+      throw new Error("不应调用管理接口");
+    },
+  };
   const hgInstance = hgPage("hg_commerce_category_page.jsx", hgCommerce, {
     reviewAccess: async () => ({ canReview: false }),
   });
@@ -335,7 +507,10 @@ test("无审核权时不读取平台类目并给出缺失权限说明", async ()
   assert.equal(hgInstance.state.hgCanReview, false);
   assert.match(hgInstance.state.hgError, /mall:merchant:review/);
   assert.equal(hgInstance.renderToolbar(), null);
-  assert.deepEqual(hgCollectLinks(hgInstance.renderActions(HG_CATEGORIES[0])), []);
+  assert.deepEqual(
+    hgCollectLinks(hgInstance.renderActions(HG_CATEGORIES[0])),
+    []
+  );
   // 权限接口失败不能退化为商家接口读取平台数据。
   const hgFallback = hgPage("hg_commerce_category_page.jsx", hgCommerce, {
     reviewAccess: async () => {
@@ -356,7 +531,11 @@ test("新建类目页提交名称与上级并以普通类目创建", async () =>
     },
   };
   const hgInstance = hgPage("hg_commerce_category_create_page.jsx", hgCommerce);
-  hgInstance.setState({ hgCategoryId: "FOOD-0001", hgName: " 零食 ", hgParentId: "" });
+  hgInstance.setState({
+    hgCategoryId: "FOOD-0001",
+    hgName: " 零食 ",
+    hgParentId: "",
+  });
   await hgInstance.hgSubmit({ preventDefault() {} });
   // 跨 VM 上下文数组原型不同，deepEqual 会误报；逐字段断言。
   assert.equal(hgCalls.length, 1);
@@ -373,14 +552,19 @@ test("选择类目图片后创建失败复用已上传 URL，不重复上传", a
   let hgUploads = 0; // 同一次草稿在写失败后只上传一次图片。
   const hgBodies = []; // 创建重试提交相同图片 URL。
   const hgInstance = hgPage("hg_commerce_category_create_page.jsx", {
-    uploadCategoryImage: async () => { hgUploads += 1; return { imageURL: "/category.png" }; },
+    uploadCategoryImage: async () => {
+      hgUploads += 1;
+      return { imageURL: "/category.png" };
+    },
     createCategory: async (hgBody) => {
       hgBodies.push(hgBody);
       if (hgBodies.length === 1) throw new Error("服务失败");
       return { categoryId: "1" };
     },
   });
-  hgInstance.hgChooseImage({ target: { files: [{ type: "image/png", size: 1024 }], value: "" } });
+  hgInstance.hgChooseImage({
+    target: { files: [{ type: "image/png", size: 1024 }], value: "" },
+  });
   hgInstance.setState({ hgCategoryId: "CAT-0001", hgName: "类目" });
   await hgInstance.hgSubmit({ preventDefault() {} });
   assert.match(hgInstance.state.hgError, /服务失败/);
@@ -396,9 +580,13 @@ test("选择类目图片后创建失败复用已上传 URL，不重复上传", a
 test("无效类目名称或 ID 在上传前拒绝，不占用对象存储", async () => {
   let hgUploads = 0; // 无效输入不能导致上传副作用。
   const hgInstance = hgPage("hg_commerce_category_create_page.jsx", {
-    uploadCategoryImage: async () => { hgUploads += 1; },
+    uploadCategoryImage: async () => {
+      hgUploads += 1;
+    },
   });
-  hgInstance.hgChooseImage({ target: { files: [{ type: "image/png", size: 1024 }], value: "" } });
+  hgInstance.hgChooseImage({
+    target: { files: [{ type: "image/png", size: 1024 }], value: "" },
+  });
   await hgInstance.hgSubmit({ preventDefault() {} });
   assert.equal(hgUploads, 0);
   assert.match(hgInstance.state.hgError, /类目名称/);
@@ -412,7 +600,10 @@ test("DIG-0001 可作为新类目 ID，上级类目从管理端列表下拉选�
   const hgCalls = [];
   const hgCommerce = {
     adminCategoryTree: async () => HG_CATEGORIES,
-    createCategory: async (hgBody) => { hgCalls.push(hgBody); return { categoryId: "30" }; },
+    createCategory: async (hgBody) => {
+      hgCalls.push(hgBody);
+      return { categoryId: "30" };
+    },
   };
   const hgInstance = hgPage("hg_commerce_category_create_page.jsx", hgCommerce);
   await hgInstance.hgLoadCategories();
@@ -435,7 +626,11 @@ test("DIG-0001 可作为新类目 ID，上级类目从管理端列表下拉选�
   assert.equal(hgCalls[0].parentId, "11");
 
   // 兜底校验：下拉状态被篡改为包含空格的非法 ID 时仍拒绝。
-  hgInstance.setState({ hgCategoryId: "DIG-0002", hgName: "数码影音", hgParentId: "BAD ID" });
+  hgInstance.setState({
+    hgCategoryId: "DIG-0002",
+    hgName: "数码影音",
+    hgParentId: "BAD ID",
+  });
   await hgInstance.hgSubmit({ preventDefault() {} });
   assert.equal(hgCalls.length, 1, "校验失败不得发起创建请求");
   assert.match(hgInstance.state.hgError, /下拉列表/);
@@ -494,13 +689,22 @@ test("父类目可进入编辑页并只开放名称与图片", async () => {
   const hgCalls = [];
   const hgInstance = hgPage("hg_commerce_category_edit_page.jsx", {
     adminCategoryTree: async () => HG_CATEGORIES,
-    editCategory: async (hgID, hgBody) => { hgCalls.push({ hgID, hgBody }); return { ...hgBody }; },
+    editCategory: async (hgID, hgBody) => {
+      hgCalls.push({ hgID, hgBody });
+      return { ...hgBody };
+    },
   });
   hgInstance.props = { params: { categoryId: "11" } };
   await hgInstance.hgLoad();
   assert.equal(hgInstance.state.hgLoaded, true);
-  assert.equal(hgFindElement(hgInstance.render(), "input").props.disabled, true);
-  assert.equal(hgFindElement(hgInstance.render(), "select").props.disabled, true);
+  assert.equal(
+    hgFindElement(hgInstance.render(), "input").props.disabled,
+    true
+  );
+  assert.equal(
+    hgFindElement(hgInstance.render(), "select").props.disabled,
+    true
+  );
   hgInstance.setState({ hgName: "数码影音" });
   await hgInstance.hgSubmit({ preventDefault() {} });
   assert.equal(hgCalls.length, 1);

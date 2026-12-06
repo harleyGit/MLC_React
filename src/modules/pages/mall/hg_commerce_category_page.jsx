@@ -31,7 +31,7 @@ export default class HGCommerceCategoryPage extends React.Component {
     hgError: "", // 最近一次失败提示；空表示无错误。
     hgPageCurrent: 1, // 按根节点前端分页；完整树从服务端有界分页读取。
     hgPageSize: 10, // 每页条数；随分页器 showSizeChanger 变化。
-    hgCollapsedIds: [], // 已收起的父类目 ID；默认空数组表示全部展开，刷新后复位。
+    hgExpandedIds: [], // 已展开的父类目 ID；默认空数组表示全部收起（含二级及更深层级），重新加载后复位。
     hgShopPolicyOpen: false, // 店铺经营名单不默认读取或写入。
   };
 
@@ -66,7 +66,7 @@ export default class HGCommerceCategoryPage extends React.Component {
         hgCategories: hgCategories || [],
         hgCanReview: true,
         hgPageCurrent: 1, // 重新加载后回到第一页，避免旧页码超出新数据范围导致空页。
-        hgCollapsedIds: [],
+        hgExpandedIds: [], // 重新加载后全部收起，只展示一级类目。
       });
     } catch (hgError) {
       if (this.hgMounted)
@@ -100,9 +100,9 @@ export default class HGCommerceCategoryPage extends React.Component {
     return hgRoots;
   };
 
-  /** 以根节点为分页单位展开可见行；父子行共享根节点的斑马纹组序号。 */
+  /** 以根节点为分页单位生成可见行；子类目仅在父类目被展开后追加，父子行共享根节点的斑马纹组序号。 */
   hgCurrentPageCategories = (hgRoots = this.hgCategoryRoots()) => {
-    const { hgPageCurrent, hgPageSize, hgCollapsedIds } = this.state;
+    const { hgPageCurrent, hgPageSize, hgExpandedIds } = this.state;
     const hgMaxPage = Math.max(1, Math.ceil(hgRoots.length / hgPageSize)); // 空列表仍保留第一页。
     const hgSafeCurrent = Math.min(hgPageCurrent, hgMaxPage); // 数据刷新时避免空页。
     const hgStart = (hgSafeCurrent - 1) * hgPageSize; // 当前页根节点起始偏移。
@@ -114,7 +114,7 @@ export default class HGCommerceCategoryPage extends React.Component {
         hgHasChildren: hgNode.hgChildren.length > 0,
         hgStripeGroupIndex: hgGroupIndex,
       });
-      if (!hgCollapsedIds.includes(hgNode.hgItem.categoryId)) {
+      if (hgExpandedIds.includes(hgNode.hgItem.categoryId)) {
         hgNode.hgChildren.forEach((hgChild) =>
           hgAppend(hgChild, hgLevel + 1, hgGroupIndex)
         );
@@ -132,9 +132,9 @@ export default class HGCommerceCategoryPage extends React.Component {
   /** 只切换当前父类目的可见子行，保持其他父类目及分页状态不变。 */
   hgToggleCategory = (hgID) => {
     this.setState((hgState) => ({
-      hgCollapsedIds: hgState.hgCollapsedIds.includes(hgID)
-        ? hgState.hgCollapsedIds.filter((hgItem) => hgItem !== hgID)
-        : [...hgState.hgCollapsedIds, hgID],
+      hgExpandedIds: hgState.hgExpandedIds.includes(hgID)
+        ? hgState.hgExpandedIds.filter((hgItem) => hgItem !== hgID)
+        : [...hgState.hgExpandedIds, hgID],
     }));
   };
 
@@ -153,15 +153,15 @@ export default class HGCommerceCategoryPage extends React.Component {
   /** 只为有子类目的行提供行尾按钮；收起与展开保持同一行尾位置。 */
   renderCategoryToggle = (hgCategory) => {
     if (!hgCategory.hgHasChildren) return null;
-    const hgCollapsed = this.state.hgCollapsedIds.includes(
+    const hgExpanded = this.state.hgExpandedIds.includes(
       hgCategory.categoryId
-    ); // 当前父类目是否已收起。
+    ); // 当前父类目是否已展开；未展开时子行不渲染。
     return (
       <button
         type="button"
         className={styles.categoryTreeToggle}
-        aria-label={`${hgCollapsed ? "展开" : "收起"}类目 ${hgCategory.name}`}
-        aria-expanded={!hgCollapsed}
+        aria-label={`${hgExpanded ? "收起" : "展开"}类目 ${hgCategory.name}`}
+        aria-expanded={hgExpanded}
         onClick={() => this.hgToggleCategory(hgCategory.categoryId)}
       >
         <svg
@@ -176,7 +176,7 @@ export default class HGCommerceCategoryPage extends React.Component {
           aria-hidden="true"
           focusable="false"
         >
-          <path d={hgCollapsed ? "M9 6l6 6-6 6" : "M6 9l6 6 6-6"} />
+          <path d={hgExpanded ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} />
         </svg>
       </button>
     );
@@ -282,11 +282,11 @@ export default class HGCommerceCategoryPage extends React.Component {
     },
   ];
 
-  /** 页头右侧新建入口；仅审核员可见，避免无权限用户进入必然失败的表单页。 */
+  /** 面板右上角的管理入口；仅审核员可见，避免无权限用户进入必然失败的表单页。 */
   renderToolbar() {
     if (!this.state.hgCanReview) return null;
     return (
-      <div className={styles.actions}>
+      <div className={`${styles.actions} ${styles.categoryToolbar}`}>
         <button
           type="button"
           className={styles.btnGhost}
@@ -307,7 +307,7 @@ export default class HGCommerceCategoryPage extends React.Component {
     const hgRoots = this.hgCategoryRoots(); // 根节点总数用于分页；展开的子行不额外占分页名额。
     return (
       <section className={`${styles.panel} ${styles.categoryPanel}`}>
-        <div className={styles.head}>
+        <div className={`${styles.head} ${styles.categoryHead}`}>
           <h2>普通类目管理</h2>
           {this.renderToolbar()}
         </div>

@@ -10,10 +10,12 @@ import HGMallPaidOrdersPage from "../../mall/hg_mall_paid_orders_page";
 import HGMallPendingOrdersPage from "../../mall/hg_mall_pending_orders_page";
 import HGMerchantApplyPage from "./hg_merchant_apply/hg_merchant_apply_page";
 import HGMerchantProductsPage from "../../mall/hg_merchant_products_page";
+import HGMerchantProductEditPage from "../../mall/hg_merchant_product_edit_page";
 import HGMerchantPublishPage from "../../mall/hg_merchant_publish_page";
 import HGMerchantCoinPublishPage from "../../mall/hg_merchant_coin_publish_page";
 import HGMerchantOrdersPage from "../../mall/hg_merchant_orders_page";
 import HGMerchantCommercePage from "../../mall/hg_merchant_commerce_page";
+import HGMerchantMembershipPlansPage from "../../mall/hg_merchant_membership_plans_page";
 import HGCommerceCategoryPage from "../../mall/hg_commerce_category_page";
 import HGImContactsPage from "../../im_contacts/hg_im_contacts_page";
 import HGSecurityCenterPage from "./hg_security_center/hg_security_center_page";
@@ -23,6 +25,20 @@ import HGUserCenterVM, {
   USER_CENTER_MENU_KEYS,
 } from "./hg_user_center_vm";
 import styles from "./hg_user_center.module.css";
+
+// 不显示在侧栏的商家子页沿用对应列表的高亮，并补齐面包屑。
+const hgHiddenMerchantPages = new Map([
+  [USER_CENTER_MENU_KEYS.MERCHANT_PUBLISH, {
+    parentKey: USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE,
+    parentLabel: "人民币商品与审核",
+    label: "发布商品",
+  }],
+  [USER_CENTER_MENU_KEYS.MERCHANT_COIN_EDIT, {
+    parentKey: USER_CENTER_MENU_KEYS.MERCHANT_PRODUCTS,
+    parentLabel: "M 币商品管理",
+    label: "编辑商品资料",
+  }],
+]);
 
 /**
  * 个人中心页面。
@@ -47,12 +63,20 @@ class HGUserCenterPage extends Component {
 
   /**
    * 渲染面包屑，帮助确认当前菜单路径。
+   * @param {string} selectedKey URL 对应的子页键；隐藏页使用列表作为上一级。
    * @returns {React.ReactNode} 面包屑节点。
    */
-  renderBreadcrumb = () => {
+  renderBreadcrumb = (selectedKey) => {
+    const hgHiddenPage = hgHiddenMerchantPages.get(selectedKey); // 可见菜单未配置隐藏路径。
+    const hgHiddenPath = hgHiddenPage ? [
+      { key: "merchant_center", label: "商家中心" },
+      { key: hgHiddenPage.parentKey, label: hgHiddenPage.parentLabel },
+      { key: selectedKey, label: hgHiddenPage.label },
+    ] : []; // 空路径时使用真实菜单树。
     return (
-      <HGMenuBreadcrumb menuItems={USER_CENTER_MENU_ITEMS} selectedKey={this.getSelectedKey()}
+      <HGMenuBreadcrumb menuItems={USER_CENTER_MENU_ITEMS} selectedKey={selectedKey}
         basePath={ROUTE_PATH.USER_CENTER} rootLabel="个人中心"
+        hiddenPath={hgHiddenPath}
         onNavigate={this.navigateBreadcrumb} className={styles.breadcrumb} />
     );
   };
@@ -76,6 +100,10 @@ class HGUserCenterPage extends Component {
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_PRODUCTS) {
       return <HGMerchantProductsPage />;
     }
+    if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_COIN_EDIT) {
+      const hgProductId = new URLSearchParams(this.props.location?.search).get("productId")?.trim() || ""; // 缺少编号时由编辑页给出提示。
+      return <HGMerchantProductEditPage key={hgProductId} hgProductId={hgProductId} />;
+    }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_PUBLISH) {
       const hgProductId = new URLSearchParams(this.props.location?.search).get("productId") || ""; // 管理列表进入草稿编辑时携带业务编号。
       return <HGMerchantPublishPage key={hgProductId || "new"} hgProductId={hgProductId} />;
@@ -87,7 +115,14 @@ class HGUserCenterPage extends Component {
       return <HGMerchantOrdersPage />;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE) {
-      return <HGMerchantCommercePage />;
+      const hgMembershipPlansURL = hgBuildSubMenuUrl(
+        ROUTE_PATH.USER_CENTER,
+        USER_CENTER_MENU_KEYS.MERCHANT_MEMBERSHIP_PLANS
+      ); // 商家工作台和侧栏进入同一个权益子页。
+      return <HGMerchantCommercePage hgMembershipPlansURL={hgMembershipPlansURL} />;
+    }
+    if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_MEMBERSHIP_PLANS) {
+      return <HGMerchantMembershipPlansPage />;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE_CATEGORY) {
       // 类目管理列表；新建/编辑/删除由列表页内的路由链接进入独立页面。
@@ -113,16 +148,17 @@ class HGUserCenterPage extends Component {
 
   render() {
     const selectedKey = this.getSelectedKey(); // 与内容区使用同一导航来源。
+    const hgHighlightKey = hgHiddenMerchantPages.get(selectedKey)?.parentKey ?? selectedKey; // 隐藏子页高亮来源列表。
 
     return (
       <div className={styles.userCenterContainer}>
         <HGSideMenuPage
           menuItems={USER_CENTER_MENU_ITEMS}
-          selectedKey={selectedKey}
+          selectedKey={hgHighlightKey}
           onSelect={this.handleMenuSelect}
         />
         <div className={styles.userCenterContent}>
-          {this.renderBreadcrumb()}
+          {this.renderBreadcrumb(selectedKey)}
           {this.renderContent()}
         </div>
       </div>

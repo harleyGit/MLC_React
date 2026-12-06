@@ -5,7 +5,7 @@ export default class HGCommerceVM {
   static hgRequest(method, key, params) {
     return HGMallVM.request(method, key, params);
   }
-  /** 仅模板管理协商稳定业务码；不改变商家发布和其它商城接口的默认协议。 */
+  /** 模板管理协商稳定业务码，不改变其它商城读接口的默认协议。 */
   static hgTemplateRequest(method, key, params) {
     return HGMallVM.request(method, key, params, { businessEnvelope: true });
   }
@@ -35,7 +35,7 @@ export default class HGCommerceVM {
   static publishCategories(cursor = "") {
     return this.hgRequest("get", "COMMERCE_PUBLIC_CATEGORIES", { view: "publish", ...(cursor ? { cursor } : {}) });
   }
-  /** version 缺省读取最新已发布版本；编辑旧稿时可固定到原始模板。 */
+  /** version 缺省读取当前继承结果；编辑旧稿时指定原始快照版本。 */
   static categoryTemplate(categoryId, productType, version) {
     return this.hgRequest("get", "COMMERCE_CATEGORY_TEMPLATE", { categoryId, productType, ...(version ? { version } : {}) });
   }
@@ -173,7 +173,9 @@ export default class HGCommerceVM {
     return this.hgRequest("get", "COMMERCE_PENDING_DETAIL", { productId });
   }
   static edit(productId, body) {
-    return this.hgPostWithQuery("COMMERCE_EDIT", productId, body);
+    return this.hgPostWithQuery("COMMERCE_EDIT", productId, body, "productId", {
+      businessEnvelope: Boolean(body.templateVersion), // 结构化表单按业务码恢复过期模板；旧商品编辑协议不变。
+    });
   }
   static submit(productId, expectedVersion) {
     return this.hgRequest("post", "COMMERCE_SUBMIT", {
@@ -271,18 +273,20 @@ export default class HGCommerceVM {
     ]);
     return hgNet.post(HGMANAGER_API.COMMERCE_CREATE, body, {
       headers: { "Idempotency-Key": requestId },
+      businessEnvelope: Boolean(body.templateVersion), // 仅结构化表单区分模板变更与其它 409。
     });
   }
 
   /** 原始 ID 放入服务端要求的查询参数；商品默认 productId，类目编辑显式使用 categoryId。 */
-  static async hgPostWithQuery(key, id, body, queryKey = "productId") {
+  static async hgPostWithQuery(key, id, body, queryKey = "productId", hgOptions) {
     const [{ default: hgNet }, { HGMANAGER_API }] = await Promise.all([
       import("../../net_handle/hg_net_manager_vm.jsx"),
       import("../../api/hg_api_constants.jsx"),
     ]);
     return hgNet.post(
       `${HGMANAGER_API[key]}?${queryKey}=${encodeURIComponent(id)}`,
-      body
+      body,
+      hgOptions
     );
   }
 

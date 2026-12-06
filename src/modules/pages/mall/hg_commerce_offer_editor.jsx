@@ -1,4 +1,5 @@
 import React from "react";
+import HGModalPage from "../../../components/hg_modal/hg_modal_page.jsx";
 import HGCommerceVM from "./hg_commerce_vm.js";
 import { hgYuanToCent } from "./hg_commerce_amount.js";
 import styles from "./hg_commerce_studio.module.css";
@@ -7,12 +8,12 @@ const hgOfferFields = [["price", "单买价（元）"], ["group", "拼单价（�
 const hgEmptyBatch = { price: "", group: "", stock: "" }; // 空的批量值不覆盖行输入。
 const hgMoneyText = (hgCent) => hgCent == null ? "" : (hgCent / 100).toFixed(2); // 整数分显示为元，不参与结算。
 
-/** SKU 即时价格库存管理与待审版本编辑相互独立。 */
+/** 已审核 SKU 的即时价格库存弹窗，与待审版本编辑相互独立。 */
 export default class HGCommerceOfferEditor extends React.Component {
   static defaultProps = {
     hgProductId: "", // 已审核的本人商品；空时不请求 SKU。
     hgMembership: false, // 会员卡 SKU 不提供拼单价。
-    hgOnClose: undefined, // 可选关闭动作。
+    hgOnClose: undefined, // 父级关闭并卸载当前商品弹窗；未提供时不显示关闭动作。
     hgOnUpdate: undefined, // 保存后的外部列表刷新动作；不负责写库。
   };
   state = {
@@ -119,14 +120,13 @@ export default class HGCommerceOfferEditor extends React.Component {
     </tr>;
   }
 
-  render() {
-    const { hgResult, hgBatch, hgSelected, hgReason, hgOffset, hgBusy, hgError, hgNotice } = this.state;
+  /** 弹窗内继续使用原有的单款与批量编辑、盘点、分页及重读逻辑。 */
+  renderContent() {
+    const { hgResult, hgBatch, hgSelected, hgReason, hgOffset, hgBusy, hgError, hgNotice } = this.state; // SKU 基线、批量草稿及本次读写反馈均由编辑器维护。
     const hgItems = hgResult?.items || []; // 只渲染当前商品的有界 SKU。
-    const hgFields = this.props.hgMembership ? hgOfferFields.filter(([hgField]) => hgField !== "group") : hgOfferFields;
-    return <section className={`${styles.studio} ${styles.surface}`} aria-label="商品即时价格和库存">
-      <div className={`${styles.row} ${styles.split}`}><div><span className={styles.eyebrow}>已审核 SKU · 独立管理</span><h2>价格和库存</h2></div>
-        {this.props.hgOnClose && <button type="button" className={styles.secondary} disabled={hgBusy} onClick={this.props.hgOnClose}>关闭</button>}
-      </div>
+    const hgFields = this.props.hgMembership ? hgOfferFields.filter(([hgField]) => hgField !== "group") : hgOfferFields; // 会员卡不配置拼单价。
+    return <section className={styles.studio} aria-label="商品即时价格和库存">
+      <span className={styles.eyebrow}>已审核 SKU · 独立管理</span>
       <p className={styles.muted}>修改在保存后立即生效；盘点不覆盖已预占库存。已停用 SKU 的历史订单仍保留。</p>
       {hgError && <p role="alert" className={styles.error}>{hgError}</p>}
       {hgNotice && <p role="status" className={styles.notice}>{hgNotice}</p>}
@@ -147,5 +147,26 @@ export default class HGCommerceOfferEditor extends React.Component {
       </form>}
       {!hgResult && hgError && <button type="button" className={styles.secondary} onClick={() => this.hgLoad()}>重试读取</button>}
     </section>;
+  }
+
+  render() {
+    const { hgBusy } = this.state; // 读取或保存期间禁止关闭，避免写入结果不明确。
+    const { hgOnClose } = this.props; // 关闭时由父级清除当前商品。
+    return (
+      <HGModalPage
+        visible
+        title="价格和库存"
+        size="xlarge"
+        closable={!hgBusy && Boolean(hgOnClose)}
+        onClose={hgOnClose}
+        footer={hgOnClose ? (
+          <button type="button" className={styles.secondary} disabled={hgBusy} onClick={hgOnClose}>
+            关闭
+          </button>
+        ) : null}
+      >
+        {this.renderContent()}
+      </HGModalPage>
+    );
   }
 }

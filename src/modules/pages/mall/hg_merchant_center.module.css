@@ -19,6 +19,18 @@
 .page a {
   color: #6c4cf1;
 }
+/* 链接形态的按钮：`.page a`（两类优先级低于三类的链接规则）会盖掉单类按钮的配色，
+   这里按按钮语义还原文字色，避免主按钮变成紫底紫字、危险按钮失去红色。 */
+.page a.btn {
+  color: white;
+  text-decoration: none;
+}
+.page a.btnGhost {
+  color: #6c4cf1;
+}
+.page a.btnDanger {
+  color: #bc273b;
+}
 .page a:focus-visible,
 .page button:focus-visible {
   outline: 2px solid #6c4cf1;
@@ -140,6 +152,13 @@
 .categoryPanel {
   min-width: 0;
 }
+/* 类目面板头：标题在左、管理入口固定在面板右上角；窄屏换行后仍靠右。 */
+.categoryHead {
+  align-items: center;
+}
+.categoryToolbar {
+  margin-left: auto;
+}
 .categoryTreeCell {
   display: block;
   min-width: 0;
@@ -171,11 +190,25 @@
 }
 
 /* 商品卡片网格：两列，悬浮上移加紫晕。 */
-.grid {
+.grid,
+.commerceCollection {
+  margin-top: 14px;
+}
+.grid,
+.commerceCollection > div > [role="list"] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
-  margin-top: 14px;
+}
+/* 间距由网格统一管理，卡片撑满所在行；翻页继续使用页面的游标按钮。 */
+.commerceCollection > div > [role="list"] > [role="listitem"] {
+  display: grid;
+  min-width: 0;
+  padding-bottom: 0;
+}
+.commerceCollection > div > [role="list"] > [aria-hidden="true"],
+.commerceCollection > div > [role="status"]:empty {
+  display: none;
 }
 .card {
   min-width: 0;
@@ -189,11 +222,12 @@
   transform: translateY(-2px);
   box-shadow: 0 10px 22px rgba(108, 76, 241, 0.1);
 }
+/* 商品主图在统一高度内等比缩放；竖图和宽图留白，不裁掉边缘。 */
 .cover {
   display: block;
   width: 100%;
   height: 150px;
-  object-fit: cover;
+  object-fit: contain;
   background: #f5f6fa;
 }
 .coverEmpty {
@@ -512,7 +546,8 @@
 }
 
 @media (max-width: 760px) {
-  .grid {
+  .grid,
+  .commerceCollection > div > [role="list"] {
     grid-template-columns: 1fr;
   }
   .shipGrid {
@@ -839,6 +874,9 @@
   object-fit: cover;
   background: #f5f6fa;
   flex: none;
+}
+.coinEditThumb {
+  object-fit: contain;
 }
 /* 无图占位与缩略图等大；图标本身隐藏于辅助技术，容器提供图片语义。 */
 .categoryImagePlaceholder {
