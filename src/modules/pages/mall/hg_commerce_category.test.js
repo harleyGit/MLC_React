@@ -4,11 +4,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import React from "react";
+import * as hgImageSelection from "../../../utils/hg_image_picker/hg_image_selection.js";
 
 // Link 与 HGTable 的测试替身：只承载 props 断言，不渲染真实 DOM。
 const HGTestLink = () => null;
 const HGTestTable = () => null;
 const HGTestIcon = () => null; // 页面图片空态的图标替身，用于核对图标类型及可访问名称。
+const HGTestImagePicker = () => null; // 验证新建页绑定类目场景，模拟真实选择器返回已编辑 File。
 
 // Node 测试无法直接 import .jsx；路由常量模块无外部依赖，同链转换加载。
 const { ROUTE_PATH } = (() => {
@@ -49,6 +51,7 @@ function hgPage(hgSourceName, hgCommerce, hgLegacy = {}) {
   runInNewContext(hgCode, {
     module: hgModule,
     exports: hgModule.exports,
+    AbortController,
     URL: { revokeObjectURL() {}, createObjectURL: () => "blob:preview" },
     window: { confirm: () => true },
     require: (hgDependency) => {
@@ -74,6 +77,8 @@ function hgPage(hgSourceName, hgCommerce, hgLegacy = {}) {
         return { hgSecureRequestId: () => "req-stable" };
       if (hgDependency.endsWith("hg_bili_media_url.js"))
         return { normalizeVideoCoverUrl: (hgURL) => hgURL };
+      if (hgDependency.endsWith("hg_image_picker.jsx")) return { default: HGTestImagePicker, __esModule: true };
+      if (hgDependency.endsWith("hg_image_selection.js")) return hgImageSelection;
       return { default: {}, __esModule: true };
     },
   });
@@ -562,13 +567,14 @@ test("选择类目图片后创建失败复用已上传 URL，不重复上传", a
       return { categoryId: "1" };
     },
   });
-  hgInstance.hgChooseImage({
-    target: { files: [{ type: "image/png", size: 1024 }], value: "" },
-  });
+  const hgPicker = hgFindElement(hgInstance.renderImageField(), HGTestImagePicker);
+  assert.equal(hgPicker?.props.purpose, "category_image");
+  hgPicker.props.onChange([{ key: "local", file: new File(["fixture"], "category.png", { type: "image/png" }) }]);
   hgInstance.setState({ hgCategoryId: "CAT-0001", hgName: "类目" });
   await hgInstance.hgSubmit({ preventDefault() {} });
   assert.match(hgInstance.state.hgError, /服务失败/);
-  assert.equal(hgInstance.state.hgImageURL, "/category.png");
+  assert.equal(hgInstance.state.hgImage?.url, "/category.png");
+  assert.equal(hgFindElement(hgInstance.renderImageField(), HGTestImagePicker).props.allowReplace, false);
   await hgInstance.hgSubmit({ preventDefault() {} });
   assert.equal(hgUploads, 1);
   assert.equal(hgBodies.length, 2);
@@ -584,9 +590,7 @@ test("无效类目名称或 ID 在上传前拒绝，不占用对象存储", asyn
       hgUploads += 1;
     },
   });
-  hgInstance.hgChooseImage({
-    target: { files: [{ type: "image/png", size: 1024 }], value: "" },
-  });
+  hgInstance.hgChooseImage([{ key: "local", file: new File(["fixture"], "category.png", { type: "image/png" }) }]);
   await hgInstance.hgSubmit({ preventDefault() {} });
   assert.equal(hgUploads, 0);
   assert.match(hgInstance.state.hgError, /类目名称/);

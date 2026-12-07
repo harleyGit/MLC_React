@@ -1,6 +1,9 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import HGIconPage from "../../../components/hg_icon/hg_icon_page";
+import HGImagePicker from "../../../utils/hg_image_picker/hg_image_picker.jsx";
+import { HG_PRODUCT_IMAGE_LIMIT } from "../../../utils/hg_image_picker/hg_image_picker_policy.js";
+import { hgApplyImagePreviews, hgUploadSelectedImages } from "../../../utils/hg_image_picker/hg_image_selection.js";
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import { hgCentToYuan } from "./hg_commerce_amount.js";
 import { hgUnitDimensions } from "./hg_commerce_attribute_form.js";
@@ -28,7 +31,6 @@ import { hgSecureRequestId } from "./hg_mall_security.js";
 import HGMallVM from "./hg_mall_vm.js";
 
 const hgSteps = ["分类与属性", "商品资料", "规格与库存", "预览与提交"]; // 发布工作流的四个可来回编辑的区块。
-const hgImageTypes = ["image/jpeg", "image/png", "image/webp"]; // 发布服务端已开放的三种格式。
 const hgNewDraft = () => ({
   type: hgPhysicalType, // 默认实物；只能切换到类目 API 允许的类型。
   category: "", // 分类的唯一来源是 /api/v1/commerce/categories?view=publish。
@@ -71,6 +73,8 @@ export default class HGMerchantPublishPage extends React.Component {
     hgPending: null, // 创建响应未知时冻结同一正文与幂等键；null 表示可编辑。
     hgSaved: null, // 成功落库的草稿、待审或重放结果；null 表示继续编辑。
     hgBusy: false, // 保存/提交/图清理期间禁用操作。
+    hgImageProcessing: false, // 选择器处理文件时不切换步骤或提交半成品。
+    hgImageProgress: null, // 有在途上传时记录已完成和总张数；null 表示无上传。
     hgUnused: [], // 本人上传但未绑定的图片；刷新可重新读取，最多 20 项。
     hgError: "", // 操作失败时保留用户填写内容。
     hgMessage: "", // 非阻塞进度或成功反馈。
@@ -79,7 +83,7 @@ export default class HGMerchantPublishPage extends React.Component {
   hgMounted = false; // 卸载后不更新状态，也不继续后续上传。
   hgReadID = 0; // 全量重新加载使先前的草稿读取失效。
   hgTemplateID = 0; // 最新模板请求的身份标记。
-  hgMediaID = 0; // 仅在本页用于识别待上传文件。
+  hgImageRequest = null; // 当前图片上传的取消令牌；不用于取消已开始的商品保存。
   hgFlight = false; // 同步写门闩，防止连续点击重复写入。
   hgStageTitle = React.createRef(); // 切换步骤时将键盘焦点移动到当前标题。
 
@@ -91,6 +95,7 @@ export default class HGMerchantPublishPage extends React.Component {
     this.hgMounted = false;
     this.hgReadID += 1;
     this.hgTemplateID += 1;
+    this.hgImageRequest?.abort();
     this.hgReleaseMedia();
   }
 
@@ -588,49 +593,15 @@ export default class HGMerchantPublishPage extends React.Component {
     }
   };
 
-  /** 图片先本地预览，提交前按顺序上传；资源仍由服务端校验归属。 */
-  hgChooseImages = (hgEvent) => {
-    const hgFiles = Array.from(hgEvent.target.files || []); // 可重复选择补充图片。
-    hgEvent.target.value = "";
-    const hgSlots = 5 - this.state.hgDraft.media.length; // 已绑定或本地图片共同计入最多五张。
-    if (!hgFiles.length) return;
-    if (
-      hgFiles.length > hgSlots ||
-      hgFiles.some(
-        (hgFile) =>
-          !hgImageTypes.includes(hgFile.type) ||
-          hgFile.size < 1 ||
-          hgFile.size > 5 * 1024 * 1024
-      )
-    ) {
-      this.setState({
-        hgError: "最多 5 张 JPG、PNG 或 WebP 图片，每张不超过 5 MiB。",
-      });
-      return;
-    }
-    const hgMedia = hgFiles.map((hgFile) => ({
-      key: `local-${++this.hgMediaID}`,
-      file: hgFile,
-      preview: URL.createObjectURL(hgFile),
-    }));
-    this.setState((hgState) => ({
-      hgError: "",
-      hgDraft: {
-        ...hgState.hgDraft,
-        media: [...hgState.hgDraft.media, ...hgMedia],
-      },
-    }));
-  };
-  hgRemoveImage = (hgItem) => {
-    if (hgItem.preview) URL.revokeObjectURL(hgItem.preview);
-    this.hgDraftField(
-      "media",
-      this.state.hgDraft.media.filter((hgImage) => hgImage.key !== hgItem.key)
-    );
+  /** 草稿持有预览跨步骤复用；键不随排序变化，SKU/属性引用仍指向同一张选图。 */
+  hgChooseImages = (hgImages) => {
+    if (this.hgFlight || this.state.hgPending) return;
+    this.hgDraftField("media", hgApplyImagePreviews(this.state.hgDraft.media, hgImages));
   };
   hgPickExistingImage = (hgURL) => {
+    if (this.state.hgImageProcessing || this.hgFlight) return;
     const hgMedia = this.state.hgDraft.media; // 不能重复添加、不能超过已有服务端限制。
-    if (hgMedia.length < 5 && !hgMedia.some((hgItem) => hgItem.url === hgURL))
+    if (hgMedia.length < HG_PRODUCT_IMAGE_LIMIT && !hgMedia.some((hgItem) => hgItem.url === hgURL))
       this.hgDraftField("media", [...hgMedia, { key: hgURL, url: hgURL }]);
   };
 
@@ -706,6 +677,7 @@ export default class HGMerchantPublishPage extends React.Component {
   };
 
   hgGoTo = (hgStep) => {
+    if (this.state.hgImageProcessing) return;
     try {
       for (let hgIndex = this.state.hgStep; hgIndex < hgStep; hgIndex += 1)
         this.hgValidateStep(hgIndex);
@@ -796,26 +768,44 @@ export default class HGMerchantPublishPage extends React.Component {
     }
   };
 
+  /** 保序上传未完成项；保留成功 URL，取消不声称撤销已发到服务端的文件。 */
+  hgUploadDraftImages = async () => {
+    const hgMedia = this.state.hgDraft.media;
+    const hgDone = hgMedia.filter((hgImage) => hgImage.url).length;
+    if (hgDone === hgMedia.length) return hgMedia;
+    const hgRequest = new AbortController();
+    this.hgImageRequest = hgRequest;
+    this.setState({ hgImageProgress: { done: hgDone, total: hgMedia.length } });
+    try {
+      return await hgUploadSelectedImages(hgMedia, HGCommerceVM.uploadImage, hgRequest.signal, (hgItems, hgCompleted) => {
+        if (!this.hgMounted) return;
+        this.hgDraftField("media", hgItems);
+        this.setState({ hgImageProgress: { done: hgCompleted, total: hgMedia.length } });
+      });
+    } catch (hgError) {
+      if (hgRequest.signal.aborted) {
+        if (this.hgMounted) void this.hgLoadUnused();
+        throw new Error("已取消上传；已确认的图片会保留，可检查未绑定图片后重试。");
+      }
+      throw hgError;
+    } finally {
+      this.hgImageRequest = null;
+      if (this.hgMounted) this.setState({ hgImageProgress: null });
+    }
+  };
+
   /** 上传可续传、创建使用同一幂等键；已落库但提审失败时只重试提审。 */
   hgSave = (hgSubmit) =>
     this.hgWrite(async () => {
+      if (this.state.hgImageProcessing) return;
       let hgSaved = this.state.hgSaved; // 已落库的当前商品，写入响应丢失时仍可安全恢复。
       if (!hgSaved) {
         let hgPending = this.state.hgPending; // 结果未知的创建须逐字重放。
         if (!hgPending) {
           for (let hgStep = 0; hgStep < 3; hgStep += 1)
             this.hgValidateStep(hgStep);
-          const hgMedia = [...this.state.hgDraft.media]; // 固定本批文件顺序，避免错误重试时错绑 SKU 图。
-          for (let hgIndex = 0; hgIndex < hgMedia.length; hgIndex += 1) {
-            const hgItem = hgMedia[hgIndex];
-            if (hgItem.url) continue;
-            const hgResult = await HGCommerceVM.uploadImage(hgItem.file);
-            if (!this.hgMounted) return;
-            if (!hgResult?.imageURL)
-              throw new Error("图片未返回有效地址，请重试");
-            hgMedia[hgIndex] = { ...hgItem, url: hgResult.imageURL };
-            this.hgDraftField("media", [...hgMedia]);
-          }
+          const hgMedia = await this.hgUploadDraftImages();
+          if (!this.hgMounted) return;
           hgPending = {
             body: this.hgPayload(hgMedia),
             key: this.state.hgVersion ? "" : hgSecureRequestId(),
@@ -1334,52 +1324,13 @@ export default class HGMerchantPublishPage extends React.Component {
             }
           />
         </label>
-        <label className={styles.field}>
-          展示图片 * · {hgDraft.media.length}/5
-          <input
-            type="file"
-            accept={hgImageTypes.join(",")}
-            multiple
-            disabled={hgDraft.media.length >= 5}
-            onChange={this.hgChooseImages}
-          />
-          <small>首张是主图；每张最多 5 MiB。</small>
-        </label>
-        <div className={styles.imageGrid}>
-          {hgDraft.media.map((hgItem, hgIndex) => (
-            <div className={`${styles.box} ${styles.stack}`} key={hgItem.key}>
-              <img
-                className={styles.thumb}
-                src={hgItem.preview || normalizeVideoCoverUrl(hgItem.url)}
-                alt={`商品图 ${hgIndex + 1}`}
-              />
-              {hgIndex === 0 ? (
-                <small>主图</small>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  onClick={() =>
-                    this.hgDraftField("media", [
-                      hgItem,
-                      ...hgDraft.media.filter(
-                        (hgImage) => hgImage.key !== hgItem.key
-                      ),
-                    ])
-                  }
-                >
-                  设为主图
-                </button>
-              )}
-              <button
-                type="button"
-                className={styles.danger}
-                onClick={() => this.hgRemoveImage(hgItem)}
-              >
-                移除
-              </button>
-            </div>
-          ))}
+        <div className={styles.field}>
+          <span>展示图片 *</span>
+          <HGImagePicker purpose="product_main" title="编辑人民币商品图片"
+            maxCount={HG_PRODUCT_IMAGE_LIMIT} value={hgDraft.media}
+            getPreviewURL={normalizeVideoCoverUrl} disabled={this.state.hgBusy || !!this.state.hgPending}
+            onBusyChange={(hgImageProcessing) => this.setState({ hgImageProcessing })}
+            onChange={this.hgChooseImages} />
         </div>
         {hgUnused.length > 0 && (
           <details>
@@ -1401,7 +1352,7 @@ export default class HGMerchantPublishPage extends React.Component {
                     <button
                       type="button"
                       className={styles.secondary}
-                      disabled={hgDraft.media.length >= 5}
+                      disabled={this.state.hgImageProcessing || hgDraft.media.length >= HG_PRODUCT_IMAGE_LIMIT}
                       onClick={() => this.hgPickExistingImage(hgURL)}
                     >
                       使用此图
@@ -1409,6 +1360,7 @@ export default class HGMerchantPublishPage extends React.Component {
                     <button
                       type="button"
                       className={styles.danger}
+                      disabled={this.state.hgImageProcessing}
                       onClick={() =>
                         this.hgWrite(async () => {
                           await HGCommerceVM.deleteImage(hgURL);
@@ -1787,7 +1739,7 @@ export default class HGMerchantPublishPage extends React.Component {
   }
 
   renderWorkspace() {
-    const { hgStep, hgBusy, hgPending } = this.state; // 待确认创建时只允许原请求重试。
+    const { hgStep, hgBusy, hgPending, hgImageProcessing, hgImageProgress } = this.state; // 处理本地图时留在当前步骤；未知写入只允许原请求重试。
     const hgRender = [
       () => this.renderCategory(),
       () => this.renderBasic(),
@@ -1805,7 +1757,7 @@ export default class HGMerchantPublishPage extends React.Component {
                 className={styles.chip}
                 aria-current={hgIndex === hgStep ? "step" : undefined}
                 aria-pressed={hgIndex === hgStep}
-                disabled={hgBusy || !!hgPending}
+                disabled={hgBusy || hgImageProcessing || !!hgPending}
                 onClick={() => this.hgGoTo(hgIndex)}
               >
                 <span>{hgIndex + 1}</span>
@@ -1826,7 +1778,7 @@ export default class HGMerchantPublishPage extends React.Component {
             <button
               type="button"
               className={styles.secondary}
-              disabled={!hgStep || hgBusy || !!hgPending}
+              disabled={!hgStep || hgBusy || hgImageProcessing || !!hgPending}
               onClick={() => this.hgGoTo(hgStep - 1)}
             >
               上一步
@@ -1835,7 +1787,7 @@ export default class HGMerchantPublishPage extends React.Component {
               <button
                 type="button"
                 className={styles.primary}
-                disabled={hgBusy}
+                disabled={hgBusy || hgImageProcessing}
                 onClick={() => this.hgGoTo(hgStep + 1)}
               >
                 下一步
@@ -1867,6 +1819,12 @@ export default class HGMerchantPublishPage extends React.Component {
               </div>
             )}
           </div>
+          {hgImageProgress && (
+            <div className={styles.row} role="status">
+              图片上传 {hgImageProgress.done}/{hgImageProgress.total}
+              <button type="button" className={styles.secondary} onClick={() => this.hgImageRequest?.abort()}>取消上传</button>
+            </div>
+          )}
         </section>
         {hgStep < 3 && this.renderPreview()}
       </div>

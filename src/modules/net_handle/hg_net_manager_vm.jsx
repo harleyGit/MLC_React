@@ -157,12 +157,13 @@ class HGNetManagerVM extends HGNetManager {
   }
 
   // 上传头像（二进制流方式）
-  uploadAvatar(imageData, ext = "png") {
+  uploadAvatar(imageData, ext = "png", signal) {
     // 通过 query 参数传递图片格式
     return this.post(`${HGMANAGER_API.AVATAR_UPLOAD}?ext=${ext}`, imageData, {
       headers: {
         "Content-Type": "application/octet-stream",
       },
+      signal,
     });
   }
 

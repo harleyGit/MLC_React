@@ -3,6 +3,9 @@
  *               对标拼多多/京东的商品发布体验：分步式表单 + 实时发布预览 + 营销权益示意。
  */
 import React from "react";
+import HGImagePicker from "../../../utils/hg_image_picker/hg_image_picker.jsx";
+import { HG_PRODUCT_IMAGE_LIMIT } from "../../../utils/hg_image_picker/hg_image_picker_policy.js";
+import { hgApplyImagePreviews, hgUploadSelectedImages } from "../../../utils/hg_image_picker/hg_image_selection.js";
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import { HG_MALL_CATEGORIES } from "./hg_mall_categories.js";
 import HGMallVM from "./hg_mall_vm.js";
@@ -42,6 +45,10 @@ const hgPerks = [
  *       未获批商家只展示入驻引导，不加载未使用图片。
  */
 export default class HGMerchantCoinPublishPage extends React.Component {
+  static defaultProps = {
+    hgMerchant: null, // 组合模式可传商家快照；null 时读取当前登录用户的资格。
+  };
+
   state = {
     hgMerchant: this.props.hgMerchant || null, // 组合模式复用父级商家快照；独立模式自行加载。
     hgStatusLoading: !this.props.hgMerchant, // 独立模式读取商家状态期间展示占位。
@@ -55,9 +62,9 @@ export default class HGMerchantCoinPublishPage extends React.Component {
       amount: "",
     }, // 商品草稿；介绍为纯文本，金额为整币文本。
     hgStock: "", // 新发布实物商品初始库存文本；会员不填，服务端校验 1-100000。
-    hgSelectedImages: [], // 待上传的最多5张本地图片；只保留 File 于当前页面，不持久化。
-    hgSelectedPreviews: [], // 新商品图片本地 blob URL，与 hgSelectedImages 同序；移除、发布或卸载时释放。
-    hgUploadedImages: [], // 本次草稿已成功上传的图片 URL，失败重试不重复上传。
+    hgMedia: [], // 有序草稿图片集合；每张同时记录本地文件、预览和已确认的上传地址。
+    hgImageProcessing: false, // 选择器处理图片时不允许发布。
+    hgImageProgress: null, // 上传时的已完成和总张数；null 表示没有正在传的图片。
     hgUnusedImages: [], // 本人历史上传但未发布的有界图片列表，可手动清除释放限额。
     hgBusy: false, // 写操作门闩状态，防止快速重复提交。
     hgError: "", // 当前请求错误文案；空字符串表示无错误。
@@ -66,6 +73,7 @@ export default class HGMerchantCoinPublishPage extends React.Component {
 
   hgMounted = false; // 卸载后丢弃异步响应。
   hgWriteFlight = false; // 同步写入门闩，不依赖异步 setState 生效。
+  hgImageRequest = null; // 取消当前图片队列；不会撤销服务端已确认的文件。
 
   componentDidMount() {
     this.hgMounted = true;
@@ -78,7 +86,8 @@ export default class HGMerchantCoinPublishPage extends React.Component {
 
   componentWillUnmount() {
     this.hgMounted = false;
-    this.hgReleasePreviews(this.state.hgSelectedPreviews);
+    this.hgImageRequest?.abort();
+    hgApplyImagePreviews(this.state.hgMedia, []);
   }
 
   hgMessage = (hgError) => hgError?.message || "请求失败，请重试";
@@ -127,10 +136,15 @@ export default class HGMerchantCoinPublishPage extends React.Component {
   /** 发布前校验金额与库存；图片按选择顺序上传，失败可从断点继续重试。 */
   hgPublish = (hgEvent) => {
     hgEvent.preventDefault();
+    if (this.state.hgImageProcessing || this.hgWriteFlight) return;
     const hgDraft = this.state.hgDraft;
     const hgAmount = Number(hgDraft.amount);
     if (!Number.isSafeInteger(hgAmount) || hgAmount <= 0) {
       this.setState({ hgError: "请输入有效的正整数 M币价格" });
+      return;
+    }
+    if (!this.state.hgMedia.length) {
+      this.setState({ hgError: "请至少选择一张商品图片。" });
       return;
     }
     const hgStock =
@@ -143,35 +157,18 @@ export default class HGMerchantCoinPublishPage extends React.Component {
       return;
     }
     this.hgWrite(async () => {
-      const hgImages = [...this.state.hgUploadedImages]; // 本次草稿已上传的 URL，按选择顺序提交。
-      for (
-        let hgIndex = hgImages.length;
-        hgIndex < this.state.hgSelectedImages.length;
-        hgIndex += 1
-      ) {
-        const hgResult = await HGMallVM.uploadImage(
-          this.state.hgSelectedImages[hgIndex]
-        );
-        if (!hgResult?.imageURL) throw new Error("图片上传响应异常，请重试");
-        hgImages.push(hgResult.imageURL);
-        if (this.hgMounted)
-          this.setState((hgState) => ({
-            hgUploadedImages: [...hgImages],
-            hgUnusedImages: [...hgState.hgUnusedImages, hgResult.imageURL],
-          }));
-      }
+      const hgImages = await this.hgUploadDraftImages();
+      if (!this.hgMounted) return;
       await HGMallVM.publish({
         ...hgDraft,
         amount: hgAmount,
         stock: hgStock,
-        imageURLs: hgImages,
+        imageURLs: hgImages.map((hgImage) => hgImage.url),
       });
       if (this.hgMounted) {
-        this.hgReleasePreviews(this.state.hgSelectedPreviews);
+        hgApplyImagePreviews(this.state.hgMedia, []);
         this.setState({
-          hgSelectedImages: [],
-          hgSelectedPreviews: [],
-          hgUploadedImages: [],
+          hgMedia: [],
           hgDraft: {
             type: "PHYSICAL_PRODUCT",
             category: "digital",
@@ -187,58 +184,43 @@ export default class HGMerchantCoinPublishPage extends React.Component {
     }, "商品草稿已提交审核，通过后进入目录");
   };
 
-  /** 限制每个草稿的文件数、类型和大小；不把 blob URL 当作可发布的图片地址。 */
-  hgChooseImages = (hgEvent) => {
-    const hgFiles = Array.from(hgEvent.target.files || []);
-    hgEvent.target.value = "";
-    if (
-      this.state.hgSelectedImages.length + hgFiles.length > 5 ||
-      hgFiles.some(
-        (hgFile) =>
-          !["image/jpeg", "image/png", "image/webp"].includes(hgFile.type) ||
-          hgFile.size < 1 ||
-          hgFile.size > 5 * 1024 * 1024
-      )
-    ) {
-      this.setState({
-        hgError: "最多选择5张 JPG、PNG 或 WebP 图片，每张不超过5 MiB",
+  /** 只将已处理的本地 File 交给原业务上传；成功项按稳定顺序留在草稿里。 */
+  hgUploadDraftImages = async () => {
+    const hgMedia = this.state.hgMedia;
+    const hgDone = hgMedia.filter((hgImage) => hgImage.url).length;
+    if (hgDone === hgMedia.length) return hgMedia;
+    const hgRequest = new AbortController();
+    this.hgImageRequest = hgRequest;
+    this.setState({ hgImageProgress: { done: hgDone, total: hgMedia.length } });
+    try {
+      return await hgUploadSelectedImages(hgMedia, HGMallVM.uploadImage, hgRequest.signal, (hgItems, hgCompleted, hgURL) => {
+        if (!this.hgMounted) return;
+        this.setState((hgState) => ({
+          hgMedia: hgItems,
+          hgImageProgress: { done: hgCompleted, total: hgMedia.length },
+          hgUnusedImages: [...hgState.hgUnusedImages, hgURL],
+        }));
       });
-      return;
+    } catch (hgError) {
+      if (hgRequest.signal.aborted) {
+        if (this.hgMounted) void this.hgLoadUnusedImages(true);
+        throw new Error("已取消上传；已确认的图片会保留，可检查未绑定图片后重试。");
+      }
+      throw hgError;
+    } finally {
+      this.hgImageRequest = null;
+      if (this.hgMounted) this.setState({ hgImageProgress: null });
     }
-    if (this.state.hgUploadedImages.length) {
-      this.setState({
-        hgError: "部分图片已上传，请先提交当前草稿，失败时可直接重试",
-      });
-      return;
-    }
-    if (!hgFiles.length) return;
-    const hgPreviews = hgFiles.map((hgFile) => URL.createObjectURL(hgFile)); // 浏览器本地预览，绝不作为接口 imageURLs 提交。
-    this.setState((hgState) => ({
-      hgSelectedImages: [...hgState.hgSelectedImages, ...hgFiles],
-      hgSelectedPreviews: [...hgState.hgSelectedPreviews, ...hgPreviews],
-      hgError: "",
-    }));
   };
 
-  /** 浏览器预览 URL 仅在本次选择期间有效；释放时不影响已经提交的服务端图片。 */
-  hgReleasePreviews = (hgPreviews) =>
-    hgPreviews.forEach((hgURL) => URL.revokeObjectURL(hgURL));
-
-  /** 未开始上传时可逐张移除选择；上传成功的图片只能走服务端未使用图片清理。 */
-  hgRemovePreview = (hgIndex) => {
-    if (this.state.hgBusy || this.state.hgUploadedImages.length) return;
-    const hgURL = this.state.hgSelectedPreviews[hgIndex]; // 要释放的单张预览；无效索引时为空。
-    if (!hgURL) return;
-    URL.revokeObjectURL(hgURL);
-    this.setState((hgState) => ({
-      hgSelectedImages: hgState.hgSelectedImages.filter(
-        (_, hgPosition) => hgPosition !== hgIndex
-      ),
-      hgSelectedPreviews: hgState.hgSelectedPreviews.filter(
-        (_, hgPosition) => hgPosition !== hgIndex
-      ),
+  /** 未上传前允许重排、编辑及移除；已上传的图片沿用显式清理入口。 */
+  hgChooseImages = (hgImages) => {
+    const hgCurrent = this.state.hgMedia;
+    if (this.hgWriteFlight || hgCurrent.some((hgItem) => hgItem.url)) return;
+    this.setState({
+      hgMedia: hgApplyImagePreviews(hgCurrent, hgImages),
       hgError: "",
-    }));
+    });
   };
 
   /** 仅清理本次草稿已上传且尚未发布的图片；每张由服务端按本人和未绑定状态再次核验。 */
@@ -246,27 +228,24 @@ export default class HGMerchantCoinPublishPage extends React.Component {
     if (this.hgWriteFlight) return;
     this.hgWriteFlight = true;
     this.setState({ hgBusy: true, hgError: "" });
-    let hgDeleted = 0; // 成功清理的前缀图片数；失败时保留其余图片与文件的顺序，允许重试。
+    const hgMedia = this.state.hgMedia;
+    const hgUploaded = hgMedia.filter((hgImage) => hgImage.url);
+    const hgDeleted = new Set(); // 只清理已得到确认的地址；失败时保留其余图片顺序。
     try {
-      for (const hgURL of this.state.hgUploadedImages) {
-        await HGMallVM.deleteImage(hgURL);
-        hgDeleted += 1;
+      for (const { url } of hgUploaded) {
+        await HGMallVM.deleteImage(url);
+        hgDeleted.add(url);
       }
     } catch (hgError) {
       if (this.hgMounted) this.setState({ hgError: this.hgMessage(hgError) });
     } finally {
       this.hgWriteFlight = false;
       if (this.hgMounted) {
-        const { hgSelectedImages, hgSelectedPreviews, hgUploadedImages } = this.state;
-        this.hgReleasePreviews(hgSelectedPreviews.slice(0, hgDeleted));
-        if (hgDeleted === hgUploadedImages.length)
-          this.hgReleasePreviews(hgSelectedPreviews.slice(hgDeleted));
+        const hgRemaining = hgDeleted.size === hgUploaded.length ? [] : hgMedia.filter((hgImage) => !hgDeleted.has(hgImage.url));
         this.setState({
           hgBusy: false,
-          hgSelectedImages: hgDeleted === hgUploadedImages.length ? [] : hgSelectedImages.slice(hgDeleted),
-          hgSelectedPreviews: hgDeleted === hgUploadedImages.length ? [] : hgSelectedPreviews.slice(hgDeleted),
-          hgUploadedImages: hgUploadedImages.slice(hgDeleted),
-          hgUnusedImages: this.state.hgUnusedImages.filter((hgURL) => !hgUploadedImages.slice(0, hgDeleted).includes(hgURL)),
+          hgMedia: hgApplyImagePreviews(hgMedia, hgRemaining),
+          hgUnusedImages: this.state.hgUnusedImages.filter((hgURL) => !hgDeleted.has(hgURL)),
         });
       }
     }
@@ -300,29 +279,6 @@ export default class HGMerchantCoinPublishPage extends React.Component {
       if (this.hgMounted) this.setState({ hgBusy: false });
     }
   };
-
-  /** 两个页面的图片预览一致：网格缩略图 + 逐张移除；预览不等于已上传或已公开。 */
-  renderImagePreviews(hgFiles, hgPreviews, hgRemoveDisabled = false) {
-    if (!hgFiles.length) return null;
-    return (
-      <div className={styles.imgGrid} aria-label="已选择的商品图片预览">
-        {hgFiles.map((hgFile, hgIndex) => (
-          <figure className={styles.imgItem} key={hgPreviews[hgIndex]}>
-            <img src={hgPreviews[hgIndex]} alt={`${hgFile.name} 预览`} />
-            <figcaption>{hgFile.name}</figcaption>
-            <button
-              type="button"
-              className={`${styles.btnGhost} ${styles.btnSmall}`}
-              disabled={this.state.hgBusy || hgRemoveDisabled}
-              onClick={() => this.hgRemovePreview(hgIndex)}
-            >
-              移除
-            </button>
-          </figure>
-        ))}
-      </div>
-    );
-  }
 
   /** 字段字数统计：标题/简介/介绍/规格的剩余额度提示。 */
   renderCount(hgValue, hgMax) {
@@ -461,7 +417,8 @@ export default class HGMerchantCoinPublishPage extends React.Component {
 
   /** 图片区：上传与预览。 */
   renderImageSection() {
-    const { hgBusy } = this.state;
+    const { hgBusy, hgMedia, hgImageProgress } = this.state;
+    const hgHasUploads = hgMedia.some((hgImage) => hgImage.url); // 断点重试前锁定顺序及关联。
     return (
       <section className={styles.sectionCard}>
         <div className={styles.sectionHead}>
@@ -475,31 +432,25 @@ export default class HGMerchantCoinPublishPage extends React.Component {
                 商品图片
                 <span className={styles.req}>*</span>
               </span>
-              <span className={styles.fieldCount}>
-                已选 {this.state.hgSelectedImages.length}/5 张
-              </span>
             </span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              disabled={
-                hgBusy ||
-                !!this.state.hgUploadedImages.length ||
-                this.state.hgSelectedImages.length >= 5
-              }
+            <HGImagePicker
+              purpose="product_main" title="编辑 M 币商品图片" maxCount={HG_PRODUCT_IMAGE_LIMIT}
+              value={hgMedia} getPreviewURL={normalizeVideoCoverUrl}
+              disabled={hgBusy || hgHasUploads}
+              onBusyChange={(hgImageProcessing) => this.setState({ hgImageProcessing })}
               onChange={this.hgChooseImages}
             />
             <p className={styles.fieldHint}>
-              最多 5 张，支持 JPG / PNG / WebP，每张不超过 5 MiB；首图将作为商品主图。
+              首图将作为商品主图；上传失败可保留已完成的图片继续重试。
             </p>
           </div>
-          {this.renderImagePreviews(
-            this.state.hgSelectedImages,
-            this.state.hgSelectedPreviews,
-            !!this.state.hgUploadedImages.length
+          {hgImageProgress && (
+            <div className={styles.actions} role="status">
+              图片上传 {hgImageProgress.done}/{hgImageProgress.total}
+              <button type="button" className={styles.btnGhost} onClick={() => this.hgImageRequest?.abort()}>取消上传</button>
+            </div>
           )}
-          {!!this.state.hgUploadedImages.length && (
+          {hgHasUploads && (
             <div>
               <button
                 type="button"
@@ -637,16 +588,17 @@ export default class HGMerchantCoinPublishPage extends React.Component {
 
   /** 实时发布预览：仿商品详情卡，随表单即时更新。 */
   renderPreview() {
-    const { hgDraft, hgStock, hgSelectedPreviews } = this.state;
+    const { hgDraft, hgStock, hgMedia } = this.state;
+    const hgCover = hgMedia[0]; // 列表首位是实际发布顺序和右侧预览封面。
     const hgAmount = Number(hgDraft.amount);
     const hgPriceValid = Number.isSafeInteger(hgAmount) && hgAmount > 0;
     return (
       <aside className={styles.preview} aria-label="发布预览">
         <div className={styles.previewHead}>发布预览</div>
-        {hgSelectedPreviews.length ? (
+        {hgCover ? (
           <img
             className={styles.previewCover}
-            src={hgSelectedPreviews[0]}
+            src={hgCover.preview || normalizeVideoCoverUrl(hgCover.url)}
             alt="商品主图预览"
           />
         ) : (
@@ -700,7 +652,7 @@ export default class HGMerchantCoinPublishPage extends React.Component {
 
   /** 发布表单：分步式卡片布局，右侧实时预览。 */
   renderDraftForm() {
-    const { hgBusy } = this.state;
+    const { hgBusy, hgImageProcessing } = this.state; // 图片尚未就绪时禁止提交。
     return (
       <div className={styles.publishLayout}>
         <form className={styles.publishForm} onSubmit={this.hgPublish}>
@@ -714,7 +666,7 @@ export default class HGMerchantCoinPublishPage extends React.Component {
             <p className={styles.submitHint}>
               提交后进入审核，审核通过自动进入公开目录。
             </p>
-            <button type="submit" className={styles.btn} disabled={hgBusy}>
+            <button type="submit" className={styles.btn} disabled={hgBusy || hgImageProcessing}>
               提交商品审核
             </button>
           </div>
@@ -727,7 +679,7 @@ export default class HGMerchantCoinPublishPage extends React.Component {
   /** 未使用图片：最多保留20张；离开页面后可在此清理未绑定商品的图片。 */
   renderUnusedImages() {
     if (!this.state.hgUnusedImages.length) return null;
-    const { hgBusy, hgUploadedImages } = this.state;
+    const { hgBusy, hgImageProcessing, hgMedia } = this.state; // 本地选图期间也不启动未绑定资源写操作。
     return (
       <section className={styles.sectionCard}>
         <div className={styles.sectionHead}>
@@ -749,7 +701,7 @@ export default class HGMerchantCoinPublishPage extends React.Component {
                 <button
                   type="button"
                   className={`${styles.btnGhost} ${styles.btnSmall}`}
-                  disabled={hgBusy || hgUploadedImages.includes(hgURL)}
+                  disabled={hgBusy || hgImageProcessing || hgMedia.some((hgImage) => hgImage.url === hgURL)}
                   onClick={() => this.hgRemoveUnusedImage(hgURL)}
                 >
                   删除

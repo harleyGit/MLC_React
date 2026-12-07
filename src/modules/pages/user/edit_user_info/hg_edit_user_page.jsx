@@ -9,23 +9,32 @@ import HGVideoUploadPage from "../../hg_video_upload/hg_video_upload_page";
 import { PAGE } from "../../../../components/hg_navigation/hg_page_registry";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path";
 import { hgBuildSubMenuUrl, hgReadSubMenuKey } from "../../../../components/hg_navigation/hg_sub_nav";
+import HGImagePicker from "../../../../utils/hg_image_picker/hg_image_picker.jsx";
+import { hgApplyImagePreviews } from "../../../../utils/hg_image_picker/hg_image_selection.js";
 
 class HGEditUserPage extends React.Component {
+  hgMounted = false; // 头像请求完成时只更新仍挂载的页面。
+  hgAvatarUpload = null; // 当前头像保存的取消控制器；null 表示没有在途上传。
+
   /**
    * 构造函数：初始化页面本地状态与头像 Object URL 缓存引用。
    * 约束：仅维护页面壳、资料表单和头像预览，账号安全由子模块维护。
    */
   constructor(props) {
     super(props);
-    this.state = HGEditUserPageVM.createInitialState();
-    this.avatarObjectUrl = "";
-    this.selectedAvatarFile = null;
+    this.state = {
+      ...HGEditUserPageVM.createInitialState(),
+      hgAvatarImages: [], // 最多一张经编辑的本地头像，尚未保存时保留 File 与预览。
+      hgAvatarEditing: false, // 选择器处理本地文件期间禁止保存。
+      hgAvatarSaving: false, // 头像上传独立于全屏资料加载状态，允许取消。
+    };
   }
 
   /**
    * 生命周期挂载：进入页面时获取当前用户资料和头像。
    */
   async componentDidMount() {
+    this.hgMounted = true;
     this.setState({ loading: true });
     try {
       const userInfo = await HGEditUserPageVM.getUserProfile();
@@ -55,13 +64,21 @@ class HGEditUserPage extends React.Component {
     }
   }
 
+  componentDidUpdate(hgPreviousProps) {
+    if (hgReadSubMenuKey(hgPreviousProps.location?.search, MENU_KEYS.INFO) === MENU_KEYS.AVATAR &&
+        this.getActiveMenuKey() !== MENU_KEYS.AVATAR) {
+      this.hgAvatarUpload?.abort();
+      if (this.state.hgAvatarEditing) this.setState({ hgAvatarEditing: false });
+    }
+  }
+
   /**
    * 生命周期卸载：释放头像预览 Object URL，避免浏览器内存泄漏。
    */
   componentWillUnmount() {
-    if (this.avatarObjectUrl) {
-      URL.revokeObjectURL(this.avatarObjectUrl);
-    }
+    this.hgMounted = false;
+    this.hgAvatarUpload?.abort();
+    hgApplyImagePreviews(this.state.hgAvatarImages, []);
   }
 
   /**
@@ -163,35 +180,14 @@ class HGEditUserPage extends React.Component {
     }
   };
 
-  /**
-   * 处理头像文件选择并生成预览。
-   * @param {Event} event 文件输入控件 change 事件。
-   * 约束：仅允许 image/*；每次替换前释放旧 URL；处理后清空 input 值便于重复选择同文件。
-   */
-  handleAvatarChange = (event) => {
-    const file = event.target.files?.[0];
-    if (!file) {
-      return;
-    }
-    if (!file.type.startsWith("image/")) {
-      this.setState({
-        operationTips: "请选择图片文件。",
-      });
-      event.target.value = "";
-      return;
-    }
-
-    if (this.avatarObjectUrl) {
-      URL.revokeObjectURL(this.avatarObjectUrl);
-    }
-
-    this.avatarObjectUrl = URL.createObjectURL(file);
-    this.selectedAvatarFile = file;
+  /** 仅接受选择器确认的场景化成品；删除本地候选不会删除当前已保存头像。 */
+  handleAvatarChange = (hgImages) => {
+    if (this.hgAvatarUpload) return;
+    const hgAvatarImages = hgApplyImagePreviews(this.state.hgAvatarImages, hgImages);
     this.setState({
-      avatarPreviewUrl: this.avatarObjectUrl,
-      operationTips: `已选择头像：${file.name}`,
+      hgAvatarImages,
+      operationTips: hgAvatarImages.length ? "头像已编辑，点击保存后生效。" : "",
     });
-    event.target.value = "";
   };
 
   /**
@@ -199,31 +195,34 @@ class HGEditUserPage extends React.Component {
    * 约束：未选择头像时给出阻断提示；调用后端上传接口并同步预览 URL。
    */
   handleSaveAvatar = async () => {
-    if (!this.selectedAvatarFile) {
+    const hgFile = this.state.hgAvatarImages[0]?.file; // 上传成品，不发送源图或本地预览地址。
+    if (this.hgAvatarUpload || this.state.hgAvatarEditing || this.state.loading) return;
+    if (!hgFile) {
       this.setState({
         operationTips: "请先选择头像图片。",
       });
       return;
     }
-
+    const hgUpload = new AbortController(); // 取消当前网络请求，不能撤销服务端可能已完成的头像替换。
+    this.hgAvatarUpload = hgUpload;
+    this.setState({ hgAvatarSaving: true, operationTips: "" });
     try {
-      this.setState({ loading: true });
-      const result = await HGEditUserPageVM.uploadAvatar(this.selectedAvatarFile);
-      const newState = {
-        operationTips: result.isNew ? "头像已上传成功。" : "头像已存在，直接使用。",
-      };
-      if (result.avatarUrl) {
-        newState.avatarPreviewUrl = result.avatarUrl;
-      }
-      this.setState(newState);
-      this.selectedAvatarFile = null;
-    } catch (error) {
-      handleError(error);
+      const result = await HGEditUserPageVM.uploadAvatar(hgFile, hgUpload.signal);
+      if (!this.hgMounted) return;
+      if (!result?.avatarUrl) throw new Error("未能确认头像保存结果");
+      hgApplyImagePreviews(this.state.hgAvatarImages, []);
       this.setState({
-        operationTips: "头像保存失败，请稍后重试。",
+        avatarPreviewUrl: result.avatarUrl,
+        hgAvatarImages: [],
+        operationTips: result.isNew ? "头像已上传成功。" : "头像已存在，直接使用。",
       });
+    } catch (error) {
+      if (!this.hgMounted) return;
+      if (!hgUpload.signal.aborted) handleError(error);
+      this.setState({ operationTips: hgUpload.signal.aborted ? "已取消等待头像上传；如需确认结果，请刷新头像。" : "头像保存失败，请稍后重试。" });
     } finally {
-      this.setState({ loading: false });
+      this.hgAvatarUpload = null;
+      if (this.hgMounted) this.setState({ hgAvatarSaving: false });
     }
   };
 
@@ -352,7 +351,7 @@ class HGEditUserPage extends React.Component {
    * @returns {React.ReactNode} 头像上传与预览 JSX。
    */
   renderAvatarContent = () => {
-    const { avatarPreviewUrl } = this.state;
+    const { avatarPreviewUrl, hgAvatarImages, hgAvatarEditing, hgAvatarSaving, loading } = this.state; // 当前头像与待保存候选独立显示。
     return (
       <section className={styles.contentBlock}>
         <h3 className={styles.contentTitle}>我的头像</h3>
@@ -361,7 +360,7 @@ class HGEditUserPage extends React.Component {
             {avatarPreviewUrl ? (
               <img
                 src={avatarPreviewUrl}
-                alt="头像预览"
+                alt="当前头像"
                 className={styles.avatarPreviewImg}
               />
             ) : (
@@ -369,19 +368,24 @@ class HGEditUserPage extends React.Component {
             )}
           </div>
           <div className={styles.avatarAction}>
-            <input
-              type="file"
-              accept="image/*"
-              className={styles.fileControl}
+            <HGImagePicker
+              purpose="user_avatar"
+              value={hgAvatarImages}
+              disabled={loading || hgAvatarSaving}
+              title="裁切头像"
+              uploadText="选择头像"
+              onBusyChange={(hgAvatarEditing) => this.setState({ hgAvatarEditing })}
               onChange={this.handleAvatarChange}
             />
             <button
               type="button"
               className={styles.primaryButton}
               onClick={this.handleSaveAvatar}
+              disabled={!hgAvatarImages.length || loading || hgAvatarEditing || hgAvatarSaving}
             >
-              保存头像
+              {hgAvatarSaving ? "正在保存头像…" : "保存头像"}
             </button>
+            {hgAvatarSaving && <button type="button" onClick={() => this.hgAvatarUpload?.abort()}>取消上传</button>}
           </div>
         </div>
       </section>

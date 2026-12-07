@@ -1,230 +1,118 @@
-.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1250;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  color: var(--color-text, #172b4d);
+.dialog {
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 24px));
+  max-height: 92dvh;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  color: var(--color-text);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-popover);
+}
+
+.dialog::backdrop {
   background: rgb(14 29 48 / 72%);
 }
 
-.dialog {
-  width: min(520px, 94vw);
-  max-height: 92vh;
-  overflow: auto;
-  border-radius: 14px;
-  background: var(--color-bg-surface, #fff);
-  box-shadow: 0 18px 48px rgb(0 0 0 / 28%);
-}
-
-.header,
-.footer {
-  padding: 16px 20px;
-  border-color: var(--color-border, #d6e7f9);
+.header, .footer {
+  padding: 14px 18px;
 }
 
 .header {
-  border-bottom: 1px solid var(--color-border, #d6e7f9);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .header h3 {
   margin: 0;
-  color: var(--color-text-title, #0f2440);
+  color: var(--color-text-title);
   font-size: 18px;
 }
 
-.body {
+.body, .tools {
   display: grid;
-  gap: 16px;
-  padding: 20px;
+  gap: 10px;
 }
+
+.body { padding: 14px 18px; }
 
 .cropViewport {
   position: relative;
-  width: min(100%, 380px);
-  max-height: 52vh;
-  margin: 0 auto;
+  margin-inline: auto;
   overflow: hidden;
-  background: var(--color-ocean, #1a3b66);
+  background: var(--color-bg-subtle);
   cursor: grab;
   touch-action: none;
   user-select: none;
 }
 
-.cropViewport:active {
-  cursor: grabbing;
-}
+.cropViewport:active { cursor: grabbing; }
+.cropViewport canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
 
-.cropViewport:focus-visible {
-  outline: 3px solid var(--color-border-focus, #4294e0);
-  outline-offset: 3px;
-}
-
-.cropViewport_round {
-  clip-path: circle(closest-side);
-}
-
-.cropViewport_ellipse {
-  border-radius: 50%;
-}
-
-.cropViewport_round .cropFrame,
-.cropViewport_ellipse .cropFrame {
-  border-radius: 50%;
-}
-
-.cropViewport img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  transition: transform 100ms ease;
+.safeArea, .cutLine {
+  position: absolute;
   pointer-events: none;
 }
 
-.moveTools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--color-text-secondary, #61758e);
-  font-size: 12px;
+.safeArea {
+  inset: 7.5%;
+  border: 1px dashed var(--color-bg-surface);
+  box-shadow: 0 0 0 1px rgb(15 36 64 / 45%);
 }
 
-.moveTools button {
-  flex: none;
-  padding: 4px 10px;
-  color: var(--color-primary, #2674c7);
-  border: 1px solid var(--color-border, #d6e7f9);
-  border-radius: 6px;
-  background: var(--color-bg-surface, #fff);
-  cursor: pointer;
+.cutLine {
+  inset-inline: 0;
+  border-top: 1px dashed var(--color-border-focus);
 }
 
-.shapeSelector {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.tools {
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
+  color: var(--color-text);
+  font-size: 14px;
 }
 
-.shapeSelector legend {
-  float: left;
-  width: 76px;
-  color: var(--color-text-secondary, #61758e);
-  font-size: 13px;
-}
-
-.shapeSelector label {
-  cursor: pointer;
-}
-
-.shapeSelector input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.shapeSelector span {
-  display: block;
-  padding: 6px 12px;
-  border: 1px solid var(--color-border, #d6e7f9);
-  border-radius: 7px;
-  font-size: 13px;
-}
-
-.shapeSelector input:checked + span {
-  color: var(--color-primary, #2674c7);
-  border-color: var(--color-primary, #2674c7);
-  background: var(--color-primary-soft, #edf6ff);
-}
-
-.shapeSelector input:focus-visible + span {
-  outline: 2px solid var(--color-border-focus, #4294e0);
-  outline-offset: 2px;
-}
-
-.shapeSelector input:disabled + span,
-.moveTools button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.cropFrame {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border: 1px solid rgb(255 255 255 / 82%);
-  box-shadow: inset 0 0 0 1px rgb(15 36 64 / 30%);
-}
-
-.sliderRow {
-  display: grid;
-  grid-template-columns: 44px 1fr 52px;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-}
-
-.sliderRow input {
-  width: 100%;
-  accent-color: var(--color-primary, #2674c7);
-}
-
-.sliderRow output {
-  color: var(--color-text-secondary, #61758e);
-  text-align: right;
-}
-
-.error {
-  margin: 0;
-  color: var(--color-danger, #c9364b);
-  font-size: 13px;
-}
-
-.footer {
+.tools label {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  border-top: 1px solid var(--color-border, #d6e7f9);
+  align-items: center;
+  gap: 8px;
 }
 
-.footer button {
-  min-height: 38px;
-  padding: 0 16px;
-  color: var(--color-text, #172b4d);
-  border: 1px solid var(--color-border, #d6e7f9);
-  border-radius: 9px;
-  background: var(--color-bg-surface, #fff);
+.tools .sliderRow {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 3.5em;
+}
+
+.sliderRow input { width: 100%; margin: 0; accent-color: var(--color-primary); }
+.sliderRow output { text-align: end; }
+.hint, .error { margin: 0; font-size: 13px; }
+.hint { color: var(--color-text-secondary); }
+.error { color: var(--color-danger); }
+
+.toolActions, .footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.footer { justify-content: flex-end; border-top: 1px solid var(--color-border); }
+
+.dialog button, .dialog select {
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: var(--color-bg-surface);
+  color: var(--color-text);
   font: inherit;
-  cursor: pointer;
 }
 
-.footer .primaryButton {
-  color: #fff;
-  border-color: var(--color-primary, #2674c7);
-  background: var(--color-primary, #2674c7);
+.dialog button { cursor: pointer; }
+.dialog button[aria-pressed="true"] { background: var(--color-primary-soft); }
+.dialog .primaryButton {
+  background: var(--color-primary-active);
+  border-color: var(--color-primary-active);
+  color: var(--color-text-inverse);
 }
-
-.footer .primaryButton:hover:not(:disabled) {
-  border-color: var(--color-primary-hover, #195fa8);
-  background: var(--color-primary-hover, #195fa8);
-}
-
-.footer button:focus-visible {
-  outline: 2px solid var(--color-border-focus, #4294e0);
+.dialog button:disabled { cursor: not-allowed; opacity: 0.55; }
+.dialog :focus-visible {
+  outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
-}
-
-.footer button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cropViewport img {
-    transition: none;
-  }
 }

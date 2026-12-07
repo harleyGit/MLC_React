@@ -1,7 +1,8 @@
 # MLC_React 项目长期记忆
 
 ## MLC 技能强制加载（2026-11-20 用户要求，任何模型必须遵守）
-- 本项目任务开始前必须加载 `react` 技能；UI/配色用 `theme-color`；提交用 `dev_general_skill`；最终回复前执行 `~/.workbuddy/skills/` 无法注册的 `common/output/06-output.md`（路径 `/Users/ganghuang/HGFiles/GitHub/AITools/Skills/mlc-engineering/common/output/`），回复带 `‌[BóYí](๑•̀ㅂ•́)و✧` 前缀。
+- 本项目任务开始前必须加载 `react` 技能；UI/配色用 `theme-color`。
+- 每轮首次面向用户回复前加载 `dev_general_skill`，统一遵循其回复前缀、最终回复格式和 Git 提交约定。技能路径：`/Users/ganghuang/HGFiles/GitHub/AITools/Skills/dev_general_skill/SKILL.md`。
 - 技能未注册时直接 Read 对应 SKILL.md 执行；项目事实以根 `AGENTS.md` 为准。
 
 ## 用户交互约定

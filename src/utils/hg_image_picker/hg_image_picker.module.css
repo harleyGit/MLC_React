@@ -1,0 +1,19 @@
+.picker { display: grid; gap: 8px; min-width: 0; }
+.picker p { margin: 0; }
+.hint, .error { font-size: 13px; }
+.hint { color: var(--color-text-secondary); }
+.error { color: var(--color-danger); }
+.itemFooter { display: grid; gap: 4px; width: 104px; margin-top: 4px; }
+.badge { color: var(--color-text); font-size: 12px; font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.picker .actions button {
+  min-height: 28px;
+  padding: 2px 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  color: var(--color-text);
+  background: var(--color-bg-surface);
+  font-size: 12px;
+  cursor: pointer;
+}
+.picker button:focus-visible { outline: 2px solid var(--color-border-focus); outline-offset: 2px; }

@@ -5,6 +5,18 @@ import styles from "./hg_upload.module.css";
 let hgUploadUid = 0;
 
 /**
+ * @typedef {object} HGUploadItem
+ * @property {string} uid 必填；稳定的本地或业务键。
+ * @property {string} [name] 文件显示名；缺省显示“图片”或“文件”。
+ * @property {string} [type] 文件 MIME；缺省可用预览地址判断是否为图片。
+ * @property {string} [url] 优先展示的地址；空值时使用 thumbUrl。
+ * @property {string} [thumbUrl] 回退缩略图地址；默认无。
+ * @property {number} [size] 文件字节数；远程项可省略。
+ * @property {File} [originFileObj] 仅本地项拥有的原始或已处理文件。
+ * @property {"ready"|"done"|"uploading"|"error"|"removed"} [status] 默认无状态提示。
+ */
+
+/**
  * 照片墙式上传组件。
  * 支持图片与普通文件、受控文件列表、上传前转换、自定义上传、图片预览和删除。
  */
@@ -15,9 +27,9 @@ export default class HGUpload extends React.Component {
     accept: "",
     /** 默认允许选择和操作文件；true 禁用上传入口。 */
     disabled: false,
-    /** 受控文件列表，默认 undefined 使用内部列表；不能默认 [] 以免改变受控模式。 @type {Array<any>|undefined} */
+    /** 受控文件列表，默认 undefined 使用内部列表；不能默认 [] 以免改变受控模式。 @type {HGUploadItem[]|undefined} */
     fileList: undefined,
-    /** 非受控初始文件列表，默认 []；每项应有稳定 uid。 @type {Array<any>} */
+    /** 非受控初始文件列表，默认 []；每项应有稳定 uid。 @type {HGUploadItem[]} */
     defaultFileList: [],
     /** 列表展示样式，默认 picture-card 照片墙。 */
     listType: "picture-card",
@@ -55,6 +67,18 @@ export default class HGUpload extends React.Component {
     onRemove: undefined,
     /** 图片预览回调，默认 undefined 使用内置预览。 @type {Function|undefined} */
     onPreview: undefined,
+    /** 受控选择模式：(files, replaceUid)；缺省沿用 beforeUpload/上传流程，空 replaceUid 表示追加。 @type {((files: File[], replaceUid: string) => void)|undefined} */
+    onFilesSelected: undefined,
+    /** 默认不接收拖入的本地文件；配置 onFilesSelected 后才可启用。 */
+    allowDrop: false,
+    /** 受控选择模式下是否提供替换卡片；缺省不显示。 */
+    allowReplace: false,
+    /** 缩略适配默认 cover；商品图片使用 contain 不裁边。 */
+    imageFit: "cover",
+    /** 卡片下方附加内容 (item, index)；默认不渲染。 @type {((item: HGUploadItem, index: number) => React.ReactNode)|undefined} */
+    renderItemFooter: undefined,
+    /** 卡片拖动排序 (sourceUid, targetUid)；缺省不拖动。 @type {((sourceUid: string, targetUid: string) => void)|undefined} */
+    onSort: undefined,
   };
 
   state = {
@@ -64,6 +88,8 @@ export default class HGUpload extends React.Component {
 
   hgObjectURLs = new Map(); // 组件为本地文件创建的临时地址，键为文件 uid，卸载或删除时释放。
   hgInputRef = React.createRef(); // 隐藏文件输入，用于上传卡片触发系统选择器。
+  hgReplaceUid = ""; // 本次文件对话框替换的键；空值表示追加选择。
+  hgDraggedUid = ""; // 仅本照片墙的拖动起点；外部数据不会决定移动的文件。
 
   componentWillUnmount() {
     this.hgObjectURLs.forEach((hgURL) => URL.revokeObjectURL(hgURL));
@@ -107,6 +133,12 @@ export default class HGUpload extends React.Component {
     const hgSelected = Array.from(hgEvent.target.files || []); // 本次系统选择结果；取消时为空数组。
     hgEvent.target.value = "";
     if (!hgSelected.length || this.props.disabled) return;
+    if (this.props.onFilesSelected) {
+      const hgReplaceUid = this.hgReplaceUid;
+      this.hgReplaceUid = "";
+      this.props.onFilesSelected(hgSelected, hgReplaceUid);
+      return;
+    }
 
     let hgFileList = [...this.hgGetFileList()]; // 逐个追加，确保 maxCount 在多选时同样生效。
     const hgSlots = Math.max(0, this.props.maxCount - hgFileList.length); // 本次最多可接收的剩余数量。
@@ -223,44 +255,99 @@ export default class HGUpload extends React.Component {
     this.setState({ hgPreviewItem: hgItem });
   };
 
-  renderFileItem(hgItem) {
+  /** 复用唯一系统选择器；替换时明确只挑一张。 */
+  hgOpenInput = (hgReplaceUid = "") => {
+    const hgInput = this.hgInputRef.current;
+    if (!hgInput || this.props.disabled) return;
+    this.hgReplaceUid = hgReplaceUid;
+    hgInput.multiple = !hgReplaceUid && this.props.multiple && this.props.maxCount > 1;
+    hgInput.click();
+  };
+
+  hgDragFilesOver = (hgEvent) => {
+    if (!this.props.allowDrop || !hgEvent.dataTransfer.types.includes("Files")) return;
+    hgEvent.preventDefault(); // 即使暂时禁用也阻止浏览器导航到本地文件。
+    hgEvent.dataTransfer.dropEffect = this.props.disabled ? "none" : "copy";
+  };
+
+  hgDropFiles = (hgEvent) => {
+    if (!this.props.allowDrop || !hgEvent.dataTransfer.types.includes("Files")) return;
+    hgEvent.preventDefault();
+    if (!this.props.disabled) this.props.onFilesSelected?.(Array.from(hgEvent.dataTransfer.files), "");
+  };
+
+  /** 排序仅接受本实例拖动；系统拖来的文件仍由父级文件输入入口处理。 */
+  hgDragItem = (hgEvent, hgUid) => {
+    this.hgDraggedUid = hgUid;
+    hgEvent.dataTransfer.setData("text/plain", hgUid); // Firefox 要求写入拖动数据才开始原生拖动。
+    hgEvent.dataTransfer.effectAllowed = "move";
+  };
+
+  hgDragItemOver = (hgEvent) => {
+    if (!this.hgDraggedUid || this.props.disabled || hgEvent.dataTransfer.types.includes("Files")) return;
+    hgEvent.preventDefault();
+    hgEvent.dataTransfer.dropEffect = "move";
+  };
+
+  hgDropItem = (hgEvent, hgUid) => {
+    if (!this.hgDraggedUid || this.props.disabled || hgEvent.dataTransfer.types.includes("Files")) return;
+    hgEvent.preventDefault();
+    this.props.onSort?.(this.hgDraggedUid, hgUid);
+    this.hgDraggedUid = "";
+  };
+
+  renderFileActions(hgItem, hgIsImage) {
+    const { allowReplace, onFilesSelected, disabled } = this.props; // 只预览时仍允许打开大图，不能替换或移除。
+    return (
+      <div className={styles.fileMask}>
+        {hgIsImage && (
+          <button type="button" aria-label={`预览 ${hgItem.name || "图片"}`} onClick={() => this.hgPreview(hgItem)}>
+            <HGIconPage type="eye" />
+          </button>
+        )}
+        {onFilesSelected && allowReplace && (
+          <button type="button" aria-label={`替换 ${hgItem.name || "图片"}`} disabled={disabled} onClick={() => this.hgOpenInput(hgItem.uid)}>
+            <HGIconPage type="upload" />
+          </button>
+        )}
+        <button type="button" aria-label={`删除 ${hgItem.name || "文件"}`} disabled={disabled} onClick={() => this.hgRemove(hgItem)}>
+          <HGIconPage type="delete" />
+        </button>
+      </div>
+    );
+  }
+
+  renderFileItem(hgItem, hgIndex) {
     const hgImageURL = hgItem.url || hgItem.thumbUrl; // 远程 URL 优先，否则使用本地缩略图。
     const hgIsImage =
       hgItem.type?.startsWith("image/") || Boolean(hgImageURL); // 服务端图片可仅提供 URL。
+    const hgSortable = !this.props.disabled && Boolean(this.props.onSort); // 受控调用方决定是否接收重排。
     return (
-      <div key={hgItem.uid || hgItem.url} className={styles.fileItem}>
-        {hgIsImage ? (
-          <img src={hgImageURL} alt={hgItem.name || "上传图片"} />
-        ) : (
-          <div className={styles.filePlaceholder}>
-            <HGIconPage type="file" />
-            <span>{hgItem.name || "文件"}</span>
-          </div>
-        )}
-        <div className={styles.fileMask}>
-          {hgIsImage && (
-            <button
-              type="button"
-              aria-label={`预览 ${hgItem.name || "图片"}`}
-              onClick={() => this.hgPreview(hgItem)}
-            >
-              <HGIconPage type="eye" />
-            </button>
+      <div
+        key={hgItem.uid || hgItem.url}
+        className={styles.fileEntry}
+        draggable={hgSortable}
+        onDragStart={hgSortable ? (hgEvent) => this.hgDragItem(hgEvent, hgItem.uid) : undefined}
+        onDragEnd={() => { this.hgDraggedUid = ""; }}
+        onDragOver={this.hgDragItemOver}
+        onDrop={(hgEvent) => this.hgDropItem(hgEvent, hgItem.uid)}
+      >
+        <div className={`${styles.fileItem} ${this.props.imageFit === "contain" ? styles.contain : ""}`}>
+          {hgIsImage ? (
+            <img src={hgImageURL} alt={hgItem.name || "上传图片"} draggable={false} />
+          ) : (
+            <div className={styles.filePlaceholder}>
+              <HGIconPage type="file" />
+              <span>{hgItem.name || "文件"}</span>
+            </div>
           )}
-          <button
-            type="button"
-            aria-label={`删除 ${hgItem.name || "文件"}`}
-            onClick={() => this.hgRemove(hgItem)}
-          >
-            <HGIconPage type="delete" />
-          </button>
+          {this.renderFileActions(hgItem, hgIsImage)}
+          {hgItem.status === "uploading" && <span className={styles.status}>上传中…</span>}
+          {hgItem.status === "error" && (
+            <span className={`${styles.status} ${styles.statusError}`}>上传失败</span>
+          )}
         </div>
-        {hgItem.status === "uploading" && (
-          <span className={styles.status}>上传中…</span>
-        )}
-        {hgItem.status === "error" && (
-          <span className={`${styles.status} ${styles.statusError}`}>上传失败</span>
-        )}
+        {this.props.renderItemFooter?.(hgItem, hgIndex)}
       </div>
     );
   }
@@ -286,7 +373,7 @@ export default class HGUpload extends React.Component {
         </button>
         <img
           src={hgPreviewItem.url || hgPreviewItem.thumbUrl}
-          alt={hgPreviewItem.name || "原图预览"}
+          alt={hgPreviewItem.name || "图片预览"}
           onClick={(hgEvent) => hgEvent.stopPropagation()}
         />
       </div>
@@ -295,17 +382,19 @@ export default class HGUpload extends React.Component {
 
   render() {
     const hgFileList = this.hgGetFileList(); // 当前展示列表，达到上限后隐藏上传卡片。
-    const hgCanUpload =
-      !this.props.disabled && hgFileList.length < this.props.maxCount;
+    const hgShowUpload = hgFileList.length < this.props.maxCount &&
+      (!this.props.disabled || Boolean(this.props.onFilesSelected)); // 受控入口处理期间保持占位，避免照片墙跳动。
     return (
-      <div className={styles.upload} data-list-type={this.props.listType}>
+      <div className={styles.upload} data-list-type={this.props.listType}
+        onDragOver={this.hgDragFilesOver} onDrop={this.hgDropFiles}>
         <div className={styles.list}>
-          {hgFileList.map((hgItem) => this.renderFileItem(hgItem))}
-          {hgCanUpload && (
+          {hgFileList.map((hgItem, hgIndex) => this.renderFileItem(hgItem, hgIndex))}
+          {hgShowUpload && (
             <button
               type="button"
               className={styles.uploadButton}
-              onClick={() => this.hgInputRef.current?.click()}
+              disabled={this.props.disabled}
+              onClick={() => this.hgOpenInput()}
             >
               <HGIconPage type="plus" />
               <span>{this.props.children || this.props.uploadText}</span>

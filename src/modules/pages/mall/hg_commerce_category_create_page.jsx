@@ -1,6 +1,6 @@
 import React from "react";
-import HGImageCrop from "../../../components/hg_image_crop/hg_image_crop.jsx";
-import HGUpload from "../../../components/hg_upload/hg_upload.jsx";
+import HGImagePicker from "../../../utils/hg_image_picker/hg_image_picker.jsx";
+import { hgApplyImagePreviews } from "../../../utils/hg_image_picker/hg_image_selection.js";
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import HGCommerceVM from "./hg_commerce_vm.js";
 import styles from "./hg_merchant_center.module.css";
@@ -16,9 +16,9 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
     hgName: "", // 新类目名称；1-64 字符，服务端最终校验。
     hgParentId: "", // 上级类目业务 ID（来自管理端列表）；空表示一级类目。
     hgAdminCategories: [], // 管理端类目列表；用于上级下拉选择，避免手输非法 ID。
-    hgFile: null, // 本次选中的本地图片；null 表示未选择。
-    hgPreview: "", // 当前文件的 blob 预览地址；空表示无本地预览，卸载时释放。
-    hgImageURL: "", // 已上传的本管理员类目图片 URL；空表示无图片，失败重试不重复上传。
+    hgImage: null, // 可选的单张类目图；已确认的 url 供创建失败后重试，不重复传图。
+    hgImageProcessing: false, // 本地处理期间不提交类目。
+    hgUploading: false, // 上传阶段提供取消；已开始创建类目时不再提供取消。
     hgUnused: [], // 本人尚未绑定的类目图片 URL；空表示没有可续用的图片。
     hgBusy: false, // 提交中禁用表单与返回。
     hgError: "", // 最近一次失败提示；空表示无错误。
@@ -27,6 +27,7 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
 
   hgFlight = false; // 写操作同步门闩，避免异步 setState 期间重复提交。
   hgMounted = false; // 卸载后丢弃过期请求结果。
+  hgImageRequest = null; // 当前管理员图片上传的取消令牌。
 
   componentDidMount() {
     this.hgMounted = true;
@@ -36,7 +37,8 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
 
   componentWillUnmount() {
     this.hgMounted = false;
-    if (this.state.hgPreview) URL.revokeObjectURL(this.state.hgPreview);
+    this.hgImageRequest?.abort();
+    if (this.state.hgImage?.preview) URL.revokeObjectURL(this.state.hgImage.preview);
   }
 
   /** 失败后允许复用已上传图片，并可主动清理遗留资产释放配额。 */
@@ -66,64 +68,34 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
     }
   };
 
-  /** 上传组件选择前只验证类型和大小；真正内容校验由服务端上传器执行。 */
-  hgBeforeChooseImage = (hgFile) => {
-    if (
-      !["image/jpeg", "image/png", "image/webp"].includes(hgFile.type) ||
-      hgFile.size < 1 ||
-      hgFile.size > 5 << 20
-    ) {
-      this.setState({
-        hgError: "类目图片只支持 JPG、PNG、WebP，每张不超过 5 MiB",
-      });
-      return false;
-    }
-    return hgFile;
-  };
-
-  /** 接收照片墙文件列表；当前业务限制一张图片，空列表表示移除本地选择。 */
-  hgChooseImage = (hgChange) => {
-    const hgFileList = hgChange.fileList; // 新上传组件提供列表；旧调用方可继续传原生 input 事件。
-    const hgItem = hgFileList?.[0] || null; // maxCount=1，首项即当前类目图片。
-    const hgLegacyFile = hgChange.target?.files?.[0] || null; // 兼容既有直接调用和渐进迁移场景。
-    if (hgChange.target) hgChange.target.value = "";
-    const hgFile = hgItem?.originFileObj || hgLegacyFile; // 服务端已有图片没有本地 File。
-    if (hgLegacyFile && this.hgBeforeChooseImage(hgLegacyFile) === false)
-      return;
-    if (!hgFile) {
-      if (this.state.hgPreview) URL.revokeObjectURL(this.state.hgPreview);
-      this.setState({ hgFile: null, hgPreview: "" });
-      return;
-    }
-    if (this.state.hgPreview) URL.revokeObjectURL(this.state.hgPreview);
-    this.setState({
-      hgFile,
-      hgPreview: URL.createObjectURL(hgFile),
-      hgImageURL: "",
-      hgError: "",
-    });
+  /** 只接收共享选择器回填的单张成品；空集合表示移除本地候选。 */
+  hgChooseImage = (hgImages) => {
+    if (this.hgFlight) return;
+    const hgPrevious = this.state.hgImage;
+    const [hgImage] = hgApplyImagePreviews(hgPrevious ? [hgPrevious] : [], hgImages);
+    this.setState({ hgImage: hgImage ?? null, hgError: "" });
   };
 
   /** 改用本人已有图片时释放旧预览地址，不自动清理其他待绑定对象。 */
   hgUseImage = (hgURL) => {
-    if (this.state.hgPreview) URL.revokeObjectURL(this.state.hgPreview);
-    this.setState({ hgFile: null, hgPreview: "", hgImageURL: hgURL });
+    if (this.state.hgImageProcessing) return;
+    this.hgChooseImage([{ key: hgURL, url: hgURL, name: "已上传类目图片" }]);
   };
 
   /** 未绑定的服务端图片可删除；失败保留当前选择，避免静默丢失可恢复资产。 */
   hgDeleteImage = async (hgURL) => {
-    if (this.hgFlight) return;
+    if (this.hgFlight) return false;
     this.hgFlight = true;
     this.setState({ hgBusy: true, hgError: "" });
     try {
       await HGCommerceVM.deleteCategoryImage(hgURL);
       if (this.hgMounted) {
-        if (this.state.hgImageURL === hgURL && this.state.hgPreview)
-          URL.revokeObjectURL(this.state.hgPreview);
+        const hgImage = this.state.hgImage; // 删除的是已确认地址相同的候选，而不是其他本地内容。
+        if (hgImage?.url === hgURL && hgImage.preview) URL.revokeObjectURL(hgImage.preview);
         this.setState((hgState) => ({
           hgUnused: hgState.hgUnused.filter((hgItem) => hgItem !== hgURL),
-          ...(hgState.hgImageURL === hgURL
-            ? { hgImageURL: "", hgFile: null, hgPreview: "" }
+          ...(hgState.hgImage?.url === hgURL
+            ? { hgImage: null }
             : {}),
         }));
       }
@@ -140,13 +112,13 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
 
   /** 返回来源页；导航能力由路由包装注入，测试环境允许缺失。 */
   hgBack = () => {
-    if (this.state.hgBusy) return;
+    if (this.state.hgBusy || this.state.hgImageProcessing) return;
     this.props.navigate?.(-1);
   };
 
   hgSubmit = async (hgEvent) => {
     hgEvent.preventDefault();
-    if (this.hgFlight) return;
+    if (this.hgFlight || this.state.hgImageProcessing) return;
     this.hgFlight = true;
     this.setState({ hgBusy: true, hgError: "", hgNotice: "" });
     try {
@@ -161,15 +133,8 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
         );
       if (hgParentId && !/^[A-Za-z0-9_-]{1,64}$/.test(hgParentId))
         throw new Error("上级类目 ID 须从下拉列表选择；留空表示创建一级类目");
-      let hgImageURL = this.state.hgImageURL; // 已上传图片在创建失败后沿用，避免重复占用额度。
-      if (this.state.hgFile && !hgImageURL) {
-        const hgResult = await HGCommerceVM.uploadCategoryImage(
-          this.state.hgFile
-        );
-        if (!hgResult?.imageURL) throw new Error("类目图片上传响应异常");
-        hgImageURL = hgResult.imageURL;
-        if (this.hgMounted) this.setState({ hgImageURL });
-      }
+      const hgImageURL = await this.hgUploadImage();
+      if (!this.hgMounted) return;
       await HGCommerceVM.createCategory({
         categoryId: hgCategoryId,
         name: hgName,
@@ -178,15 +143,13 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
         imageURL: hgImageURL,
       });
       if (this.hgMounted) {
-        if (this.state.hgPreview) URL.revokeObjectURL(this.state.hgPreview);
+        if (this.state.hgImage?.preview) URL.revokeObjectURL(this.state.hgImage.preview);
         this.setState({
           hgNotice: "类目已创建",
           hgCategoryId: "",
           hgName: "",
           hgParentId: "",
-          hgFile: null,
-          hgPreview: "",
-          hgImageURL: "",
+          hgImage: null,
           hgUnused: this.state.hgUnused.filter((hgURL) => hgURL !== hgImageURL),
         });
       }
@@ -199,53 +162,52 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
     }
   };
 
+  /** 使用管理员专用上传，保留创建失败或取消后已确认的图片地址。 */
+  hgUploadImage = async () => {
+    const hgImage = this.state.hgImage;
+    if (!hgImage?.file || hgImage.url) return hgImage?.url ?? "";
+    const hgRequest = new AbortController();
+    this.hgImageRequest = hgRequest;
+    this.setState({ hgUploading: true });
+    try {
+      const hgResult = await HGCommerceVM.uploadCategoryImage(hgImage.file, hgRequest.signal);
+      if (!hgResult?.imageURL) throw new Error("类目图片上传响应异常");
+      if (this.hgMounted) this.setState({ hgImage: { ...hgImage, url: hgResult.imageURL } });
+      hgRequest.signal.throwIfAborted();
+      return hgResult.imageURL;
+    } catch (hgError) {
+      if (hgRequest.signal.aborted) {
+        if (this.hgMounted) void this.hgLoadUnused();
+        throw new Error("已取消图片上传，请检查未绑定图片后重试。");
+      }
+      throw hgError;
+    } finally {
+      this.hgImageRequest = null;
+      if (this.hgMounted) this.setState({ hgUploading: false });
+    }
+  };
+
   /** 图片选择与预览不参与普通类目名称的受控输入。 */
   renderImageField() {
-    const { hgFile, hgPreview, hgImageURL, hgBusy } = this.state; // 图片选择状态；空 URL 表示尚未上传或已清理。
-    const hgFileList = hgPreview
-      ? [
-          {
-            uid: "category-local-image",
-            name: hgFile?.name || "类目图片",
-            status: "done",
-            type: hgFile?.type || "image/*",
-            originFileObj: hgFile,
-            url: hgPreview,
-          },
-        ]
-      : hgImageURL
-      ? [
-          {
-            uid: "category-uploaded-image",
-            name: "已上传类目图片",
-            status: "done",
-            type: "image/*",
-            url: normalizeVideoCoverUrl(hgImageURL),
-          },
-        ]
-      : []; // 受控照片墙列表，本地选择与服务端资产最多展示其一。
+    const { hgImage, hgBusy } = this.state; // 单一受控候选；已有服务端图必须显式清理后才能替换。
     return (
       <div className={styles.field}>
         <label htmlFor="category-image">
-          类目图片（可选，JPG/PNG/WebP，最多 5 MiB）
+          类目图片（可选）
         </label>
-        <HGImageCrop aspect={1} outputWidth={800} rotationSlider>
-          <HGUpload
-            id="category-image"
-            accept="image/jpeg,image/png,image/webp"
-            fileList={hgFileList}
-            maxCount={1}
-            multiple={false}
-            disabled={hgBusy}
-            beforeUpload={this.hgBeforeChooseImage}
-            onChange={this.hgChooseImage}
-            onRemove={() =>
-              hgImageURL ? this.hgDeleteImage(hgImageURL) : true
-            }
-            uploadText="选择并裁切图片"
-          />
-        </HGImageCrop>
-        {hgImageURL && (
+        <HGImagePicker
+          id="category-image" purpose="category_image" title="裁切类目图片" uploadText="选择并裁切图片"
+          value={hgImage ? [hgImage] : []} getPreviewURL={normalizeVideoCoverUrl}
+          disabled={hgBusy} allowReplace={!hgImage?.url}
+          onChange={this.hgChooseImage}
+          onBusyChange={(hgImageProcessing) => this.setState({ hgImageProcessing })}
+          onRemove={async (hgItem) => {
+            if (!hgItem.url) return true;
+            await this.hgDeleteImage(hgItem.url);
+            return false; // 远端清理由本页在确认成功后解除选择。
+          }}
+        />
+        {hgImage?.url && (
           <p className={styles.fieldHint}>
             图片已上传；创建失败时可直接重试，不会重复上传。
           </p>
@@ -256,7 +218,7 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
 
   /** 已上传但未绑定的图片可续用或手动清理，配额按本人最多 20 张计算。 */
   renderUnusedImages() {
-    const { hgUnused, hgBusy } = this.state; // 本人未绑定图片和当前写入门闩。
+    const { hgUnused, hgBusy, hgImageProcessing } = this.state;
     if (!hgUnused.length) return null;
     return (
       <section className={styles.sectionBody} aria-label="未绑定的类目图片">
@@ -268,7 +230,7 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
               <button
                 type="button"
                 className={styles.btnGhost}
-                disabled={hgBusy}
+                disabled={hgBusy || hgImageProcessing}
                 onClick={() => this.hgUseImage(hgURL)}
               >
                 使用此图
@@ -276,7 +238,7 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
               <button
                 type="button"
                 className={styles.btnGhost}
-                disabled={hgBusy}
+                disabled={hgBusy || hgImageProcessing}
                 onClick={() => this.hgDeleteImage(hgURL)}
               >
                 清理
@@ -289,7 +251,7 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
   }
 
   render() {
-    const { hgCategoryId, hgName, hgParentId, hgBusy, hgError, hgNotice } =
+    const { hgCategoryId, hgName, hgParentId, hgBusy, hgImageProcessing, hgUploading, hgError, hgNotice } =
       this.state; // 类目基本字段及写入反馈。
     return (
       <main className={styles.page} aria-label="新建普通类目">
@@ -367,17 +329,18 @@ export default class HGCommerceCategoryCreatePage extends React.Component {
               {this.renderImageField()}
             </fieldset>
             <div className={styles.actions}>
-              <button type="submit" className={styles.btn} disabled={hgBusy}>
+              <button type="submit" className={styles.btn} disabled={hgBusy || hgImageProcessing}>
                 {hgBusy ? "提交中…" : "创建类目"}
               </button>
               <button
                 type="button"
                 className={styles.btnGhost}
-                disabled={hgBusy}
+                disabled={hgBusy || hgImageProcessing}
                 onClick={this.hgBack}
               >
                 返回
               </button>
+              {hgUploading && <button type="button" className={styles.btnGhost} onClick={() => this.hgImageRequest?.abort()}>取消上传</button>}
             </div>
           </form>
           {this.renderUnusedImages()}

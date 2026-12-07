@@ -18,7 +18,7 @@ export default class HGMallVM {
   static stageMedia(productId, imageURLs) { return this.request("post", "MALL_MEDIA_STAGE", { productId, imageURLs }); }
   static ownPendingMedia(productId) { return this.request("get", "MALL_OWN_PENDING_MEDIA", { productId }); }
   /** 图片直接上传原始二进制，复用签名与 JWT；服务端检查 MIME 魔数、尺寸及店铺归属。 */
-  static async uploadImage(file) {
+  static async uploadImage(file, signal) {
     const [{ default: HGNet }, { HGMANAGER_API }] = await Promise.all([
       import("../../net_handle/hg_net_manager_vm.jsx"),
       import("../../api/hg_api_constants.jsx"),
@@ -26,7 +26,7 @@ export default class HGMallVM {
     const hgExt = file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp"; // 仅在页面校验通过后调用。
     return HGNet.post(`${HGMANAGER_API.MALL_PRODUCT_IMAGE}?ext=${hgExt}`, file, {
       // 原始二进制上传须与 API Guard 的空正文摘要协议一致；服务端仍校验 ext 和图片魔数。
-      headers: { "Content-Type": "application/octet-stream" }, timeout: 60000,
+      headers: { "Content-Type": "application/octet-stream" }, timeout: 60000, signal,
     });
   }
   static deleteImage(imageURL) { return this.request("post", "MALL_PRODUCT_IMAGE_DELETE", { imageURL }); }

@@ -29,11 +29,17 @@ function hgLoad(file, dependencies) {
 }
 
 function hgVM(net) {
+  const hgNetwork = {
+    ...net, get: (path, ...args) => path === "/rules" ? net.getRules?.(...args) ?? Promise.resolve(hgRules) : net.get(path, ...args),
+  };
+  const hgOptions = hgLoad("../../../../net_handle/hg_media_scene_options.jsx", {
+    "./hg_net_manager_vm.jsx": hgNetwork,
+    "../api/hg_api_constants.jsx": { HGMANAGER_API: hgAPI },
+  }); // 文件管理和图片选择器使用同一个公开场景传输及校验模块。
   return hgLoad("./hg_media_scenes_vm.jsx", {
-    "../../../../net_handle/hg_net_manager_vm": {
-      ...net, get: (path, ...args) => path === "/rules" ? net.getRules?.(...args) ?? Promise.resolve(hgRules) : net.get(path, ...args),
-    },
+    "../../../../net_handle/hg_net_manager_vm": hgNetwork,
     "../../../../api/hg_api_constants": { HGMANAGER_API: hgAPI },
+    "../../../../net_handle/hg_media_scene_options.jsx": hgOptions,
   });
 }
 

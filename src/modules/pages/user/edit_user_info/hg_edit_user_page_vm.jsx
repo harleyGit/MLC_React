@@ -94,10 +94,11 @@ export default class HGEditUserPageVM {
   /**
    * 上传头像文件（二进制流方式）。
    * @param {File} file 头像文件对象。
+   * @param {AbortSignal} [signal] 可选取消信号；离页或主动取消时停止请求。
    * @returns {Promise<Object>} 返回上传结果，包含 avatarUrl 和 isNew。
    * @throws {Error} 文件无效或请求失败时抛出错误。
    */
-  static uploadAvatar = (file) => {
+  static uploadAvatar = (file, signal) => {
     if (!file) {
       return Promise.reject(new Error("请选择头像文件"));
     }
@@ -116,13 +117,14 @@ export default class HGEditUserPageVM {
     const ext = file.name.split(".").pop().toLowerCase() || "png";
 
     return file.arrayBuffer().then((buffer) => {
+      signal?.throwIfAborted();
       const imageData = new Uint8Array(buffer);
-      return HGNet.uploadAvatar(imageData, ext)
+      return HGNet.uploadAvatar(imageData, ext, signal)
         .then((response) => {
           return response;
         })
         .catch((error) => {
-          console.error("上传头像失败:", error);
+          if (!signal?.aborted) console.error("上传头像失败:", error);
           throw error;
         });
     });

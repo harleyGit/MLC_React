@@ -79,7 +79,7 @@ export default class HGCommerceVM {
     });
   }
   /** 管理员类目图片直接传二进制；仍由现有请求层处理 JWT、签名和响应。 */
-  static async uploadCategoryImage(file) {
+  static async uploadCategoryImage(file, signal) {
     const [{ default: hgNet }, { HGMANAGER_API }] = await Promise.all([
       import("../../net_handle/hg_net_manager_vm.jsx"),
       import("../../api/hg_api_constants.jsx"),
@@ -97,6 +97,7 @@ export default class HGCommerceVM {
         // API Guard 对原始二进制统一按空正文摘要验签；真实格式由 ext 与服务端图片魔数校验。
         headers: { "Content-Type": "application/octet-stream" },
         timeout: 60000,
+        signal,
       }
     );
   }
@@ -291,7 +292,7 @@ export default class HGCommerceVM {
   }
 
   /** 原始二进制复用 JWT 与签名上传链；后端验证扩展名和图片内容。 */
-  static async uploadImage(file) {
+  static async uploadImage(file, signal) {
     const [{ default: hgNet }, { HGMANAGER_API }] = await Promise.all([
       import("../../net_handle/hg_net_manager_vm.jsx"),
       import("../../api/hg_api_constants.jsx"),
@@ -307,6 +308,7 @@ export default class HGCommerceVM {
     return hgNet.post(`${HGMANAGER_API.COMMERCE_IMAGE}?ext=${hgExt}`, file, {
       headers: { "Content-Type": "application/octet-stream" },
       timeout: 60000,
+      signal,
     });
   }
 }
