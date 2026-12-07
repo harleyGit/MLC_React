@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import React from "react";
+import { hgProductPresentation } from "../../../components/hg_product/hg_product_cell_contract.js";
 import { hgYuanToCent } from "./hg_commerce_amount.js";
+import { hgProductImage } from "./hg_product_cell_data.js";
 
 /** 转换真实 JSX，但用纯本地 VM/存储替身覆盖网络，测试不启动服务。 */
 function hgPage(
@@ -48,6 +50,8 @@ function hgPage(
         return { hgSecureRequestId: () => hgCrypto.randomUUID() };
       if (hgDependency.endsWith("hg_bili_media_url.js"))
         return { normalizeVideoCoverUrl: (hgURL) => hgURL };
+      if (hgDependency.endsWith("hg_product_cell_contract.js")) return { hgProductPresentation };
+      if (hgDependency.endsWith("hg_product_cell_data.js")) return { hgProductImage };
       return { default: {}, __esModule: true };
     },
   });
@@ -166,10 +170,10 @@ test("已驳回商品不可直接重审，审核前必须先展开完整待审�
     saleStatus: "OFF_SHELF",
     imageURLs: [],
   }; // 驳回版本只允许编辑。
-  const hgRendered = hgInstance.renderCard(hgRejected);
-  const hgButtons = React.Children.toArray(
-    hgRendered.props.children[1].props.children[3].props.children
-  ).filter(
+  hgInstance.state.hgMerchant = { status: 1 }; // 测试获批店铺的单件商品动作，避免因无商家资格而误通过。
+  const hgRendered = hgInstance.renderCard({ ...hgRejected, title: "商品", minPriceCent: 100 });
+  assert.equal(hgRendered.props.permissions.edit, true);
+  const hgButtons = React.Children.toArray(hgRendered.props.actions.props.children).filter(
     (hgChild) => React.isValidElement(hgChild) && hgChild.type === "button"
   );
   assert.ok(

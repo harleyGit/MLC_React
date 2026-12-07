@@ -9,7 +9,7 @@
  * @property {import("react").Key} [key=undefined] 列稳定标识；缺省依次使用 dataIndex 或 title。
  * @property {import("react").ReactNode} [title=undefined] 表头内容；缺省不显示标题文字。
  * @property {string} [dataIndex=undefined] 从记录读取单元格值的字段名；缺省仅由 render 使用整条记录。
- * @property {number} [width=undefined] 固定列宽（px，含内边距）；自然行高时缺省依当前表头与数据行的内容撑宽，再分配剩余空间；虚拟行继续等分剩余空间。
+ * @property {number} [width=undefined] 固定列宽（px，含内边距）；普通自动行高按内容测宽，虚拟行不测离屏内容，按 minWidth 和容器分配弹性列。
  * @property {number} [minWidth=0] 弹性列的额外宽度下限（px，含内边距）；传 width 时忽略。
  * @property {HGTableAlign} [align=undefined] 当前列标题与内容对齐；优先级高于表格级 align；缺省继承表格 align（表格默认 center）。
  * @property {HGTableAlign} [titleAlign=undefined] 仅覆盖当前列表头对齐；缺省沿用列 align，再回退表格 align。
@@ -65,6 +65,7 @@
  * @property {HGTableScroll|undefined} [scroll=undefined] 表体滚动配置；scroll.y 优先约束表体，横向由列宽决定。
  * @property {boolean} [fillHeight=true] 默认填满父级可用区域；false 且没有 height/scroll.y 时随内容展开。
  * @property {boolean} [autoRowHeight=true] 默认允许内容换行撑高并测量弹性列内容宽度；false 使用 48px 固定行高，sections 仍使用分组复用池。
+ * @property {boolean|undefined} [virtual=undefined] 自动行高视口的窗口化开关：默认仅在至少 60 行且各列均明确 width 时启用；true 使用 width/minWidth 约束列宽并按可视区域渲染，false 保留逐行内容测宽。自然展开、固定行高和 sections 模式不受影响。
  * @property {HGTableAlign} [align="center"] 所有列默认水平对齐；columns[].align 覆盖该列，titleAlign 只覆盖表头。
  * @property {boolean} [rowHover=true] 默认鼠标悬浮改变背景；false 保留原有斑马纹与选中态。
  * @property {HGTableRowSelection|undefined} [rowSelection=undefined] 受控行选择；缺省不显示选择列，字段见 HGTableRowSelection。

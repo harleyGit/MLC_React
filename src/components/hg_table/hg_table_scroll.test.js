@@ -27,6 +27,7 @@ const { code: hgCode } = transformSync(
 );
 new Function("require", "module", "exports", hgCode)((name) => {
   if (name.endsWith(".css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
+  if (name.endsWith("hg_empty_state.jsx")) return { __esModule: true, default: () => null }; // Node 测试不渲染空态插画。
   if (name === "./hg_table_scroll.js") return { syncHorizontalScroll };
   if (name === "../hg_drag_scroll/hg_drag_scroll.js") return { hgStartDrag, hgMoveDrag };
   if (name === "./hg_table_contract.js") return {
@@ -424,4 +425,27 @@ test("没有横向溢出时不会写入负数位置", () => {
 
   assert.equal(nextScrollLeft, 0);
   assert.equal(target.scrollLeft, 0);
+});
+
+test("千条自动行高长表只渲染可见窗口，重叠业务行保持 key，默认保护内容测宽", () => {
+  const hgRows = Array.from({ length: 1000 }, (_, hgIndex) => ({ id: `row-${hgIndex}` }));
+  const hgProps = { ...HGTablePage.defaultProps, rowKey: "id", dataSource: hgRows, scroll: { y: 320 } };
+  const hgTable = new HGTablePage({ ...hgProps, columns: [{ title: "编号", dataIndex: "id", width: 150 }] });
+  assert.equal(hgTable.hgUsesMeasuredRows(), true);
+  const hgOffsets = hgTable.hgMeasuredOffsets();
+  const hgRenderedRows = () => hgTable.renderMeasuredBody().props.children.props.children;
+  const hgFirst = hgRenderedRows();
+  assert.equal(hgFirst[0].key, "row-0");
+  assert.ok(hgFirst.length < 20);
+  hgTable.state.hgMeasuredTop = 560;
+  const hgScrolled = hgRenderedRows();
+  assert.equal(hgTable.hgMeasuredOffsets(), hgOffsets);
+  assert.notEqual(hgScrolled[0].key, "row-0");
+  assert.ok(hgScrolled.some(({ key }) => hgFirst.some((hgRow) => hgRow.key === key)));
+  assert.ok(hgScrolled.length < 20);
+  hgTable.props = { ...hgProps, columns: [{ title: "自动宽度", dataIndex: "id" }] };
+  assert.equal(hgTable.hgUsesMeasuredRows(), false);
+  hgTable.props = { ...hgTable.props, virtual: true };
+  assert.equal(hgTable.hgUsesMeasuredRows(), true);
+  assert.equal(hgTable.hgUsesContentColumns(), false);
 });

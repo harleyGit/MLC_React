@@ -1,11 +1,11 @@
 /** 未测量的 cell 先按估算高度占位，实际高度由 DOM 测量后覆盖。 */
 export const HG_COLLECTION_ESTIMATED_HEIGHT = 156;
 
-/** 构建变高 cell 的累计偏移；高度包含 cell 间距。 */
-export function hgCollectionOffsets(items, getKey, heights) {
+/** 构建变高行的累计偏移；高度包含行间距，未测量项使用调用方估高（px）。 */
+export function hgCollectionOffsets(items, getKey, heights, estimate = HG_COLLECTION_ESTIMATED_HEIGHT) {
   const offsets = [0];
   items.forEach((item, index) => {
-    const height = heights.get(getKey(item, index)) ?? HG_COLLECTION_ESTIMATED_HEIGHT;
+    const height = heights.get(getKey(item, index)) ?? estimate;
     offsets.push(offsets[index] + height);
   });
   return offsets;

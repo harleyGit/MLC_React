@@ -4,9 +4,12 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "@swc/core";
 import React from "react";
+import { hgProductPresentation } from "../../../components/hg_product/hg_product_cell_contract.js";
+import { HGMaxMallBackPages } from "./hg_mall_cursor.js";
+import { hgProductImage } from "./hg_product_cell_data.js";
 
 /** 转换实际 JSX 后替换网络层：仅观察类目下钻与商品查询参数，不访问服务端。 */
-function hgPage(hgCategories) {
+function hgPage(hgCategories, hgReadProducts = async () => ({ list: [], nextCursor: "", hasMore: false })) {
   const hgModule = { exports: {} }; // 当前测试专用 CommonJS 容器。
   const hgSource = readFileSync(new URL("./hg_commerce_catalog_page.jsx", import.meta.url), "utf8");
   const hgCode = transformSync(hgSource, {
@@ -23,7 +26,9 @@ function hgPage(hgCategories) {
     require: (hgDependency) => {
       if (hgDependency === "react") return React;
       if (hgDependency === "react-router-dom") return { Link: "a" };
-      if (hgDependency.endsWith("hg_icon_page")) return { default: () => null, __esModule: true }; // 无图占位只核对容器语义，不渲染图标。
+      if (hgDependency.endsWith("hg_product_cell_contract.js")) return { hgProductPresentation };
+      if (hgDependency.endsWith("hg_product_cell_data.js")) return { hgProductImage };
+      if (hgDependency.endsWith("hg_mall_cursor.js")) return { HGMaxMallBackPages };
       if (hgDependency.endsWith("hg_commerce_vm.js")) return {
         default: {
           publicCategories: async (hgParent = "") => {
@@ -35,7 +40,7 @@ function hgPage(hgCategories) {
           specFilters: async () => [],
           products: async (...hgArgs) => {
             hgProducts.push(hgArgs);
-            return { list: [], nextCursor: "", hasMore: false };
+            return hgReadProducts(...hgArgs);
           },
         },
         __esModule: true,
@@ -138,6 +143,36 @@ test("VIRT-0013 下的 M币虚拟二级类目只使用 M币目录，返回全部
   await hgInstance.hgSelectSub("");
   assert.equal(hgInstance.state.hgCatalogSource, "CNY");
   assert.equal(hgProducts.at(-1)[1], "VIRT-0013");
+});
+
+test("目录失败保留已有页，重试同一游标；空页有后续游标时仍可继续并返回", async () => {
+  let hgFailed = false; // 第二页首次加载失败，重试后返回可续查的空页。
+  const { hgInstance, hgProducts } = hgPage({}, async (hgCursor) => {
+    if (hgCursor === "20" && !hgFailed) {
+      hgFailed = true;
+      throw new Error("临时失败");
+    }
+    return {
+      list: hgCursor === "20" ? [] : [{ productId: hgCursor ? "last" : "first" }],
+      nextCursor: !hgCursor ? "20" : hgCursor === "20" ? "40" : "",
+      hasMore: hgCursor !== "40",
+    };
+  });
+  await hgInstance.hgLoad();
+  const hgPending = hgInstance.hgChangePage({ current: 2 });
+  assert.equal(hgInstance.hgChangePage({ current: 2 }), undefined, "同一页重复点击不再发出请求");
+  await hgPending;
+  assert.equal(hgInstance.state.hgItems[0].productId, "first");
+  assert.equal(hgInstance.state.hgError, "临时失败");
+  await hgInstance.hgRetryPage();
+  assert.equal(hgInstance.state.hgCurrent, 2);
+  assert.equal(hgInstance.state.hgItems.length, 0);
+  await hgInstance.hgChangePage({ current: 3 });
+  assert.equal(hgInstance.state.hgItems[0].productId, "last");
+  await hgInstance.hgChangePage({ current: 2 });
+  await hgInstance.hgChangePage({ current: 1 });
+  assert.equal(hgInstance.state.hgItems[0].productId, "first");
+  assert.deepEqual(hgProducts.map(([hgCursor]) => hgCursor), ["", "20", "20", "40", "20", ""]);
 });
 
 test("VIRT-0013 位于二级时在三级展示 M币入口，并在切换父节点时丢弃旧请求", async () => {

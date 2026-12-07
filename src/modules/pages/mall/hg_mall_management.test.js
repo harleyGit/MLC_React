@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "@swc/core";
 import React from "react";
+import { hgBuildSubMenuUrl } from "../../../components/hg_navigation/hg_sub_nav.js";
+import { hgProductPresentation } from "../../../components/hg_product/hg_product_cell_contract.js";
 import { HGFormatCoin } from "./hg_mall_amount.js";
+import * as hgProductCellData from "./hg_product_cell_data.js";
 
 /** 加载真实商家子页面并替换网络层；不读取浏览器登录态或请求本地服务。 */
 function hgMerchantPage(hgPath, hgVM, hgProps = {}, hgURL = { createObjectURL: () => "blob:test", revokeObjectURL: () => {} }) {
@@ -25,6 +28,11 @@ function hgMerchantPage(hgPath, hgVM, hgProps = {}, hgURL = { createObjectURL: (
       if (hgDependency.endsWith("hg_mall_amount.js")) return { HGFormatCoin };
       if (hgDependency.endsWith("hg_bili_media_url.js")) return { normalizeVideoCoverUrl: (hgURL) => hgURL };
       if (hgDependency.endsWith("hg_mall_categories.js")) return { HG_MALL_CATEGORIES: [], __esModule: true };
+      if (hgDependency.endsWith("hg_product_cell_contract.js")) return { hgProductPresentation };
+      if (hgDependency.endsWith("hg_product_cell_data.js")) return hgProductCellData;
+      if (hgDependency.endsWith("hg_sub_nav.js")) return { hgBuildSubMenuUrl };
+      if (hgDependency.endsWith("hg_route_path.jsx")) return { ROUTE_PATH: { USER_CENTER: "/account/center" } };
+      if (hgDependency.endsWith("hg_user_center_vm.jsx")) return { USER_CENTER_MENU_KEYS: { MERCHANT_COIN_EDIT: "merchant_coin_edit" } };
       return { default: {}, __esModule: true };
     },
   });
@@ -55,11 +63,13 @@ test("我的商品页保留旧商品列表与补图入口", () => {
   hgInstance.state.hgMine = [
     { productId: "PRD_OLD", title: "旧商品", summary: "展示", amount: 12, status: 1, lifecycleStatus: 1, imageURLs: [] },
   ];
-  const hgRendered = hgText(hgInstance.render());
-  assert.match(hgRendered, /PRD_OLD/);
-  assert.match(hgRendered, /增添图片/);
-  assert.match(hgRendered, /编辑资料/);
-  assert.match(hgRendered, /归档商品/);
+  const hgCollection = hgInstance.renderProductCollection(hgInstance.state.hgMine).props.children;
+  const hgCard = hgCollection.props.renderCell(hgCollection.props.items[0]); // 从真实列表的数据源取 Cell，而非在浅层树里查找尚未挂载的文本。
+  assert.equal(hgCard.props.product.productId, "PRD_OLD");
+  assert.match(hgText(hgCard.props.actions), /增添图片/);
+  assert.match(hgCard.props.editTo, /productId=PRD_OLD/);
+  assert.equal(hgCard.props.permissions.edit, true);
+  assert.equal(hgCard.props.permissions.archive, true);
 });
 
 test("独立挂载时自读商家状态，未获批只展示入驻引导", async () => {
@@ -214,6 +224,7 @@ test("按商品编号精确读取旧商品并从列表归档后仍能查询历�
   await hgInstance.hgFindProduct();
   assert.equal(hgInstance.state.hgFoundProduct.productId, "PRD_OLD");
   hgInstance.hgArchiveProduct("PRD_OLD");
+  hgInstance.hgArchiveProduct("PRD_OLD"); // 同步重复点击不应确认/发送第二次。
   for (let hgIndex = 0; hgIndex < 10; hgIndex += 1) await Promise.resolve();
   assert.deepEqual(hgArchived, ["PRD_OLD"]);
   assert.equal(hgInstance.state.hgFoundProduct.lifecycleStatus, 2);

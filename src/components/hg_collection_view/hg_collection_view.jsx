@@ -27,11 +27,12 @@ const HG_PULL_THRESHOLD = 70; // 触摸从顶部下拉超过此像素数才刷�
  * @property {number|string} [width] 列表整体宽度，数字单位为 px；缺省铺满父级宽度。
  * @property {number|string} [height] 列表整体高度，数字单位为 px；优先于 fillHeight，分页与状态栏包含在该高度内。
  * @property {number} [columnMinWidth] 自然高度模式的网格最小列宽（px）；缺省保持单列，仅 fillHeight=false 且无 height 时生效。
+ * @property {string} [gridClassName] 自然高度网格的样式类；优先于 columnMinWidth，由调用方通过容器规则定义列数和间距。
  * @property {HGCollectionAlign} [align="center"] cell 内容的水平对齐；非法值回落到居中。
  * @property {boolean} [loading=false] true 展示加载提示，并阻止重复触底或下拉请求。
  * @property {boolean} [hasMore=false] true 且提供 onLoadMore 时允许触底加载下一批数据。
- * @property {false|{current: number, pageSize: number, loadedCount: number, hasMore: boolean}} [pagination=false] 受控分页配置；启用时关闭触底加载。
- * @property {(page: {current: number, pageSize: number}) => void} [onChange] 翻页回调；调用方负责维护页码和数据。
+ * @property {false|import("./hg_collection_view_contract.js").HGCollectionPaginationConfig} [pagination=false] 受控页码或相邻游标分页；启用时关闭触底加载。
+ * @property {(page: import("./hg_collection_view_contract.js").HGCollectionPageChange) => void} [onChange] 翻页回调；调用方负责维护页码和数据。
  * @property {() => void} [onLoadMore] 触底追加数据回调；缺省不自动加载。
  * @property {() => void} [onRefresh] 顶部下拉超过 70px 后触发；缺省不刷新。
  * @property {string|number} [resetKey] 数据集身份；变化时回到顶部并清除高度缓存。
@@ -44,8 +45,16 @@ const HG_PULL_THRESHOLD = 70; // 触摸从顶部下拉超过此像素数才刷�
  * @property {(item: any, index: number) => React.ReactNode} renderCell 必传，无默认值；将一条数据渲染为卡片，行高由实际内容测量。
  */
 
+/** 与上一次窗口共有的卡片保持组件身份；只有数据或调用方 props 变更才调用 renderCell。 */
+class HGCollectionSlotContent extends React.PureComponent {
+  render() {
+    const { hgItem, hgIndex, hgRenderCell } = this.props; // 索引为数据位置，槽的编号不参与业务回调。
+    return hgRenderCell(hgItem, hgIndex);
+  }
+}
+
 /**
- * 类似 UICollectionView 的单列变高复用列表。
+ * 类似 UICollectionView 的单列变高复用列表；短分页可选择自然高度网格保留可交互 cell。
  * 默认填满父级分配的区域；父级没有高度约束时使用 520px 视口基准，slot 按池索引复用 DOM。
  * 显式 width/height 约束列表整体尺寸；只有内容超出可视宽高时才由内部视口滚动。
  * 子组件以业务 key 隔离状态，不能跨订单复用业务状态。
@@ -85,7 +94,7 @@ export default class HGCollectionView extends React.Component {
     hasMore: false,
     /** 受控分页配置；默认 false 隐藏分页；使用 configurePagination/hgCollectionPagination 可跳转查看子属性。 @type {false|ReturnType<typeof hgCollectionPagination>} */
     pagination: false,
-    /** 翻页回调，返回 {current, pageSize}；默认 undefined，由调用方维护分页数据。 @type {((page: {current: number, pageSize: number}) => void)|undefined} */
+    /** 翻页回调，返回 {current, pageSize}；默认 undefined，由调用方维护分页数据。 @type {((page: import("./hg_collection_view_contract.js").HGCollectionPageChange) => void)|undefined} */
     onChange: undefined,
     /** 触底追加数据回调；默认 undefined 不自动加载，失败重试由页面负责。 @type {(() => void)|undefined} */
     onLoadMore: undefined,
@@ -105,6 +114,8 @@ export default class HGCollectionView extends React.Component {
     loadedText: "已加载全部订单",
     /** 自然高度模式的最小列宽（px）；默认 undefined 保持单列，传入后按 auto-fill 自动分列。仅 fillHeight=false 且无 height 时生效。 @type {number|undefined} */
     columnMinWidth: undefined,
+    /** 自然高度网格的样式类，缺省 undefined 沿用 columnMinWidth 或单列；传入时由 CSS 控制列宽和间距。 @type {string|undefined} */
+    gridClassName: undefined,
     /** cell 内容默认水平居中；支持 left/center/right，非法值回落到 center。 @type {HGCollectionAlign} */
     align: "center",
   };
@@ -119,6 +130,7 @@ export default class HGCollectionView extends React.Component {
   hgSlots = new Map(); // 池编号到 DOM 节点的映射，只保存当前挂载的节点。
   hgSlotRefs = new Map(); // 池编号到稳定 ref 回调，避免每次滚动解绑尺寸观察。
   hgHeights = new Map(); // 业务 key 到含间距实测高度（px）的映射，卸载及刷新时清空。
+  hgLayout = null; // 当前 items/getKey 与累计偏移的缓存；滚动不重算全量偏移。
   hgPoolSize = 0; // 本轮数据需要的最大 slot 数量，数据重置时归零。
   hgLastLoadLength = -1; // 最近一次自动加载对应的数据量，避免同长度重复请求。
   hgTouchStart = null; // 顶部触摸起点 Y（px）；null 表示没有待识别的下拉手势。
@@ -137,17 +149,25 @@ export default class HGCollectionView extends React.Component {
     }
     if (this.hgUsesViewport()) {
       this.hgSyncSize();
-      this.hgSlots.forEach((node) => this.hgMeasureSlot(node));
+      this.hgMeasureSlots(this.hgSlots.values());
     }
     this.hgObserveLoadMore();
     this.hgCheckLoadMore();
   }
 
-  componentDidUpdate(prevProps) {
+  /** 复用槽换序时浏览器可能清掉焦点；记录实际节点，不能把焦点转给另一个商品。 */
+  getSnapshotBeforeUpdate() {
+    const node = this.hgViewport.current;
+    const focused = node?.ownerDocument?.activeElement;
+    return focused && focused !== node && node.contains(focused) ? focused : null;
+  }
+
+  componentDidUpdate(prevProps, prevState = this.state, hgFocused = null) {
     if (this.hgUsesViewport(prevProps) !== this.hgUsesViewport()) {
       this.hgObserver?.disconnect();
       this.hgObserver = undefined;
       this.hgHeights.clear();
+      this.hgLayout = null;
       this.hgPoolSize = 0;
       this.hgLoadVisible = false;
       this.hgLoadObserver?.disconnect();
@@ -157,10 +177,16 @@ export default class HGCollectionView extends React.Component {
         if (this.hgViewport.current) this.hgObserver.observe(this.hgViewport.current);
         this.hgSlots.forEach((node) => this.hgObserver.observe(node));
       }
-      this.hgObserveLoadMore();
     }
+    if (prevProps.items !== this.props.items && this.hgHeights.size) {
+      const hgKeys = new Set(this.props.items.map(this.props.getKey)); // 仅在新数据到达时遍历，不保留旧游标页的测量。
+      for (const key of this.hgHeights.keys()) if (!hgKeys.has(key)) this.hgHeights.delete(key);
+    }
+    this.hgObserveLoadMore();
+    this.hgKeepFocus(hgFocused);
     if (prevProps.resetKey !== this.props.resetKey) {
       this.hgHeights.clear();
+      this.hgLayout = null;
       this.hgPoolSize = 0;
       this.hgLastLoadLength = -1;
       this.hgTouchStart = null;
@@ -175,7 +201,10 @@ export default class HGCollectionView extends React.Component {
     }
     if (this.hgUsesViewport()) {
       this.hgSyncSize();
-      this.hgSlots.forEach((node) => this.hgMeasureSlot(node));
+      if (prevProps !== this.props || prevState.hgScrollTop !== this.state.hgScrollTop ||
+          prevState.hgViewportHeight !== this.state.hgViewportHeight || prevState.hgLayoutVersion !== this.state.hgLayoutVersion) {
+        this.hgMeasureSlots(this.hgSlots.values());
+      }
     }
     this.hgCheckLoadMore();
   }
@@ -187,6 +216,7 @@ export default class HGCollectionView extends React.Component {
     this.hgSlots.clear();
     this.hgSlotRefs.clear();
     this.hgHeights.clear();
+    this.hgLayout = null;
   }
 
   /** 填充或显式高度均使用内部虚拟视口；只有明确关闭填充且无高度时随内容展开。 */
@@ -205,7 +235,13 @@ export default class HGCollectionView extends React.Component {
 
   /** 自然高度列表使用页面视口的底部标记触发加载，避免无内部滚动条时一次性请求全部页。 */
   hgObserveLoadMore = () => {
-    if (this.hgUsesViewport() || typeof IntersectionObserver === "undefined" || !this.hgLoadSentinel || this.hgLoadObserver) return;
+    if (this.hgUsesViewport() || this.props.pagination || !this.props.onLoadMore) {
+      this.hgLoadObserver?.disconnect();
+      this.hgLoadObserver = undefined;
+      this.hgLoadVisible = false;
+      return;
+    }
+    if (typeof IntersectionObserver === "undefined" || !this.hgLoadSentinel || this.hgLoadObserver) return;
     this.hgLoadObserver = new IntersectionObserver((entries) => {
       this.hgLoadVisible = entries[0]?.isIntersecting ?? false;
       this.hgCheckLoadMore();
@@ -220,13 +256,8 @@ export default class HGCollectionView extends React.Component {
 
   /** 视口宽度变化后清除旧高度；cell 尺寸变化时修正顶部锚点避免列表跳动。 */
   hgOnResize = (entries) => {
-    for (const entry of entries) {
-      if (entry.target === this.hgViewport.current) {
-        this.hgSyncSize();
-      } else {
-        this.hgMeasureSlot(entry.target);
-      }
-    }
+    if (entries.some(({ target }) => target === this.hgViewport.current)) this.hgSyncSize();
+    this.hgMeasureSlots(entries.flatMap(({ target }) => target === this.hgViewport.current ? [] : [target]));
   };
 
   hgSyncSize = () => {
@@ -235,6 +266,7 @@ export default class HGCollectionView extends React.Component {
     if (node.clientWidth !== this.hgObservedWidth) {
       this.hgObservedWidth = node.clientWidth;
       this.hgHeights.clear();
+      this.hgLayout = null;
       this.setState((state) => ({ hgLayoutVersion: state.hgLayoutVersion + 1 }));
     }
     if (node.clientHeight && node.clientHeight !== this.state.hgViewportHeight) {
@@ -242,23 +274,47 @@ export default class HGCollectionView extends React.Component {
     }
   };
 
-  hgMeasureSlot = (node) => {
+  /** 只在数据或实测高度变化时构建偏移；滚动通过二分定位。 */
+  hgOffsets = () => {
     const { items, getKey } = this.props;
-    const index = Number(node.dataset.index);
-    if (!Number.isInteger(index) || index < 0 || index >= items.length) return;
-    const key = getKey(items[index], index);
-    if (String(key) !== node.dataset.key) return;
-    const height = Math.ceil(node.getBoundingClientRect().height);
-    if (height <= 0 || this.hgHeights.get(key) === height) return;
-    const offsets = hgCollectionOffsets(items, getKey, this.hgHeights);
-    const delta = height - (this.hgHeights.get(key) ?? offsets[index + 1] - offsets[index]);
-    this.hgHeights.set(key, height);
-    const viewport = this.hgViewport.current;
-    if (viewport && index < hgCollectionStart(offsets, viewport.scrollTop)) {
-      viewport.scrollTop += delta;
-      this.setState((state) => ({ hgScrollTop: viewport.scrollTop, hgLayoutVersion: state.hgLayoutVersion + 1 }));
-    } else {
-      this.setState((state) => ({ hgLayoutVersion: state.hgLayoutVersion + 1 }));
+    if (!this.hgLayout || this.hgLayout.items !== items || this.hgLayout.getKey !== getKey) {
+      this.hgLayout = { items, getKey, offsets: hgCollectionOffsets(items, getKey, this.hgHeights) };
+    }
+    return this.hgLayout.offsets;
+  };
+
+  hgMeasureSlot = (node) => this.hgMeasureSlots([node]);
+
+  /** 批量采集当前窗口的尺寸，一批只修正一次滚动锚点和布局。 */
+  hgMeasureSlots = (nodes) => {
+    const { items, getKey } = this.props;
+    const hgOffsets = this.hgOffsets();
+    const hgViewport = this.hgViewport.current;
+    const hgAnchor = hgCollectionStart(hgOffsets, hgViewport?.scrollTop ?? 0); // 只补偿当前首个可见卡片之前的高度变化。
+    let hgDelta = 0;
+    let hgChanged = false;
+    for (const node of nodes) {
+      const hgIndex = Number(node.dataset.index);
+      if (!Number.isInteger(hgIndex) || hgIndex < 0 || hgIndex >= items.length) continue;
+      const hgKey = getKey(items[hgIndex], hgIndex);
+      if (String(hgKey) !== node.dataset.key) continue;
+      const hgHeight = Math.ceil(node.getBoundingClientRect().height);
+      if (hgHeight <= 0 || this.hgHeights.get(hgKey) === hgHeight) continue;
+      this.hgHeights.set(hgKey, hgHeight);
+      hgChanged = true;
+      if (hgIndex < hgAnchor) hgDelta += hgHeight - (hgOffsets[hgIndex + 1] - hgOffsets[hgIndex]);
+    }
+    if (!hgChanged) return;
+    this.hgLayout = null;
+    if (hgViewport && hgDelta) hgViewport.scrollTop += hgDelta;
+    this.setState((state) => ({ hgScrollTop: hgViewport?.scrollTop ?? state.hgScrollTop, hgLayoutVersion: state.hgLayoutVersion + 1 }));
+  };
+
+  /** 焦点仍属于原业务节点时恢复，不用已复用槽的第一个控件冒充原焦点。 */
+  hgKeepFocus = (hgNode) => {
+    const hgViewport = this.hgViewport.current;
+    if (hgNode && hgViewport?.contains(hgNode) && hgNode.ownerDocument.activeElement === hgNode.ownerDocument.body) {
+      hgNode.focus({ preventScroll: true });
     }
   };
 
@@ -277,7 +333,12 @@ export default class HGCollectionView extends React.Component {
   };
 
   hgOnScroll = (event) => {
-    this.setState({ hgScrollTop: event.currentTarget.scrollTop });
+    if (event.target !== event.currentTarget || !this.hgUsesViewport()) return;
+    const hgScrollTop = event.currentTarget.scrollTop; // 同一窗口内的像素滚动无需触发 React。
+    const hgOffsets = this.hgOffsets();
+    const hgBefore = this.hgSlotRange(hgOffsets, this.state.hgScrollTop);
+    const hgAfter = this.hgSlotRange(hgOffsets, hgScrollTop);
+    if (hgBefore.start !== hgAfter.start || hgBefore.end !== hgAfter.end) this.setState({ hgScrollTop });
     this.hgCheckLoadMore();
   };
 
@@ -338,33 +399,60 @@ export default class HGCollectionView extends React.Component {
   /** 归一化 cell 水平对齐值，避免向样式透传无效枚举。 */
   hgCellAlign = () => hgNormalizeCollectionAlign(this.props.align);
 
-  /** 按测量后的累计偏移确定池范围；池编号稳定，内容由业务 key 隔离。 */
+  /** 二分定位首尾窗口；数据缩短时钳制到新页的合法位置。 */
+  hgSlotRange = (offsets, scrollTop) => {
+    const hgCount = offsets.length - 1;
+    if (!hgCount) return { start: 0, end: 0 };
+    const hgTop = Math.min(scrollTop, Math.max(0, offsets[hgCount] - this.state.hgViewportHeight));
+    const hgBottom = hgTop + this.state.hgViewportHeight + HG_OVERSCAN;
+    const hgLast = hgCollectionStart(offsets, hgBottom);
+    return { start: hgCollectionStart(offsets, Math.max(0, hgTop - HG_OVERSCAN)),
+      end: offsets[hgLast] >= hgBottom ? hgLast : hgLast + 1 };
+  };
+
+  /** 保留前后窗口共有的业务节点，只让离开窗口的槽承载新数据；DOM 顺序仍按业务索引排序。 */
   renderSlots = (offsets) => {
     const { items, getKey, renderCell } = this.props;
-    const start = hgCollectionStart(offsets, Math.max(0, this.state.hgScrollTop - HG_OVERSCAN));
-    let end = start;
-    const bottom = this.state.hgScrollTop + this.state.hgViewportHeight + HG_OVERSCAN;
-    while (end < items.length && offsets[end] < bottom) end += 1;
-    this.hgPoolSize = Math.max(this.hgPoolSize, end - start);
-    return Array.from({ length: this.hgPoolSize }, (_, slot) => {
-      const index = start + slot;
-      const inBounds = index < items.length; // 支持 0、空字符串等有效的基础类型数据。
-      const item = inBounds ? items[index] : null;
+    const { start, end } = this.hgSlotRange(offsets, this.state.hgScrollTop);
+    const hgIndexes = Array.from({ length: end - start }, (_, hgOffset) => start + hgOffset);
+    const hgFocused = this.hgViewport.current?.ownerDocument?.activeElement?.closest?.("[data-hg-collection-slot]");
+    if (hgFocused && this.hgViewport.current.contains(hgFocused)) {
+      const hgIndex = Number(hgFocused.dataset.index); // 一次最多保留一个拥有焦点的离屏槽。
+      if (hgIndex >= 0 && hgIndex < items.length && (hgIndex < start || hgIndex >= end) &&
+          String(getKey(items[hgIndex], hgIndex)) === hgFocused.dataset.key) {
+        if (hgIndex < start) hgIndexes.unshift(hgIndex);
+        else hgIndexes.push(hgIndex);
+      }
+    }
+    const hgEntries = hgIndexes.map((index) => ({ index, item: items[index], key: getKey(items[index], index) }));
+    const hgPrevious = new Map(Array.from(this.hgSlots, ([slot, node]) => [node.dataset.key, slot]));
+    this.hgPoolSize = Math.min(items.length, Math.max(this.hgPoolSize, hgEntries.length));
+    const hgUsed = new Set(hgEntries.map(({ key }) => hgPrevious.get(String(key))).filter((slot) => slot < this.hgPoolSize));
+    const hgFree = Array.from({ length: this.hgPoolSize }, (_, slot) => slot).filter((slot) => !hgUsed.has(slot));
+    const hgAlign = this.hgCellAlign();
+    return hgEntries.map(({ index, item, key }) => {
+      const hgSlot = hgPrevious.get(String(key)); // 若本记录仍在槽池中，继续保留已挂载子组件。
+      const slot = hgUsed.has(hgSlot) ? hgSlot : hgFree.shift();
       return (
         <div
           key={slot}
           ref={this.hgSlotRef(slot)}
           className={styles.slot}
-          role={inBounds ? "listitem" : undefined}
-          data-index={inBounds ? index : undefined}
-          data-key={inBounds ? String(getKey(item, index)) : undefined}
+          role="listitem"
+          aria-posinset={index + 1}
+          aria-setsize={items.length}
+          data-hg-collection-slot=""
+          data-index={index}
+          data-key={String(key)}
           style={{
-            top: inBounds ? offsets[index] : 0,
-            display: inBounds ? undefined : "none",
-            textAlign: this.hgCellAlign(),
+            top: offsets[index],
+            textAlign: hgAlign,
           }}
         >
-          {inBounds ? <React.Fragment key={getKey(item, index)}>{renderCell(item, index)}</React.Fragment> : null}
+          <React.Fragment key={key}>
+            {/* 调用方可能闭包引用忙碌、权限等状态；整组 props 变更仍须刷新卡片。 */}
+            <HGCollectionSlotContent hgItem={item} hgIndex={index} hgRenderCell={renderCell} hgRenderContext={this.props} />
+          </React.Fragment>
         </div>
       );
     });
@@ -372,17 +460,19 @@ export default class HGCollectionView extends React.Component {
 
   /** 自然高度列表：默认单列随内容排版；传入 columnMinWidth 时按最小列宽自动分列成网格。 */
   renderNaturalSlots = () => {
-    const { items, getKey, renderCell, columnMinWidth } = this.props;
+    const { items, getKey, renderCell, columnMinWidth, gridClassName } = this.props;
+    const hgAlign = this.hgCellAlign(); // 对齐只需归一化一次。
     const slots = items.map((item, index) => (
       <div
         key={getKey(item, index)}
-        className={styles.naturalSlot}
+        className={gridClassName ? styles.gridSlot : styles.naturalSlot}
         role="listitem"
-        style={{ textAlign: this.hgCellAlign() }}
+        style={{ textAlign: hgAlign }}
       >
         {renderCell(item, index)}
       </div>
     ));
+    if (gridClassName) return <div className={`${styles.responsiveGrid} ${gridClassName}`}>{slots}</div>;
     if (!columnMinWidth) return slots;
     return (
       <div
@@ -394,10 +484,26 @@ export default class HGCollectionView extends React.Component {
     );
   };
 
+  /** 游标场景只展示相邻翻页；空页仍可能有下一游标。 */
+  renderCursorPagination = (pagination) => {
+    const { current, pageSize } = pagination;
+    const { onChange, loading } = this.props;
+    const { hasPreviousPage, hasNextPage, nextLabel } = { ...HG_COLLECTION_PAGINATION_DEFAULTS, ...pagination };
+    if (!hasPreviousPage && !hasNextPage && current === 1) return null;
+    return (
+      <nav className={styles.pagination} aria-label="列表分页">
+        <button type="button" disabled={loading || !hasPreviousPage} onClick={() => onChange?.({ current: current - 1, pageSize })}>上一页</button>
+        <span aria-current="page">第 {current} 页</span>
+        <button type="button" disabled={loading || !hasNextPage} onClick={() => onChange?.({ current: current + 1, pageSize })}>{nextLabel ?? HG_COLLECTION_PAGINATION_DEFAULTS.nextLabel}</button>
+      </nav>
+    );
+  };
+
   /** 页码来自调用方，只有已加载的记录或服务端 hasMore 才允许继续翻页。 */
   renderPagination = () => {
     const { pagination, onChange, loading } = this.props;
     if (!pagination) return null;
+    if (pagination.mode === "cursor") return this.renderCursorPagination(pagination);
     const { current, pageSize, loadedCount, hasMore } = pagination;
     const pageCount = Math.max(current, Math.ceil(loadedCount / pageSize) + (hasMore ? 1 : 0), 1);
     const pages = [];
@@ -433,13 +539,13 @@ export default class HGCollectionView extends React.Component {
 
   render() {
     const {
-      items, getKey, loading, hasMore, pagination,
+      items, loading, hasMore, pagination,
       width, height, fillHeight, ariaLabel, emptyText, empty, loadedText, // 默认值和用途统一见 defaultProps。
     } = this.props;
     const usesViewport = this.hgUsesViewport(); // 填充/固定视口需要复用池，自然高度时完整渲染。
     const fillsParent = fillHeight && height == null; // 显式 height 优先，避免被父级弹性拉伸。
     const hasExplicitHeight = height != null; // 显式高度约束列表整体，分页与状态栏从中分配空间。
-    const offsets = usesViewport ? hgCollectionOffsets(items, getKey, this.hgHeights) : null; // 仅虚拟视口需要累计偏移。
+    const offsets = usesViewport ? this.hgOffsets() : null; // 仅虚拟视口需要累计偏移。
     const containerStyle = width == null && height == null ? undefined : {
       ...(width == null ? {} : { width }),
       ...(height == null ? {} : { height }),
@@ -474,13 +580,14 @@ export default class HGCollectionView extends React.Component {
               {this.renderSlots(offsets)}
             </div>
           )}
-          {!items.length && <div className={styles.status}>{loading ? "加载中…" : empty ?? emptyText}</div>}
-          {!usesViewport && <div ref={(node) => { this.hgLoadSentinel = node; }} aria-hidden="true" />}
+          {!items.length && (loading || empty != null || emptyText != null) &&
+            <div className={styles.status} role={loading ? "status" : undefined}>{loading ? "加载中…" : empty ?? emptyText}</div>}
+          {!usesViewport && !pagination && <div ref={(node) => { this.hgLoadSentinel = node; }} aria-hidden="true" />}
         </div>
-        {items.length > 0 && !pagination && <div className={styles.status} role="status">
+        {items.length > 0 && !pagination && (loading || hasMore || loadedText != null) && <div className={styles.status} role="status">
           {loading ? "加载中…" : hasMore ? "上滑加载更多 · 顶部下拉刷新" : loadedText}
         </div>}
-        {pagination && loading && <div className={styles.status} role="status">加载中…</div>}
+        {pagination && loading && items.length > 0 && <div className={styles.status} role="status">加载中…</div>}
         {this.renderPagination()}
       </div>
     );

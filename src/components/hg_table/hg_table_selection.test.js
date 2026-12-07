@@ -15,6 +15,7 @@ const { code } = transformSync(readFileSync(new URL("./hg_table_page.jsx", impor
 });
 new Function("require", "module", "exports", code)((name) => {
   if (name.endsWith(".css")) return new Proxy({}, { get: (_, key) => key });
+  if (name.endsWith("hg_empty_state.jsx")) return { __esModule: true, default: () => null }; // Node 不解析依赖组件的 JSX。
   if (name === "./hg_table_scroll.js") return { syncHorizontalScroll };
   if (name === "../hg_drag_scroll/hg_drag_scroll.js") return { hgStartDrag, hgMoveDrag };
   return hgRequire(name);
@@ -24,7 +25,7 @@ const HGTablePage = hgModule.exports.default;
 test("未配置选择时保持原列和行交互", () => {
   const columns = [{ title: "ID", dataIndex: "id" }];
   const table = new HGTablePage({ columns, dataSource: [{ id: "1" }] });
-  assert.equal(table.getColumns(), columns);
+  assert.deepEqual(table.getColumns(), [{ ...columns[0], align: "center" }]);
   assert.equal(table.renderAutoRowHeightBody().props.children.props.children[0].props.onSelect, undefined);
 });
 

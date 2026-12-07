@@ -156,33 +156,18 @@
   color: var(--hg-color-text);
 }
 .matrix button { font-size: .81rem; white-space: nowrap; }
-.catalogGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); align-items: start; gap: 1rem; }
-/* M币卡片与人民币卡片共用同一网格密度，宽屏随容器自动增列。 */
-.coinGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); align-items: start; gap: 1rem; }
-/* 目录卡片：整卡可点击时不带下划线和链接色，轻阴影，悬停微微上浮。 */
-.catalogCard { padding: 0; overflow: hidden; text-decoration: none; box-shadow: 0 2px 10px rgb(23 43 77 / 5%); transition: transform .18s ease, box-shadow .18s ease; }
-.studio a.catalogCard { color: inherit; }
-.studio .catalogCard:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 10px 24px rgb(23 43 77 / 10%); }
 /* 目录级状态卡：加载、空态与失败提示居中展示，与 .stack 叠加使用。 */
 .stateCard { justify-items: center; padding: clamp(2rem, 6vw, 3.5rem) 1.5rem; text-align: center; }
-.spinner { width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 3px solid var(--color-primary-soft, #eaf4ff); border-top-color: var(--hg-color-primary, #1677ff); animation: hgSpin .8s linear infinite; }
-@keyframes hgSpin { to { transform: rotate(360deg); } }
-/* 目录翻页：操作居中并给足点击宽度。 */
-.pager { display: flex; justify-content: center; }
-.pager button { min-width: 12rem; min-height: 2.75rem; }
-.cardCoverLink { display: block; }
-.catalogCover, .detailCover {
+.detailCover {
   display: block;
   width: 100%;
   aspect-ratio: 1;
   background: var(--color-bg-subtle);
   object-fit: contain;
 }
-.catalogCover.placeholder, .detailCover.placeholder { display: grid; }
-.catalogCover { aspect-ratio: 5 / 4; }
-.cardBody { padding: .95rem; gap: .65rem; }
-.cardBody h3 a { text-decoration: none; color: var(--hg-color-text); }
-.cardBody h3 a:hover { color: var(--hg-color-primary-active); }
+.detailCover.placeholder { display: grid; }
+.skuCardControls { display: grid; gap: 8px; min-width: 0; }
+.skuCardControls :where(button, a) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 /* 详情与购物车共用满宽容器，内边距算在宽度内，避免窄屏出现整页横向滚动。 */
 .detailPage { box-sizing: border-box; width: min(100%, 76rem); margin: 0 auto; padding: clamp(.65rem, 2vw, 1.25rem); }
 .detailLayout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: start; gap: 1rem; }
@@ -211,9 +196,4 @@
   .hero, .surface { border-radius: .8rem; }
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .detailLayout { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .catalogCard, .studio .catalogCard:hover:not(:disabled) { transition: none; transform: none; }
-  .spinner { animation-duration: 1.6s; }
 }

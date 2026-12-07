@@ -112,6 +112,15 @@
   box-sizing: border-box;
 }
 
+/* 自动行高窗口仍由内容撑起每个槽；画布范围来自累计实测/估算偏移。 */
+.measuredSlot {
+  position: absolute;
+  inset-inline: 0;
+  box-sizing: border-box;
+}
+.measuredBody { overflow-anchor: none; }
+.measuredBody:focus-visible { outline: 2px solid var(--hg-color-primary); outline-offset: -2px; }
+
 /* ===== 行（flex 布局） ===== */
 .row {
   display: flex;

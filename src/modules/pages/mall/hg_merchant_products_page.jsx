@@ -2,15 +2,19 @@
  * @Description: 个人中心「商家中心 → 我的商品」页面：本店商品列表、资料修改、补图与归档。
  */
 import React from "react";
-import { Link } from "react-router-dom";
 import HGCollectionView from "../../../components/hg_collection_view/hg_collection_view.jsx";
 import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
 import { hgBuildSubMenuUrl } from "../../../components/hg_navigation/hg_sub_nav.js";
+import HGProductCell from "../../../components/hg_product/hg_product_cell.jsx";
+import { hgProductPresentation } from "../../../components/hg_product/hg_product_cell_contract.js";
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import { USER_CENTER_MENU_KEYS } from "../user/user_center/hg_user_center_vm.jsx";
 import { HGFormatCoin } from "./hg_mall_amount.js";
 import HGMallVM from "./hg_mall_vm.js";
+import { hgMerchantProductViewport, hgProductImage } from "./hg_product_cell_data.js";
 import styles from "./hg_merchant_center.module.css";
+
+const hgProductKey = (hgItem) => hgItem.productId; // 本人列表、精确查询共用商品业务主键。
 
 /**
  * 我的商品管理页。
@@ -19,6 +23,10 @@ import styles from "./hg_merchant_center.module.css";
  *       未获批商家只展示入驻引导，不发起商品列表请求。
  */
 export default class HGMerchantProductsPage extends React.Component {
+  static defaultProps = {
+    hgMerchant: null, // 组合模式注入已获批商家快照；null 为独立模式，挂载后查询资格。
+  };
+
   state = {
     hgMerchant: this.props.hgMerchant || null, // 组合模式复用父级商家快照；独立模式自行加载。
     hgStatusLoading: !this.props.hgMerchant, // 独立模式读取商家状态期间展示占位。
@@ -131,6 +139,10 @@ export default class HGMerchantProductsPage extends React.Component {
 
   /** 商品归档是受限单行软删除；现有订单仍按交易快照履约。 */
   hgArchiveProduct = (hgProductId) => {
+    const hgItem = this.state.hgFoundProduct?.productId === hgProductId
+      ? this.state.hgFoundProduct
+      : this.state.hgMine.find((hgProduct) => hgProduct.productId === hgProductId); // 只接受当前本人列表或命中的商品。
+    if (this.hgWriteFlight || this.state.hgMerchant?.status !== 1 || !hgItem || hgItem.lifecycleStatus === 2) return;
     if (
       !window.confirm(
         "归档后商品将从目录下架，不能再产生新订单；已有订单仍可继续处理。确认归档？"
@@ -361,12 +373,12 @@ export default class HGMerchantProductsPage extends React.Component {
   /** 商品状态徽标：生命周期优先于上架状态，已归档商品仍可核对历史信息。 */
   hgStatusBadge(hgItem) {
     if (hgItem.lifecycleStatus === 2)
-      return { label: "已归档", className: styles.badgeArchived };
+      return { label: "已归档", tone: "neutral" };
     if (hgItem.status === 1)
-      return { label: "已上架", className: styles.badgeOn };
+      return { label: "已上架", tone: "positive" };
     if (hgItem.status === 2)
-      return { label: "审核未通过", className: styles.badgeRejected };
-    return { label: "待审核", className: styles.badgePending };
+      return { label: "审核未通过", tone: "negative" };
+    return { label: "待审核", tone: "pending" };
   }
 
   /** 顶部工具条：精确查找本人商品，清除查询后恢复当前游标页列表。 */
@@ -417,108 +429,58 @@ export default class HGMerchantProductsPage extends React.Component {
     );
   }
 
-  /** 已上传但未提交的补图需要先处理，不能从这里切换到独立编辑页。 */
-  renderEditAction(hgProductId) {
-    const hgClassName = `${styles.btnGhost} ${styles.btnSmall}`; // 链接和不可用按钮沿用同一操作样式。
-    if (this.state.hgBusy || this.state.hgMediaURLs.length) {
-      return <button type="button" className={hgClassName} disabled>编辑资料</button>;
-    }
+  /** 相同图片组件用于本人 M 币商品，仍将待审补图隔离在原来的授权面板。 */
+  renderProductCard = (hgItem) => {
+    const { hgBusy, hgMediaURLs, hgMerchant } = this.state;
+    const hgCount = hgItem.imageURLs?.length || 0; // 只计已绑定的展示图，不把待审补图计入公开图。
+    const hgCanManage = hgMerchant?.status === 1; // 保留现有商家准入与商品状态条件。
+    const hgCanEdit = hgCanManage && hgItem.lifecycleStatus === 1 && hgItem.status === 1;
+    const hgProduct = hgProductPresentation({
+      productId: hgItem.productId,
+      title: hgItem.title,
+      description: hgItem.summary,
+      price: HGFormatCoin(hgItem.amount),
+      priceUnit: "M币",
+      status: this.hgStatusBadge(hgItem),
+      image: hgProductImage(hgItem),
+      imageCount: `${hgCount}/5 张图片`,
+    });
     return (
-      <Link
-        className={hgClassName}
-        to={hgBuildSubMenuUrl(ROUTE_PATH.USER_CENTER, USER_CENTER_MENU_KEYS.MERCHANT_COIN_EDIT, {
-          productId: hgProductId,
-        })}
-      >
-        编辑资料
-      </Link>
+      <HGProductCell
+        product={hgProduct}
+        mode="management"
+        permissions={{
+          edit: hgCanEdit,
+          review: hgCanManage && hgItem.lifecycleStatus === 1,
+          archive: hgCanManage && hgItem.lifecycleStatus !== 2,
+        }}
+        busy={hgBusy}
+        editTo={hgBuildSubMenuUrl(ROUTE_PATH.USER_CENTER, USER_CENTER_MENU_KEYS.MERCHANT_COIN_EDIT, { productId: hgItem.productId })}
+        editDisabled={hgMediaURLs.length > 0}
+        onReview={this.hgLoadOwnMedia}
+        onArchive={this.hgArchiveProduct}
+        actions={hgCanEdit && hgCount < 5 ? (
+          <button type="button" className={`${styles.btnGhost} ${styles.btnSmall}`}
+            disabled={hgBusy || hgMediaURLs.length > 0} onClick={() => this.hgChooseMediaProduct(hgItem.productId)}>
+            增添图片
+          </button>
+        ) : null}
+      />
     );
-  }
+  };
 
-  /** 单件商品卡片：封面、状态徽标、价格与受限操作入口。 */
-  renderProductCard(hgItem) {
-    const hgBadge = this.hgStatusBadge(hgItem);
-    const { hgBusy } = this.state;
-    return (
-      <article className={styles.card} key={hgItem.productId}>
-        {hgItem.imageURLs?.length ? (
-          <img
-            className={styles.cover}
-            src={normalizeVideoCoverUrl(hgItem.imageURLs[0])}
-            alt={`${hgItem.title} 展示图`}
-            loading="lazy"
-          />
-        ) : (
-          <div className={styles.coverEmpty}>暂无展示图</div>
-        )}
-        <div className={styles.body}>
-          <h3>{hgItem.title}</h3>
-          <span className={styles.productNo}>{hgItem.productId}</span>
-          <p className={styles.summary}>{hgItem.summary}</p>
-          <div className={styles.metaRow}>
-            <span className={`${styles.badge} ${hgBadge.className}`}>
-              {hgBadge.label}
-            </span>
-            <span className={styles.price}>
-              {HGFormatCoin(hgItem.amount)}
-              <small className={styles.coin}> M币</small>
-            </span>
-            <span className={styles.imageCount}>
-              {hgItem.imageURLs?.length || 0}/5 张图片
-            </span>
-          </div>
-          <div className={styles.actions}>
-            {hgItem.lifecycleStatus === 1 && hgItem.status === 1 && (
-              <>
-                {this.renderEditAction(hgItem.productId)}
-                {(hgItem.imageURLs?.length || 0) < 5 && (
-                  <button
-                    type="button"
-                    className={`${styles.btnGhost} ${styles.btnSmall}`}
-                    disabled={hgBusy || !!this.state.hgMediaURLs.length}
-                    onClick={() => this.hgChooseMediaProduct(hgItem.productId)}
-                  >
-                    增添图片
-                  </button>
-                )}
-              </>
-            )}
-            {hgItem.lifecycleStatus === 1 && (
-              <button
-                type="button"
-                className={`${styles.btnGhost} ${styles.btnSmall}`}
-                disabled={hgBusy}
-                onClick={() => this.hgLoadOwnMedia(hgItem.productId)}
-              >
-                查看待审图片
-              </button>
-            )}
-            {hgItem.lifecycleStatus !== 2 && (
-              <button
-                type="button"
-                className={`${styles.btnDanger} ${styles.btnSmall}`}
-                disabled={hgBusy}
-                onClick={() => this.hgArchiveProduct(hgItem.productId)}
-              >
-                归档商品
-              </button>
-            )}
-          </div>
-        </div>
-      </article>
-    );
-  }
-
-  /** 自然高度集合承载当前页或精确查询结果；加载、空态与游标仍由页面控制。 */
+  /** 结果较多时使用变高复用视口；加载、空态与游标继续由页面控制。 */
   renderProductCollection(hgItems) {
     if (!hgItems.length) return null;
     return (
       <div className={styles.commerceCollection}>
         <HGCollectionView
           items={hgItems}
-          getKey={(hgItem) => hgItem.productId}
-          renderCell={(hgItem) => this.renderProductCard(hgItem)}
+          getKey={hgProductKey}
+          renderCell={this.renderProductCard}
           fillHeight={false}
+          height={hgMerchantProductViewport(hgItems.length)}
+          pageKey={this.state.hgFoundProduct?.productId || this.state.hgCursor}
           align="left"
           ariaLabel="M 币商品列表"
           loadedText={null}

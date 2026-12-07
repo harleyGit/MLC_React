@@ -2,12 +2,15 @@ import React from "react";
 import { Link } from "react-router-dom";
 import HGCollectionView from "../../../components/hg_collection_view/hg_collection_view.jsx";
 import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
+import HGProductCell from "../../../components/hg_product/hg_product_cell.jsx";
+import { hgProductPresentation } from "../../../components/hg_product/hg_product_cell_contract.js";
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import { hgCentToYuan, hgYuanToCent } from "./hg_commerce_amount.js";
 import HGCommerceOfferEditor from "./hg_commerce_offer_editor.jsx";
 import HGCommerceVM from "./hg_commerce_vm.js";
 import { hgSecureRequestId } from "./hg_mall_security.js";
 import HGMallVM from "./hg_mall_vm.js";
+import { hgMerchantProductViewport, hgProductImage } from "./hg_product_cell_data.js";
 import styles from "./hg_merchant_center.module.css";
 
 // 空白表单；所属类目必须由服务端返回，不能本地预置可销售白名单。
@@ -23,6 +26,7 @@ const hgCommercePublishURL = (hgProductId = "") =>
   `/account/center?menu=merchant_publish${
     hgProductId ? `&productId=${encodeURIComponent(hgProductId)}` : ""
   }`; // 工作台统一跳转指定发布页；空 ID 表示新建。
+const hgProductKey = (hgItem) => hgItem.productId; // 本人列表、精确查询共用的商品业务标识。
 
 /** 商家生产 CNY 商品工作台；审核前草稿与旧 M币商品互不复用。 */
 export default class HGMerchantCommercePage extends React.Component {
@@ -34,6 +38,7 @@ export default class HGMerchantCommercePage extends React.Component {
     hgMerchant: null, // 已批准商家快照；null 表示无商家资格或尚未读取。
     hgCategories: [], // 服务端启用且无需经营资质的叶子类目，默认空。
     hgProducts: [], // 本人当前最多20件商品的游标页，不做深分页。
+    hgCursor: "", // 当前本人列表页游标；空为首页，用于重置复用视口位置。
     hgNext: "", // 本人商品下一页游标；空表示结束。
     hgQuery: "", // 精确商品编号查询输入；空表示浏览列表。
     hgFound: null, // 唯一编号命中商品；null 表示使用游标列表。
@@ -109,6 +114,7 @@ export default class HGMerchantCommercePage extends React.Component {
       this.setState({
         hgCategories: hgCategoryList || [],
         hgProducts: hgPage?.list || [],
+        hgCursor: "",
         hgNext: hgPage?.hasMore ? hgPage.nextCursor : "",
         hgUnused: hgUnused?.imageURLs || [],
       });
@@ -121,6 +127,7 @@ export default class HGMerchantCommercePage extends React.Component {
       if (this.hgMounted && hgSeq === this.hgSeq)
         this.setState({
           hgProducts: hgPage?.list || [],
+          hgCursor,
           hgNext: hgPage?.hasMore ? hgPage.nextCursor : "",
           hgError: "",
         });
@@ -386,6 +393,8 @@ export default class HGMerchantCommercePage extends React.Component {
 
   /** 归档不可恢复，明确二次确认；历史审核版本和已绑定图片由服务端保留。 */
   hgArchive = (hgItem) => {
+    if (this.hgFlight || this.state.hgMerchant?.status !== 1 || this.state.hgPendingCreate ||
+        hgItem.auditStatus === "PENDING" || ["DELETED", "BANNED"].includes(hgItem.saleStatus)) return;
     if (
       !window.confirm(
         `确定永久归档 ${hgItem.title}？归档后不可恢复，历史审核资料仍保留。`
@@ -451,133 +460,72 @@ export default class HGMerchantCommercePage extends React.Component {
         this.setState({ hgReviewDetail: hgDetail, hgReason: "" });
     }, "请核对完整资料后作出审核决定");
 
-  renderCard(hgItem) {
-    const hgFrozen = ["DELETED", "BANNED"].includes(hgItem.saleStatus); // 归档或封禁不允许继续写入。
-    const hgLabel = hgFrozen
-      ? hgItem.saleStatus === "BANNED"
-        ? "已封禁"
-        : "已归档"
-      : hgItem.saleStatus === "ON_SHELF"
-      ? "已上架"
-      : {
-          DRAFT: "草稿",
-          PENDING: "待审",
-          APPROVED: "已通过",
-          REJECTED: "已驳回",
-        }[hgItem.auditStatus] || "已下架"; // 展示审核与销售状态，不以客户端控制权限。
-    const hgBadge =
-      hgItem.saleStatus === "ON_SHELF"
-        ? styles.badgeOn
-        : hgItem.auditStatus === "REJECTED"
-        ? styles.badgeRejected
-        : styles.badgePending; // 视觉提示不代替服务端授权。
+  /** 版本、状态机及价格库存弹窗保留在人民币商家页；通用 Cell 只提供操作区。 */
+  renderCardActions(hgItem, hgFrozen) {
+    const { hgBusy } = this.state; // 使用现有同步写入门闩关联的禁用状态。
+    if (hgFrozen && hgItem.auditStatus !== "REJECTED") return null;
     return (
-      <article className={styles.card} key={hgItem.productId}>
-        {hgItem.imageURLs?.length ? (
-          <img
-            className={styles.cover}
-            src={normalizeVideoCoverUrl(hgItem.imageURLs[0])}
-            alt={`${hgItem.title} 主图`}
-            loading="lazy"
-          />
-        ) : (
-          <div className={styles.coverEmpty}>待上传商品图片</div>
+      <>
+        {!hgFrozen && hgItem.auditStatus === "DRAFT" && (
+          <button type="button" className={styles.btn} disabled={hgBusy} onClick={() => this.hgTransition(hgItem, "submit")}>提交审核</button>
         )}
-        <div className={styles.body}>
-          <h3>{hgItem.title}</h3>
-          <span className={styles.productNo}>{hgItem.productId}</span>
-          <div className={styles.metaRow}>
-            <span className={`${styles.badge} ${hgBadge}`}>{hgLabel}</span>
-            <span className={styles.price}>
-              {hgCentToYuan(hgItem.minPriceCent)}
-            </span>
-            <span className={styles.imageCount}>
-              {hgItem.imageURLs?.length || 0} 张图片
-            </span>
-          </div>
-          <div className={styles.actions}>
-            {hgItem.auditStatus !== "PENDING" &&
-              !hgFrozen &&
-              (hgItem.templateVersion ? (
-                <Link
-                  className={styles.btnGhost}
-                  to={hgCommercePublishURL(hgItem.productId)}
-                >
-                  编辑草稿
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.btnGhost}
-                  disabled={this.state.hgBusy || !!this.state.hgPendingCreate}
-                  onClick={() => this.hgEdit(hgItem.productId)}
-                >
-                  编辑草稿
-                </button>
-              ))}
-            {!hgFrozen && hgItem.auditStatus === "DRAFT" && (
-              <button
-                type="button"
-                className={styles.btn}
-                disabled={this.state.hgBusy}
-                onClick={() => this.hgTransition(hgItem, "submit")}
-              >
-                提交审核
-              </button>
-            )}
-            {!!hgItem.publishedVersion && !hgFrozen && (
-              <button
-                type="button"
-                className={styles.btnGhost}
-                disabled={this.state.hgBusy}
-                onClick={() =>
-                  this.setState({ hgOfferProduct: hgItem, hgEditing: "" })
-                }
-              >
-                价格库存
-              </button>
-            )}
-            {hgItem.auditStatus === "REJECTED" && (
-              <span className={styles.fieldHint}>
-                请编辑草稿生成新版本后再提交
-              </span>
-            )}
-            {hgItem.auditStatus === "APPROVED" &&
-              hgItem.saleStatus === "OFF_SHELF" && (
-                <button
-                  type="button"
-                  className={styles.btn}
-                  disabled={this.state.hgBusy}
-                  onClick={() => this.hgTransition(hgItem, "publish")}
-                >
-                  确认上架
-                </button>
-              )}
-            {hgItem.saleStatus === "ON_SHELF" && (
-              <button
-                type="button"
-                className={styles.btnGhost}
-                disabled={this.state.hgBusy}
-                onClick={() => this.hgTransition(hgItem, "unpublish")}
-              >
-                下架
-              </button>
-            )}
-            {!hgFrozen && hgItem.auditStatus !== "PENDING" && (
-              <button
-                type="button"
-                className={styles.btnDanger}
-                disabled={this.state.hgBusy || !!this.state.hgPendingCreate}
-                onClick={() => this.hgArchive(hgItem)}
-              >
-                永久归档
-              </button>
-            )}
-          </div>
-        </div>
-      </article>
+        {!!hgItem.publishedVersion && !hgFrozen && (
+          <button type="button" className={styles.btnGhost} disabled={hgBusy}
+            onClick={() => this.setState({ hgOfferProduct: hgItem, hgEditing: "" })}>价格库存</button>
+        )}
+        {hgItem.auditStatus === "REJECTED" && <span className={styles.fieldHint}>请编辑草稿生成新版本后再提交</span>}
+        {hgItem.auditStatus === "APPROVED" && hgItem.saleStatus === "OFF_SHELF" && (
+          <button type="button" className={styles.btn} disabled={hgBusy} onClick={() => this.hgTransition(hgItem, "publish")}>确认上架</button>
+        )}
+        {hgItem.saleStatus === "ON_SHELF" && (
+          <button type="button" className={styles.btnGhost} disabled={hgBusy} onClick={() => this.hgTransition(hgItem, "unpublish")}>下架</button>
+        )}
+      </>
     );
   }
+
+  /** 本人列表允许展示该版本的授权主图，图片适配不改变审核/销售状态定义。 */
+  renderCard = (hgItem) => {
+    const { hgBusy, hgPendingCreate, hgMerchant } = this.state;
+    const hgFrozen = ["DELETED", "BANNED"].includes(hgItem.saleStatus); // 归档或封禁不可再编辑、归档。
+    const hgStatus = hgFrozen
+      ? { label: hgItem.saleStatus === "BANNED" ? "已封禁" : "已归档", tone: "neutral" }
+      : hgItem.saleStatus === "ON_SHELF"
+        ? { label: "已上架", tone: "positive" }
+        : ({
+            DRAFT: { label: "草稿", tone: "neutral" },
+            PENDING: { label: "待审", tone: "pending" },
+            APPROVED: { label: "已通过", tone: "positive" },
+            REJECTED: { label: "已驳回", tone: "negative" },
+          }[hgItem.auditStatus] ?? { label: "已下架", tone: "neutral" }); // 徽标只呈现状态，不授予任何权限。
+    const hgCanManage = hgMerchant?.status === 1; // 本人店铺准入；服务端仍验证归属、版本与状态。
+    const hgCanEdit = hgCanManage && !hgFrozen && hgItem.auditStatus !== "PENDING";
+    const hgProduct = hgProductPresentation({
+      productId: hgItem.productId,
+      title: hgItem.title,
+      description: hgItem.subtitle || hgItem.description,
+      price: hgCentToYuan(hgItem.minPriceCent),
+      imageCount: `${hgItem.imageURLs?.length || 0} 张图片`,
+      image: hgProductImage(hgItem),
+      status: hgStatus,
+    });
+    return (
+      <HGProductCell
+        product={hgProduct}
+        mode="management"
+        permissions={{ edit: hgCanEdit, archive: hgCanEdit }}
+        busy={hgBusy}
+        editTo={hgItem.templateVersion ? hgCommercePublishURL(hgItem.productId) : undefined}
+        editLabel="编辑草稿"
+        editDisabled={Boolean(hgPendingCreate)}
+        archiveLabel="永久归档"
+        archiveDisabled={Boolean(hgPendingCreate)}
+        onEdit={this.hgEdit}
+        onArchive={(hgProductId) => { if (hgProductId === hgItem.productId) this.hgArchive(hgItem); }}
+        actions={hgCanManage ? this.renderCardActions(hgItem, hgFrozen) : null}
+      />
+    );
+  };
 
   /** 渲染当前游标页或精确查询命中的商品；空数组由页面展示原有空态。 */
   renderProductCollection(hgItems) {
@@ -586,9 +534,11 @@ export default class HGMerchantCommercePage extends React.Component {
       <div className={styles.commerceCollection}>
         <HGCollectionView
           items={hgItems}
-          getKey={(hgItem) => hgItem.productId}
-          renderCell={(hgItem) => this.renderCard(hgItem)}
+          getKey={hgProductKey}
+          renderCell={this.renderCard}
           fillHeight={false}
+          height={hgMerchantProductViewport(hgItems.length)}
+          pageKey={this.state.hgFound?.productId || this.state.hgCursor}
           align="left"
           ariaLabel="人民币商品列表"
           loadedText={null}

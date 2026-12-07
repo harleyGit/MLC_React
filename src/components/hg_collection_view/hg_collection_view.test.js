@@ -320,3 +320,41 @@ test("CollectionView JavaScript 契约公开分页及 cell 配置的默认值与
   assert.match(contract, /HG_COLLECTION_PAGINATION_DEFAULTS/);
   assert.match(contract, /export function hgCollectionPagination\(pagination\)/);
 });
+
+test("游标分页在空结果仍有游标时继续可用，但不能跳页或改页大小", () => {
+  const hgChanges = []; // 捕获相邻翻页意图；列表不持有真实游标。
+  const hgCollectionView = hgCollection({
+    pagination: { mode: "cursor", current: 3, pageSize: 20, hasPreviousPage: true, hasNextPage: true, nextLabel: "继续查找" },
+    onChange: (hgPage) => hgChanges.push({ ...hgPage }),
+  });
+  const [hgPrevious, hgCurrent, hgNext] = hgCollectionView.renderPagination().props.children;
+  assert.equal(hgCurrent.props["aria-current"], "page");
+  assert.equal(hgNext.props.children, "继续查找");
+  hgPrevious.props.onClick();
+  hgNext.props.onClick();
+  assert.deepEqual(hgChanges, [{ current: 2, pageSize: 20 }, { current: 4, pageSize: 20 }]);
+  hgCollectionView.props = { ...hgCollectionView.props, loading: true };
+  assert.equal(hgCollectionView.renderPagination().props.children[2].props.disabled, true);
+});
+
+test("千条变高列表滚动复用重叠槽，稳定数据不重算累计高度", () => {
+  const hgItems = Array.from({ length: 1000 }, (_, hgIndex) => ({ id: `product-${hgIndex}` }));
+  const hgCollectionView = hgCollection({
+    items: hgItems, getKey: (hgItem) => hgItem.id, renderCell: (hgItem) => hgItem.id, height: 520,
+  });
+  const hgOffsets = hgCollectionView.hgOffsets();
+  const hgBefore = hgCollectionView.renderSlots(hgOffsets);
+  for (const hgSlot of hgBefore) {
+    hgCollectionView.hgSlots.set(Number(hgSlot.key), { dataset: { key: hgSlot.props["data-key"] } });
+  }
+  hgCollectionView.state.hgScrollTop = 580;
+  const hgAfter = hgCollectionView.renderSlots(hgCollectionView.hgOffsets());
+  const hgPrevious = new Map(hgBefore.map((hgSlot) => [hgSlot.props["data-key"], hgSlot.key]));
+  assert.equal(hgCollectionView.hgOffsets(), hgOffsets);
+  assert.ok(hgAfter.length < 15);
+  assert.ok(hgAfter.some((hgSlot) => hgPrevious.has(hgSlot.props["data-key"])));
+  for (const hgSlot of hgAfter) {
+    const hgKey = hgSlot.props["data-key"];
+    if (hgPrevious.has(hgKey)) assert.equal(hgPrevious.get(hgKey), hgSlot.key);
+  }
+});

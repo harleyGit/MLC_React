@@ -1,5 +1,6 @@
 import React from "react";
 import styles from "./hg_table.module.css";
+import { hgCollectionOffsets, hgCollectionStart } from "../hg_collection_view/hg_collection_layout.js";
 import HGEmptyState from "../hg_empty_state/hg_empty_state.jsx";
 import { syncHorizontalScroll } from "./hg_table_scroll.js";
 import { hgStartDrag, hgMoveDrag } from "../hg_drag_scroll/hg_drag_scroll.js";
@@ -32,6 +33,8 @@ const BUFFER_ROWS = 5;
 
 /** 填充模式首次测量前的表体估算高度（px），不用于自然高度列表。 */
 const FILL_BODY_ESTIMATE = 500;
+const HG_MEASURED_MIN_ROWS = 60; // 固定列宽的长自动行高表默认窗口化，小表省去测高成本。
+const HG_MEASURED_OVERSCAN = ROW_HEIGHT * BUFFER_ROWS; // 自动行高的预渲染缓冲（px），不假设实际行高。
 
 /**
  * @typedef {'left'|'center'|'right'} HGTableAlign
@@ -273,11 +276,8 @@ class VirtualRow extends React.PureComponent {
 /**
  * 自定义表格组件，替代 antd Table。
  *
- * iOS UITableView cell 复用原理实现：
- *   1. 创建固定数量的 VirtualRow（复用池），以 poolIndex 为 key 常驻内存；
- *   2. 滚动时通过 offset 计算每行应显示哪条数据，仅更新 VirtualRow 的 props；
- *   3. 超出数据范围的行传入 record=null，隐藏但保留 DOM（复用池）；
- *   4. 池大小 = 可见行数 + 缓冲行数，DOM 节点数恒定不随数据量增长。
+ * 类似 UITableView 的视口窗口：固定行高复用槽位；自动行高窗口使用业务 key
+ * 保留前后窗口共有的行以及至多一个有焦点的离屏行。自然高度依旧支持完整内容测宽。
  *
  * Section 支持：
  *   - sections prop：[{header?, footer?, data: [...], headerHeight?, footerHeight?}]
@@ -346,6 +346,8 @@ class HGTablePage extends React.Component {
     fillHeight: true,
     /** 默认按内容撑开未指定宽度的列并允许文本换行；false 使用 48px 固定行高复用池，sections 始终使用分组复用池。 */
     autoRowHeight: true,
+    /** 自动行高窗口化：默认 undefined 仅在固定列宽且至少 60 行的有界表体启用；true 允许弹性列使用 width/minWidth，不再用离屏内容测宽；false 保留原测宽。 @type {boolean|undefined} */
+    virtual: undefined,
     /** 全部列默认水平居中；columns[].align 优先，其次使用本属性，最后回落到 center。 @type {HGTableAlign} */
     align: "center",
     /** 默认开启数据行悬浮底色，false 保留斑马纹和选中底色。 */
@@ -369,6 +371,8 @@ class HGTablePage extends React.Component {
       scrollTop: 0, // section 列表的纵向滚动位置（px）；初始为顶部。
       fillBodyHeight: null, // 填充模式（fillHeight）下实测的表体可用高度；null 表示尚未完成首次测量。
       hgContentColumnWidths: [], // 自然行高时，表头与当前行中各弹性列的最大最小内容宽度（px）；空表示未测量。
+      hgMeasuredTop: 0, // 自动行高窗口位置（px）；只在可见区间变化或锚点补偿时更新。
+      hgMeasuredVersion: 0, // 可见行实测高度发生变化时递增，通知 React 更新画布。
     };
     this.scrollRef = React.createRef(); // 当前表体滚动节点；挂载前 current 为 null。
     // 表头与表体独立滚动，以 ref 同步像素位置而不触发 React 重渲染。
@@ -377,6 +381,12 @@ class HGTablePage extends React.Component {
     this.paginationRef = React.createRef(); // 分页器节点；填充模式测高时需扣除其占位。
     this.hgDrag = null; // 当前鼠标拖动身份；null 表示没有正在拖动表体。
     this.hgSuppressClick = false; // 拖动后屏蔽该手势触发的行内链接误点击。
+    this.hgMeasuredHeights = new Map(); // 当前数据集的业务 key 到实测行高（px）；离开数据集后清理。
+    this.hgMeasuredLayout = null; // 当前数据/行 key 的累计偏移缓存；滚动时二分查找，不逐行计算。
+    this.hgMeasuredWidth = 0; // 当前画布宽度（px）；改宽后此前文字折行的测高失效。
+    this.hgObservedRows = new Set(); // 唯一 ResizeObserver 正在观察的自动行高窗口节点。
+    this.hgSectionLayout = null; // 对同一 sections 引用只展开一次，滚动不反复拼接分组行。
+    this.hgColumnCache = null; // 仅列、选择和相关数据变更时重建列；PureComponent 行可跳过无效渲染。
   }
 
   /** 监听表体可视宽度变化，包含窗口缩放及纵向滚动条出现/消失。 */
@@ -385,18 +395,38 @@ class HGTablePage extends React.Component {
       this.hgResizeObserver = new ResizeObserver(() => {
         this.hgMeasureContentColumns();
         this.hgRefreshScrollLayout();
+        if (this.hgUsesMeasuredRows()) this.hgSyncMeasuredRows();
       });
       // 填充模式需跟踪容器高度：窗口缩放或父级高度变化时重算表体可用高度。
       this.hgContainerResizeObserver = new ResizeObserver(this.hgMeasureFillHeight);
     }
     this.hgObserveScrollBody();
     this.hgMeasureContentColumns();
+    if (this.hgUsesMeasuredRows()) this.hgSyncMeasuredRows();
   }
 
   /** 数据、列及模式更新后，重新绑定可能更换的表体并对齐位置。 */
-  componentDidUpdate(hgPreviousProps) {
+  componentDidUpdate(hgPreviousProps = this.props) {
     this.hgObserveScrollBody();
     if (hgPreviousProps !== this.props) this.hgMeasureContentColumns();
+    if (!this.hgUsesMeasuredRows()) {
+      if (this.hgMeasuredLayout) this.hgClearMeasuredRows();
+      return;
+    }
+    const hgBody = this.scrollRef.current;
+    if (hgPreviousProps.pagination?.current !== this.props.pagination?.current && hgBody) {
+      hgBody.scrollTop = 0;
+      if (this.state.hgMeasuredTop) this.setState({ hgMeasuredTop: 0 });
+    }
+    if (hgPreviousProps.rowKey !== this.props.rowKey) {
+      this.hgMeasuredHeights.clear();
+      this.hgMeasuredLayout = null;
+      this.setState((hgState) => ({ hgMeasuredVersion: hgState.hgMeasuredVersion + 1 }));
+    } else if (hgPreviousProps.dataSource !== this.props.dataSource && this.hgMeasuredHeights.size) {
+      const hgKeys = new Set(this.props.dataSource.map(this.getRowKey)); // 数据换页时释放离开本数据集的高度。
+      for (const hgKey of this.hgMeasuredHeights.keys()) if (!hgKeys.has(hgKey)) this.hgMeasuredHeights.delete(hgKey);
+    }
+    this.hgSyncMeasuredRows();
   }
 
   /** 卸载后停止尺寸监听，避免访问已移除的滚动节点。 */
@@ -404,6 +434,7 @@ class HGTablePage extends React.Component {
     this.hgDrag = null;
     this.hgResizeObserver?.disconnect();
     this.hgContainerResizeObserver?.disconnect();
+    this.hgClearMeasuredRows();
   }
 
   /** 仅在表体节点更换时重建监听，不在每次虚拟列表更新时重复订阅。 */
@@ -412,6 +443,7 @@ class HGTablePage extends React.Component {
     const hgContent = this.hgUsesContentColumns() ? body?.firstElementChild : null; // 自然表体内容变化也可能改变列宽。
     if (body !== this.hgObservedBody || hgContent !== this.hgObservedContent) {
       this.hgResizeObserver?.disconnect();
+      this.hgObservedRows.clear(); // 重建监听时旧窗口节点不再由观察器持有。
       if (body) this.hgResizeObserver?.observe(body);
       if (hgContent) this.hgResizeObserver?.observe(hgContent);
       this.hgObservedBody = body;
@@ -452,8 +484,85 @@ class HGTablePage extends React.Component {
   /** 默认填充或显式整体高度都由容器向表体分配剩余空间；scroll.y 仍单独约束表体。 */
   hgUsesContainerHeight = () => Boolean(this.props.height != null || this.hgFillsParent());
 
+  /** 窗口化要求有界表体；默认只优化固定列宽长表，其它消费者不自动更改列宽语义。 */
+  hgUsesMeasuredRows = () => {
+    const { autoRowHeight, virtual, scroll, dataSource, columns } = this.props;
+    return Boolean(autoRowHeight && !this.isSectionMode() && (scroll?.y || this.hgUsesContainerHeight()) &&
+      (virtual === true || (virtual === undefined && dataSource?.length >= HG_MEASURED_MIN_ROWS &&
+        columns?.length > 0 && columns.every(({ width }) => width > 0))));
+  };
+
   /** 仅测量完整挂载的自然行高列表，避免虚拟滚动时列宽随可见行跳变。 */
-  hgUsesContentColumns = () => Boolean(this.props.autoRowHeight && !this.isSectionMode());
+  hgUsesContentColumns = () => Boolean(this.props.autoRowHeight && !this.isSectionMode() && !this.hgUsesMeasuredRows());
+
+  /** 卸载或离开变高窗口时释放 DOM 与测量缓存。 */
+  hgClearMeasuredRows = () => {
+    this.hgObservedRows.forEach((hgRow) => this.hgResizeObserver?.unobserve(hgRow));
+    this.hgObservedRows.clear();
+    this.hgMeasuredHeights.clear();
+    this.hgMeasuredLayout = null;
+    this.hgMeasuredWidth = 0;
+  };
+
+  /** 偏移只依赖当前数据、行标识和实测高度，不依赖逐像素滚动位置。 */
+  hgMeasuredOffsets = () => {
+    const { dataSource, rowKey } = this.props;
+    if (!this.hgMeasuredLayout || this.hgMeasuredLayout.dataSource !== dataSource || this.hgMeasuredLayout.rowKey !== rowKey) {
+      this.hgMeasuredLayout = { dataSource, rowKey, offsets: hgCollectionOffsets(dataSource, this.getRowKey, this.hgMeasuredHeights, ROW_HEIGHT) };
+    }
+    return this.hgMeasuredLayout.offsets;
+  };
+
+  /** 同一批行高变化只补偿一次首个可见行之前的累计高度，避免键盘或滚轮过程中跳动。 */
+  hgSyncMeasuredRows = () => {
+    const hgBody = this.scrollRef.current;
+    const hgCanvas = hgBody?.firstElementChild;
+    if (!hgCanvas?.classList.contains(styles.measuredCanvas) || !hgCanvas.clientWidth) return;
+    const hgOffsets = this.hgMeasuredOffsets(); // 用提交前的偏移定位锚点，不按已经变化的行高猜测。
+    const hgAnchor = hgCollectionStart(hgOffsets, hgBody.scrollTop);
+    const hgWidthChanged = this.hgMeasuredWidth !== hgCanvas.clientWidth;
+    if (hgWidthChanged) {
+      this.hgMeasuredWidth = hgCanvas.clientWidth;
+      this.hgMeasuredHeights.clear();
+    }
+    const hgRows = new Set(hgCanvas.children); // 只有窗口内的行会被监听和测量。
+    for (const hgNode of this.hgObservedRows) if (!hgRows.has(hgNode)) this.hgResizeObserver?.unobserve(hgNode);
+    const { dataSource } = this.props;
+    let hgChanged = hgWidthChanged;
+    let hgDelta = 0; // 首个可见行之前的高度差（px）。
+    for (const hgNode of hgRows) {
+      if (!this.hgObservedRows.has(hgNode)) this.hgResizeObserver?.observe(hgNode);
+      const hgIndex = Number(hgNode.dataset.hgRowIndex);
+      if (!Number.isInteger(hgIndex) || !dataSource[hgIndex]) continue;
+      const hgKey = this.getRowKey(dataSource[hgIndex], hgIndex);
+      if (String(hgKey) !== hgNode.dataset.hgRowKey) continue;
+      const hgHeight = Math.ceil(hgNode.getBoundingClientRect().height);
+      if (!hgHeight || this.hgMeasuredHeights.get(hgKey) === hgHeight) continue;
+      this.hgMeasuredHeights.set(hgKey, hgHeight);
+      hgChanged = true;
+      if (hgIndex < hgAnchor) hgDelta += hgHeight - (hgOffsets[hgIndex + 1] - hgOffsets[hgIndex]);
+    }
+    this.hgObservedRows = hgRows;
+    if (!hgChanged) return;
+    this.hgMeasuredLayout = null;
+    // 改宽会使离屏估高整体失效，用首个可见行的新偏移接续原滚动位置。
+    if (hgWidthChanged) hgDelta = this.hgMeasuredOffsets()[hgAnchor] - hgOffsets[hgAnchor];
+    if (hgDelta) hgBody.scrollTop += hgDelta;
+    this.setState((hgState) => ({ hgMeasuredTop: hgBody.scrollTop, hgMeasuredVersion: hgState.hgMeasuredVersion + 1 }));
+  };
+
+  /** 通过累计偏移定位窗口首尾，分页数据缩短时不会停在无记录的旧索引。 */
+  hgMeasuredRange = (hgOffsets, hgScrollTop) => {
+    const hgCount = hgOffsets.length - 1;
+    const hgHeight = this.getBodyHeight();
+    const hgTop = Math.min(hgScrollTop, Math.max(0, hgOffsets[hgCount] - hgHeight));
+    const hgBottom = hgTop + hgHeight + HG_MEASURED_OVERSCAN;
+    const hgLast = hgCollectionStart(hgOffsets, hgBottom);
+    return {
+      start: hgCollectionStart(hgOffsets, Math.max(0, hgTop - HG_MEASURED_OVERSCAN)),
+      end: Math.min(hgCount, hgOffsets[hgLast] >= hgBottom ? hgLast : hgLast + 1),
+    };
+  };
 
   /** 以最小内容宽度测量单元格：普通文字仍能换行，不换行的组合控件则整体撑开列。 */
   hgMeasureContentColumns = () => {
@@ -558,19 +667,29 @@ class HGTablePage extends React.Component {
 
   /** 配置选择列；未传 rowSelection 时维持原表格列与交互。 */
   getColumns = () => {
-    const { columns = [], rowSelection } = this.props;
+    const { columns = [], rowSelection, dataSource, sections, rowKey } = this.props;
     const tableAlign = hgNormalizeTableAlign(this.props.align); // 非法组件级值不向单元格透传，统一回落到居中。
-    const alignedColumns = columns.map((column) => ({
-      ...column,
-      align: hgNormalizeTableAlign(column.align, tableAlign),
+    const hgCache = this.hgColumnCache;
+    if (hgCache?.columns === columns && hgCache.tableAlign === tableAlign && hgCache.rowSelection === rowSelection &&
+        (!rowSelection || (hgCache.dataSource === dataSource && hgCache.sections === sections && hgCache.rowKey === rowKey))) return hgCache.value;
+    const hgUnchanged = columns.every(({ align }) => align === hgNormalizeTableAlign(align, tableAlign));
+    const alignedColumns = hgUnchanged ? columns : columns.map((column) => ({
+      ...column, align: hgNormalizeTableAlign(column.align, tableAlign),
     }));
+    this.hgColumnCache = { columns, tableAlign, rowSelection, dataSource, sections, rowKey, value: alignedColumns };
     if (!rowSelection) return alignedColumns;
     const rows = this.getSelectionRows();
     const selectedKeys = rowSelection.selectedRowKeys || [];
-    const allKeys = rows.map((row, index) => this.getRowKey(row, index));
-    const selectedCount = allKeys.filter((key) => selectedKeys.includes(key)).length;
+    const hgSelectedKeys = new Set(selectedKeys); // 大表滚动与全选不重复逐行查找选中集合。
+    const hgKeyByRow = new Map(); // 保持旧 indexOf 行为：相同记录对象重复出现时，首个索引优先。
+    const allKeys = rows.map((row, index) => {
+      const hgKey = this.getRowKey(row, index);
+      if (!hgKeyByRow.has(row)) hgKeyByRow.set(row, hgKey);
+      return hgKey;
+    });
+    const selectedCount = allKeys.filter((key) => hgSelectedKeys.has(key)).length;
     const multiple = rowSelection.type === "checkbox";
-    return [{
+    this.hgColumnCache.value = [{
       key: "hg-selection",
       width: 56,
       align: tableAlign,
@@ -585,17 +704,27 @@ class HGTablePage extends React.Component {
         />
       ) : "选择",
       render: (_, record) => {
-        const key = this.getRowKey(record, rows.indexOf(record));
+        const key = hgKeyByRow.get(record);
         return (
           <input
             type={multiple ? "checkbox" : "radio"}
             aria-label={`选择 ${key}`}
-            checked={selectedKeys.includes(key)}
+            checked={hgSelectedKeys.has(key)}
             onChange={() => this.handleSelectRow(record)}
           />
         );
       },
     }, ...alignedColumns];
+    return this.hgColumnCache.value;
+  };
+
+  /** 分组数据变更才重建元数据；只读引用是缓存键。 */
+  hgSections = () => {
+    const { sections = [] } = this.props;
+    if (!this.hgSectionLayout || this.hgSectionLayout.sections !== sections) {
+      this.hgSectionLayout = { sections, value: flattenSections(sections) };
+    }
+    return this.hgSectionLayout.value;
   };
 
   /**
@@ -611,7 +740,7 @@ class HGTablePage extends React.Component {
     // 填充模式首次测量前保留适当的复用池估值，避免只渲染缓冲区内的行。
     if (fillHeight || this.props.height != null) return FILL_BODY_ESTIMATE;
     return this.isSectionMode()
-      ? flattenSections(this.props.sections).totalHeight
+      ? this.hgSections().totalHeight
       : (this.props.dataSource?.length ?? 0) * ROW_HEIGHT;
   };
 
@@ -638,8 +767,7 @@ class HGTablePage extends React.Component {
   handleSectionScroll = (e) => {
     if (!this.shouldHandleScroll(e)) return;
     const { scrollTop } = e.currentTarget;
-    const { sections = [] } = this.props;
-    const { items } = flattenSections(sections);
+    const { items } = this.hgSections();
 
     this.syncScrollPosition(e.currentTarget, this.headerRef.current);
 
@@ -688,6 +816,17 @@ class HGTablePage extends React.Component {
 
     // 自然行高模式只需要同步横向位置；纵向高度交给浏览器文档流自然计算。
     this.syncScrollPosition(e.currentTarget, this.headerRef.current);
+  };
+
+  /** 横向同步仍走原链路；纵向在窗口首尾真正变化时才更新 React。 */
+  hgOnMeasuredScroll = (event) => {
+    if (!this.shouldHandleScroll(event)) return;
+    const hgBody = event.currentTarget;
+    this.syncScrollPosition(hgBody, this.headerRef.current);
+    const hgOffsets = this.hgMeasuredOffsets();
+    const hgPrevious = this.hgMeasuredRange(hgOffsets, this.state.hgMeasuredTop);
+    const hgNext = this.hgMeasuredRange(hgOffsets, hgBody.scrollTop);
+    if (hgPrevious.start !== hgNext.start || hgPrevious.end !== hgNext.end) this.setState({ hgMeasuredTop: hgBody.scrollTop });
   };
 
   /**
@@ -971,12 +1110,12 @@ class HGTablePage extends React.Component {
    *   - 吸底：当 section footer 滚出底部时，sticky 固定在可视区域底部。
    */
   renderSectionBody = () => {
-    const { sections = [], rowSelection, renderRowAction } = this.props;
+    const { rowSelection, renderRowAction } = this.props;
     const columns = this.getColumns();
     const selectionRows = rowSelection ? this.getSelectionRows() : []; // 仅在启用选择时展平，供 section 行 key 对齐。
-    const { offset, scrollTop } = this.state;
+    const { scrollTop } = this.state;
     const bodyHeight = this.getBodyHeight();
-    const { items, totalHeight, sectionMetas } = flattenSections(sections);
+    const { items, totalHeight, sectionMetas } = this.hgSections();
     const totalWidth = this.getTotalColumnsWidth(columns);
 
     if (items.length === 0) {
@@ -987,13 +1126,12 @@ class HGTablePage extends React.Component {
       );
     }
 
-    const poolSize = this.props.scroll?.y || this.hgUsesContainerHeight()
-      ? Math.ceil(bodyHeight / ROW_HEIGHT) + BUFFER_ROWS * 2
-      : items.length;
-    const visibleItems = [];
-    for (let i = 0; i < poolSize && offset + i < items.length; i++) {
-      visibleItems.push(items[offset + i]);
-    }
+    const hgTop = Math.min(scrollTop, Math.max(0, totalHeight - bodyHeight)); // 切换分组或缩短数据时避免旧 offset 越界。
+    const hgStart = findStartIndex(items, hgTop - HG_MEASURED_OVERSCAN);
+    const hgBottom = hgTop + bodyHeight + HG_MEASURED_OVERSCAN;
+    const hgLast = findStartIndex(items, hgBottom);
+    const hgEnd = items[hgLast]?.top < hgBottom ? hgLast + 1 : hgLast;
+    const visibleItems = items.slice(hgStart, hgEnd);
 
     // 计算当前需要 sticky 的 header 和 footer
     let stickyHeader = null;
@@ -1005,7 +1143,7 @@ class HGTablePage extends React.Component {
       const sectionTop = meta.start;
 
       // 吸顶逻辑：section header 已经滚出顶部，但 section 还在可视区域内
-      if (meta.hasHeader && scrollTop > sectionTop && scrollTop < sectionBottom - meta.footerHeight) {
+      if (meta.hasHeader && hgTop > sectionTop && hgTop < sectionBottom - meta.footerHeight) {
         stickyHeader = {
           section: meta.section,
           sectionIndex: meta.index,
@@ -1016,8 +1154,8 @@ class HGTablePage extends React.Component {
       // 吸底逻辑：section footer 已经滚出底部，但 section 还在可视区域内
       if (meta.hasFooter) {
         const footerTop = sectionBottom - meta.footerHeight;
-        const viewportBottom = scrollTop + bodyHeight;
-        if (footerTop > scrollTop && footerTop > viewportBottom - meta.footerHeight && sectionTop < viewportBottom) {
+        const viewportBottom = hgTop + bodyHeight;
+        if (footerTop > hgTop && footerTop > viewportBottom - meta.footerHeight && sectionTop < viewportBottom) {
           stickyFooter = {
             section: meta.section,
             sectionIndex: meta.index,
@@ -1057,7 +1195,7 @@ class HGTablePage extends React.Component {
 
         <div className={styles.virtualSpacer} style={{ height: totalHeight, minWidth: totalWidth }}>
           {visibleItems.map((item) => {
-            const key = `${item.type}-${item.sectionIndex}-${item.rowIndex ?? "s"}`;
+            const key = `${item.type}-${item.sectionIndex}-${item.type === ROW_TYPE.CELL ? this.getRowKey(item.record, item.rowIndex) : "s"}`;
 
             if (item.type === ROW_TYPE.SECTION_HEADER) {
               return (
@@ -1119,6 +1257,8 @@ class HGTablePage extends React.Component {
     const totalCount = dataSource.length;
     const totalHeight = totalCount * ROW_HEIGHT;
     const poolSize = Math.ceil(bodyHeight / ROW_HEIGHT) + BUFFER_ROWS * 2;
+    const hgBounded = Boolean(this.props.scroll?.y || this.hgUsesContainerHeight()); // 自然高度模式不做窗口切片。
+    const hgStart = hgBounded ? Math.min(offset, Math.max(0, totalCount - poolSize)) : 0;
     const totalWidth = this.getTotalColumnsWidth(columns);
 
     if (totalCount === 0) {
@@ -1138,13 +1278,13 @@ class HGTablePage extends React.Component {
         {...this.hgBodyDragProps()}
       >
         <div className={styles.virtualSpacer} style={{ height: totalHeight, minWidth: totalWidth }}>
-          {Array.from({ length: this.props.scroll?.y || this.hgUsesContainerHeight() ? poolSize : totalCount }, (_, poolIdx) => {
-            const dataIdx = offset + poolIdx;
+          {Array.from({ length: hgBounded ? Math.min(poolSize, totalCount) : totalCount }, (_, poolIdx) => {
+            const dataIdx = hgStart + poolIdx;
             const inBounds = dataIdx >= 0 && dataIdx < totalCount;
             const record = inBounds ? dataSource[dataIdx] : null;
             return (
               <div
-                key={poolIdx}
+                key={dataIdx % poolSize}
                 className={styles.poolRow}
                 style={{
                   top: inBounds ? dataIdx * ROW_HEIGHT : -ROW_HEIGHT,
@@ -1154,6 +1294,7 @@ class HGTablePage extends React.Component {
                 }}
               >
                 <VirtualRow
+                  key={record ? this.getRowKey(record, dataIdx) : undefined}
                   columns={columns}
                   record={record}
                   rowIndex={dataIdx}
@@ -1182,6 +1323,54 @@ class HGTablePage extends React.Component {
     return fillHeight || this.props.height != null
       ? { flex: `1 1 ${FILL_BODY_ESTIMATE}px`, minHeight: 0 }
       : undefined;
+  };
+
+  /** 自动行高窗口共享表头列宽与已有行组件；只挂载可见区、缓冲区和可能的焦点行。 */
+  renderMeasuredBody = () => {
+    const { dataSource, rowSelection, renderRowAction } = this.props;
+    if (!dataSource.length) return this.renderAutoRowHeightBody();
+    const hgColumns = this.getColumns(); // 不从部分可见数据反推列宽，避免滚动时宽度抖动。
+    const hgTotalWidth = this.getTotalColumnsWidth(hgColumns);
+    const hgOffsets = this.hgMeasuredOffsets();
+    const { start, end } = this.hgMeasuredRange(hgOffsets, this.state.hgMeasuredTop);
+    const hgIndexes = Array.from({ length: end - start }, (_, hgOffset) => start + hgOffset);
+    const hgBody = this.scrollRef.current;
+    const hgFocused = hgBody?.ownerDocument.activeElement?.closest("[data-hg-row-index]");
+    if (hgFocused && hgBody.contains(hgFocused)) {
+      const hgIndex = Number(hgFocused.dataset.hgRowIndex); // 保留焦点控件，但最多额外挂载一行。
+      if (dataSource[hgIndex] && (hgIndex < start || hgIndex >= end) &&
+          String(this.getRowKey(dataSource[hgIndex], hgIndex)) === hgFocused.dataset.hgRowKey) {
+        if (hgIndex < start) hgIndexes.unshift(hgIndex);
+        else hgIndexes.push(hgIndex);
+      }
+    }
+    return (
+      <div className={`${styles.bodyWrap} ${styles.measuredBody}`} style={this.hgAutoBodyStyle()}
+        ref={this.scrollRef} tabIndex={0} aria-label="表格数据" onScroll={this.hgOnMeasuredScroll} {...this.hgBodyDragProps()}>
+        <div className={`${styles.virtualSpacer} ${styles.measuredCanvas}`} style={{ height: hgOffsets.at(-1), minWidth: hgTotalWidth }}>
+          {hgIndexes.map((hgIndex) => {
+            const hgRecord = dataSource[hgIndex];
+            const hgKey = this.getRowKey(hgRecord, hgIndex); // 保持重叠窗口行和内部控件的身份。
+            return (
+              <div key={hgKey} className={styles.measuredSlot} style={{ top: hgOffsets[hgIndex] }}
+                data-hg-row-index={hgIndex} data-hg-row-key={String(hgKey)}>
+                <VirtualRow
+                  columns={hgColumns}
+                  record={hgRecord}
+                  rowIndex={hgIndex}
+                  stripeIndex={this.getStripeIndex(hgRecord, hgIndex)}
+                  autoRowHeight
+                  selected={rowSelection?.selectedRowKeys?.includes(hgKey)}
+                  onSelect={rowSelection ? this.handleSelectRow : undefined}
+                  rowAction={renderRowAction?.(hgRecord, hgIndex)}
+                  reserveRowAction={Boolean(renderRowAction)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
   };
 
   /**
@@ -1247,7 +1436,7 @@ class HGTablePage extends React.Component {
     // 默认开启自然行高：表格字段超出列宽时换行展示，避免固定行高虚拟列表裁切长内容。
     // fillHeight：填充模式开关，开启后容器作为父级弹性子项占满剩余高度，表体高度随容器动态变化。
     // rowHover：默认开启行悬浮背景；关闭时不覆盖斑马纹或分组底色。
-    const { className = "", width, height, autoRowHeight = true, rowHover = true } = this.props; // 默认值和用途见 defaultProps。
+    const { className = "", width, height, autoRowHeight = true, rowHover = true } = this.props; // 兼容直接实例化；JSX 默认值与用途见 defaultProps。
     const fillHeight = this.hgFillsParent(); // 显式 scroll.y 时保持固定视口，不拉伸外层。
     const usesContainerHeight = this.hgUsesContainerHeight(); // 显式整体高度也让表体占满扣除表头、分页后的剩余区域。
     const useSections = this.isSectionMode();
@@ -1264,7 +1453,7 @@ class HGTablePage extends React.Component {
         {useSections
           ? this.renderSectionBody()
           : autoRowHeight
-            ? this.renderAutoRowHeightBody()
+            ? this.hgUsesMeasuredRows() ? this.renderMeasuredBody() : this.renderAutoRowHeightBody()
             : this.renderBody()}
         {this.renderPagination()}
       </div>
