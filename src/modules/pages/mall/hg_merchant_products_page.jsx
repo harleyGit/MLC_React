@@ -11,10 +11,11 @@ import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import { USER_CENTER_MENU_KEYS } from "../user/user_center/hg_user_center_vm.jsx";
 import { HGFormatCoin } from "./hg_mall_amount.js";
 import HGMallVM from "./hg_mall_vm.js";
-import { hgMerchantProductViewport, hgProductImage } from "./hg_product_cell_data.js";
+import { hgProductImage } from "./hg_product_cell_data.js";
 import styles from "./hg_merchant_center.module.css";
 
 const hgProductKey = (hgItem) => hgItem.productId; // 本人列表、精确查询共用商品业务主键。
+const hgMineCardWidth = 256; // 与人民币管理页同宽（px）；窄容器单列保留上图下文布局。
 
 /**
  * 我的商品管理页。
@@ -449,6 +450,7 @@ export default class HGMerchantProductsPage extends React.Component {
       <HGProductCell
         product={hgProduct}
         mode="management"
+        layout="card"
         permissions={{
           edit: hgCanEdit,
           review: hgCanManage && hgItem.lifecycleStatus === 1,
@@ -469,7 +471,7 @@ export default class HGMerchantProductsPage extends React.Component {
     );
   };
 
-  /** 结果较多时使用变高复用视口；加载、空态与游标继续由页面控制。 */
+  /** 当前游标页按容器宽度排列卡片；加载、空态与分页仍由页面控制。 */
   renderProductCollection(hgItems) {
     if (!hgItems.length) return null;
     return (
@@ -479,7 +481,8 @@ export default class HGMerchantProductsPage extends React.Component {
           getKey={hgProductKey}
           renderCell={this.renderProductCard}
           fillHeight={false}
-          height={hgMerchantProductViewport(hgItems.length)}
+          layout="grid"
+          columnMinWidth={hgMineCardWidth}
           pageKey={this.state.hgFoundProduct?.productId || this.state.hgCursor}
           align="left"
           ariaLabel="M 币商品列表"

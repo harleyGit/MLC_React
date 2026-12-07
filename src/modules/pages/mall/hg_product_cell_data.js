@@ -1,10 +1,5 @@
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 
-/** 少量商品随页面自然排版；较长的商家页限制可视高度，使用 CollectionView 的变高复用池。 */
-export function hgMerchantProductViewport(hgCount) {
-  return hgCount > 4 ? "min(64dvh, 36rem)" : undefined;
-}
-
 /**
  * 适配列表已有的 imageURLs 或已发布 SKU 的 imageURL。可选 mainImage 只能为同一图片补充元数据；
  * 不访问待审/草稿接口，也不将其它资源的缩略图、尺寸或焦点套用到选中的 SKU。
