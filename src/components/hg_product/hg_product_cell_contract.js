@@ -1,7 +1,9 @@
 /**
  * @typedef {'grid'|'management'|'masonry'} HGProductMode
- * management 展示管理资料；masonry 当前沿用 grid，预留瀑布流布局。
+ * management 展示管理资料而不裁剪主图；masonry 当前沿用 grid 的展示策略。
  */
+
+/** @typedef {'row'|'card'} HGProductCellLayout row 为图文横排（窄容器堆叠），card 为上图下文；不控制权限或网格列数。 */
 
 /**
  * @typedef {Object} HGProductStatus

@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import HGCollectionView from "../../../components/hg_collection_view/hg_collection_view.jsx";
+import { HG_COLLECTION_LAYOUT } from "../../../components/hg_collection_view/hg_collection_view_contract.js";
 import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
 import { hgProductPresentation } from "../../../components/hg_product/hg_product_cell_contract.js";
 import HGProductInformation from "../../../components/hg_product/hg_product_information.jsx";
@@ -570,7 +571,7 @@ export default class HGCommerceCatalogPage extends React.Component {
     );
   }
 
-  /** CSS 网格只挂载当前服务端游标页，保留同一页中快捷规格的状态和 Tab 顺序。 */
+  /** 选择网格排列，币种对应的 Cell 由页面定义；只挂载当前服务端游标页。 */
   renderProducts(hgCoinSelected) {
     const {
       hgItems, hgNext, hgLoading, hgError, hgAppliedSpecs, hgHistory, hgCurrent,
@@ -593,7 +594,7 @@ export default class HGCommerceCatalogPage extends React.Component {
             <button type="button" className={hgStudio.secondary} onClick={this.hgRetryPage}>重试读取商品</button>
           </div>
         )}
-        <section ref={this.hgResults} tabIndex={-1} className={hgProducts.catalog} aria-label="商品结果">
+        <section ref={this.hgResults} tabIndex={-1} className={hgStudio.resultsRegion} aria-label="商品结果">
           <HGCollectionView
             items={hgItems}
             getKey={hgProductKey}
@@ -601,7 +602,7 @@ export default class HGCommerceCatalogPage extends React.Component {
             fillHeight={false}
             align="left"
             ariaLabel={hgCoinSelected ? "M币商品列表" : "人民币商品列表"}
-            gridClassName={hgProducts.catalogGrid}
+            layout={HG_COLLECTION_LAYOUT.GRID}
             loading={hgLoading}
             empty={hgEmpty}
             emptyText={null}

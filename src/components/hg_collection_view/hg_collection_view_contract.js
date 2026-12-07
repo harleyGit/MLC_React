@@ -3,6 +3,16 @@
  * CollectionView cell 支持的水平对齐枚举。
  */
 
+/** 排列方式与 renderCell 无关；调用方可用同一 Cell 或按场景传不同 JSX。 */
+export const HG_COLLECTION_LAYOUT = Object.freeze({
+  /** 单列条目；有界视口使用变高复用池。 */
+  LIST: "list",
+  /** 响应式卡片网格；单页卡片按文档流排列，不使用单列复用池。 */
+  GRID: "grid",
+});
+
+/** @typedef {'list'|'grid'} HGCollectionLayout */
+
 /**
  * @typedef {Object} HGCollectionPagination
  * @property {'numbered'} [mode='numbered'] 默认按当前已加载条数计算可跳转的页号。
@@ -20,6 +30,7 @@
  * @property {boolean} [hasPreviousPage=false] 可使用已有前页游标；缺省或无游标时不能向前翻。
  * @property {boolean} [hasNextPage=false] 服务端存在有效下一页游标；即使当前结果为空也可继续。
  * @property {string} [nextLabel='下一页'] 下一页按钮文案；默认“下一页”。
+ * @property {boolean} [hideOnSinglePage=true] 默认只有一页时隐藏分页栏；false 仍展示当前页及禁用的前后页按钮。
  */
 
 /** @typedef {HGCollectionPagination|HGCollectionCursorPagination} HGCollectionPaginationConfig */
@@ -35,6 +46,7 @@ export const HG_COLLECTION_PAGINATION_DEFAULTS = Object.freeze({
   hasPreviousPage: false,
   hasNextPage: false,
   nextLabel: "下一页",
+  hideOnSinglePage: true,
 });
 
 /** CollectionView 允许的对齐值。 */

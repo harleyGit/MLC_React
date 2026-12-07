@@ -157,6 +157,8 @@
 }
 .matrix button { font-size: .81rem; white-space: nowrap; }
 /* 目录级状态卡：加载、空态与失败提示居中展示，与 .stack 叠加使用。 */
+.resultsRegion { min-width: 0; }
+.resultsRegion:focus-visible { outline: 2px solid var(--hg-color-primary); outline-offset: 4px; }
 .stateCard { justify-items: center; padding: clamp(2rem, 6vw, 3.5rem) 1.5rem; text-align: center; }
 .detailCover {
   display: block;

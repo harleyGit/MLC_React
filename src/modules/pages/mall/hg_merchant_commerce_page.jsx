@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import HGCollectionView from "../../../components/hg_collection_view/hg_collection_view.jsx";
+import { HG_COLLECTION_LAYOUT } from "../../../components/hg_collection_view/hg_collection_view_contract.js";
 import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
 import HGProductCell from "../../../components/hg_product/hg_product_cell.jsx";
 import { hgProductPresentation } from "../../../components/hg_product/hg_product_cell_contract.js";
@@ -8,10 +9,11 @@ import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import { hgCentToYuan, hgYuanToCent } from "./hg_commerce_amount.js";
 import HGCommerceOfferEditor from "./hg_commerce_offer_editor.jsx";
 import HGCommerceVM from "./hg_commerce_vm.js";
+import { HGMaxMallBackPages } from "./hg_mall_cursor.js";
 import { hgSecureRequestId } from "./hg_mall_security.js";
 import HGMallVM from "./hg_mall_vm.js";
-import { hgMerchantProductViewport, hgProductImage } from "./hg_product_cell_data.js";
 import styles from "./hg_merchant_center.module.css";
+import { hgProductImage } from "./hg_product_cell_data.js";
 
 // 空白表单；所属类目必须由服务端返回，不能本地预置可销售白名单。
 const hgEmptyDraft = () => ({
@@ -27,6 +29,16 @@ const hgCommercePublishURL = (hgProductId = "") =>
     hgProductId ? `&productId=${encodeURIComponent(hgProductId)}` : ""
   }`; // 工作台统一跳转指定发布页；空 ID 表示新建。
 const hgProductKey = (hgItem) => hgItem.productId; // 本人列表、精确查询共用的商品业务标识。
+const hgMinePageSize = 20; // 已有服务端单页上限，不向接口传页号或可变页大小。
+const hgMineCardWidth = 256; // 管理卡片目标最小宽度（px）；容器更窄时单列并允许操作按钮换行。
+/**
+ * @typedef {Object} HGMerchantMinePosition
+ * @property {string} cursor 当前页请求游标；首页为空字符串。
+ * @property {number} current 当前展示页号，从 1 开始；不传给后端。
+ * @property {string[]} history 最多保留 64 个前页请求游标；空数组表示无可返回页。
+ */
+/** @type {HGMerchantMinePosition} */
+const hgFirstMinePage = { cursor: "", current: 1, history: [] }; // 只读首页位置；翻页时创建新的对象。
 
 /** 商家生产 CNY 商品工作台；审核前草稿与旧 M币商品互不复用。 */
 export default class HGMerchantCommercePage extends React.Component {
@@ -38,8 +50,10 @@ export default class HGMerchantCommercePage extends React.Component {
     hgMerchant: null, // 已批准商家快照；null 表示无商家资格或尚未读取。
     hgCategories: [], // 服务端启用且无需经营资质的叶子类目，默认空。
     hgProducts: [], // 本人当前最多20件商品的游标页，不做深分页。
-    hgCursor: "", // 当前本人列表页游标；空为首页，用于重置复用视口位置。
+    hgMinePage: hgFirstMinePage, // 最后成功读取的游标位置；失败时不推进页码。
     hgNext: "", // 本人商品下一页游标；空表示结束。
+    hgMineLoading: false, // 本人商品列表读取期间禁用重复翻页，旧页仍可见。
+    hgMineError: "", // 仅本人列表的最近读取错误；空表示无需显示翻页重试。
     hgQuery: "", // 精确商品编号查询输入；空表示浏览列表。
     hgFound: null, // 唯一编号命中商品；null 表示使用游标列表。
     hgDraft: hgEmptyDraft(), // 当前可续编草稿字段，金额文本以人民币元输入。
@@ -66,7 +80,11 @@ export default class HGMerchantCommercePage extends React.Component {
 
   hgMounted = false; // 页面卸载后拒绝过期请求更新状态。
   hgFlight = false; // 写操作同步门闩，避免 React 异步 setState 导致重复提交。
-  hgSeq = 0; // 列表与按编号精确查询的请求序号，后发起的查询优先。
+  hgFindSeq = 0; // 编号查询代数；输入、清除或卸载后丢弃旧查找结果。
+  hgMineSeq = 0; // 列表请求代数；写后刷新可覆盖旧读，不能由编号查询取消。
+  hgMineFlight = false; // 翻页/重试的同步门闩，不等待 React 提交 loading。
+  hgMineRetry = null; // 最近读取失败的位置；没有失败时为 null。
+  hgMineRegion = React.createRef(); // 商品列表区域；用户翻页成功后将焦点定位到新页。
 
   componentDidMount() {
     this.hgMounted = true;
@@ -74,7 +92,8 @@ export default class HGMerchantCommercePage extends React.Component {
   }
   componentWillUnmount() {
     this.hgMounted = false;
-    this.hgSeq += 1;
+    this.hgFindSeq += 1;
+    this.hgMineSeq += 1;
     this.hgRelease();
   }
 
@@ -104,37 +123,94 @@ export default class HGMerchantCommercePage extends React.Component {
   };
 
   hgReloadMerchant = async () => {
-    // Go 空切片会序列化为 null；所有列表字段在边界处兜底为空集合，渲染层不再判空。
-    const [hgCategoryList, hgPage, hgUnused] = await Promise.all([
+    // 初次进入和保存草稿后读取首页；类目、未使用图片与本人游标页分别更新。
+    const [hgCategoryList, hgUnused] = await Promise.all([
       HGCommerceVM.categories(),
-      HGCommerceVM.mine(),
       HGCommerceVM.unusedImages(),
+      this.hgLoadMine(hgFirstMinePage),
     ]);
     if (this.hgMounted)
       this.setState({
         hgCategories: hgCategoryList || [],
-        hgProducts: hgPage?.list || [],
-        hgCursor: "",
-        hgNext: hgPage?.hasMore ? hgPage.nextCursor : "",
         hgUnused: hgUnused?.imageURLs || [],
       });
   };
 
-  hgLoadMine = async (hgCursor = "") => {
-    const hgSeq = ++this.hgSeq;
+  /**
+   * 读取单个有界游标页。刷新默认留在当前页；页码、历史和卡片只在读取成功后替换。
+   * @param {HGMerchantMinePosition} [hgTarget] 本次页位置，缺省刷新当前页。
+   * @param {boolean} [hgFocus=false] 仅用户主动翻页或重试时，成功后定位列表开头。
+   */
+  hgLoadMine = async (hgTarget = this.state.hgMinePage, hgFocus = false) => {
+    const hgSeq = ++this.hgMineSeq; // 本次读取身份，防止并行刷新或卸载后的旧响应覆盖列表。
+    const hgFindSeq = this.hgFindSeq; // 用户开始或清除编号查询后，后台翻页不能抢焦点。
+    this.hgMineFlight = true;
+    this.hgMineRetry = null;
+    this.setState({ hgMineLoading: true, hgMineError: "" });
     try {
-      const hgPage = await HGCommerceVM.mine(hgCursor);
-      if (this.hgMounted && hgSeq === this.hgSeq)
-        this.setState({
-          hgProducts: hgPage?.list || [],
-          hgCursor,
-          hgNext: hgPage?.hasMore ? hgPage.nextCursor : "",
-          hgError: "",
-        });
+      const hgPage = await HGCommerceVM.mine(hgTarget.cursor);
+      if (!this.hgMounted || hgSeq !== this.hgMineSeq) return;
+      const hgNext = hgPage?.nextCursor; // 仅使用服务端发回的非重复游标；空页也可能仍有后续。
+      this.setState(
+        {
+          hgProducts: Array.isArray(hgPage?.list) ? hgPage.list : [],
+          hgMinePage: hgTarget,
+          hgNext: hgPage?.hasMore && typeof hgNext === "string" && hgNext !== hgTarget.cursor ? hgNext : "",
+        },
+        () => {
+          if (!hgFocus || hgSeq !== this.hgMineSeq || hgFindSeq !== this.hgFindSeq || this.state.hgFound) return;
+          const hgRegion = this.hgMineRegion.current; // 结果更新完成后才移动焦点和外层滚动位置。
+          hgRegion?.focus({ preventScroll: true });
+          hgRegion?.scrollIntoView({ block: "start" });
+        }
+      );
     } catch (hgError) {
-      if (this.hgMounted && hgSeq === this.hgSeq)
-        this.setState({ hgError: hgError.message });
+      if (this.hgMounted && hgSeq === this.hgMineSeq) {
+        this.hgMineRetry = hgTarget;
+        this.setState({ hgMineError: hgError?.message || "读取人民币商品失败，请重试。" });
+      }
+    } finally {
+      if (this.hgMounted && hgSeq === this.hgMineSeq) {
+        this.hgMineFlight = false;
+        this.setState({ hgMineLoading: false });
+      }
     }
+  };
+
+  /** 编号命中和写入期间不切换列表；同步拦截尚未渲染禁用状态的重复点击。 */
+  hgCanTurnMinePage = () =>
+    this.state.hgMerchant?.status === 1 &&
+    !this.state.hgFound && !this.hgMineFlight && !this.hgFlight;
+
+  /** CollectionView 只发出相邻页意图，页面维护服务端游标与有界返回历史。 */
+  hgChangeMinePage = ({ current }) => {
+    if (!this.hgCanTurnMinePage()) return;
+    const { hgMinePage, hgNext } = this.state;
+    if (current === hgMinePage.current + 1 && hgNext) {
+      return this.hgLoadMine(
+        {
+          cursor: hgNext,
+          current,
+          history: [...hgMinePage.history, hgMinePage.cursor].slice(-HGMaxMallBackPages),
+        },
+        true
+      );
+    }
+    if (current === hgMinePage.current - 1 && hgMinePage.history.length) {
+      return this.hgLoadMine(
+        {
+          cursor: hgMinePage.history.at(-1), // 允许空字符串，代表返回第一页。
+          current,
+          history: hgMinePage.history.slice(0, -1),
+        },
+        true
+      );
+    }
+  };
+
+  /** 重试失败的目标页，而不是重新读取上一次成功页。 */
+  hgRetryMinePage = () => {
+    if (this.hgCanTurnMinePage() && this.hgMineRetry) return this.hgLoadMine(this.hgMineRetry, true);
   };
 
   hgLoadPending = async (hgCursor = "") => {
@@ -365,17 +441,17 @@ export default class HGMerchantCommercePage extends React.Component {
   hgFind = async (hgEvent) => {
     hgEvent.preventDefault();
     const hgID = this.state.hgQuery.trim();
-    const hgSeq = ++this.hgSeq; // 清空输入时丢弃已发起的旧查询。
+    const hgSeq = ++this.hgFindSeq; // 清空输入时丢弃已发起的旧查询。
     if (!hgID) {
       this.setState({ hgFound: null });
       return;
     }
     try {
       const hgFound = await HGCommerceVM.mineDetail(hgID);
-      if (this.hgMounted && hgSeq === this.hgSeq)
+      if (this.hgMounted && hgSeq === this.hgFindSeq)
         this.setState({ hgFound, hgError: "" });
     } catch (hgError) {
-      if (this.hgMounted && hgSeq === this.hgSeq)
+      if (this.hgMounted && hgSeq === this.hgFindSeq)
         this.setState({ hgFound: null, hgError: hgError.message });
     }
   };
@@ -384,17 +460,24 @@ export default class HGMerchantCommercePage extends React.Component {
   hgTransition = (hgItem, hgAction) =>
     this.hgWrite(async () => {
       await HGCommerceVM[hgAction](hgItem.productId, hgItem.version);
+      if (!this.hgMounted) return;
       await this.hgLoadMine();
-      if (this.state.hgFound?.productId === hgItem.productId)
-        this.setState({
-          hgFound: await HGCommerceVM.mineDetail(hgItem.productId),
-        });
+      if (!this.hgMounted || this.state.hgFound?.productId !== hgItem.productId) return;
+      const hgSeq = this.hgFindSeq; // 刷新精确命中项时也不能覆盖后来清除或更换的查询。
+      const hgFound = await HGCommerceVM.mineDetail(hgItem.productId);
+      if (this.hgMounted && hgSeq === this.hgFindSeq) this.setState({ hgFound });
     }, "状态已更新，请查看最新审核与销售状态");
 
   /** 归档不可恢复，明确二次确认；历史审核版本和已绑定图片由服务端保留。 */
   hgArchive = (hgItem) => {
-    if (this.hgFlight || this.state.hgMerchant?.status !== 1 || this.state.hgPendingCreate ||
-        hgItem.auditStatus === "PENDING" || ["DELETED", "BANNED"].includes(hgItem.saleStatus)) return;
+    if (
+      this.hgFlight ||
+      this.state.hgMerchant?.status !== 1 ||
+      this.state.hgPendingCreate ||
+      hgItem.auditStatus === "PENDING" ||
+      ["DELETED", "BANNED"].includes(hgItem.saleStatus)
+    )
+      return;
     if (
       !window.confirm(
         `确定永久归档 ${hgItem.title}？归档后不可恢复，历史审核资料仍保留。`
@@ -461,24 +544,55 @@ export default class HGMerchantCommercePage extends React.Component {
     }, "请核对完整资料后作出审核决定");
 
   /** 版本、状态机及价格库存弹窗保留在人民币商家页；通用 Cell 只提供操作区。 */
-  renderCardActions(hgItem, hgFrozen) {
-    const { hgBusy } = this.state; // 使用现有同步写入门闩关联的禁用状态。
+  renderCardActions(hgItem, hgFrozen, hgBusy) {
     if (hgFrozen && hgItem.auditStatus !== "REJECTED") return null;
     return (
       <>
         {!hgFrozen && hgItem.auditStatus === "DRAFT" && (
-          <button type="button" className={styles.btn} disabled={hgBusy} onClick={() => this.hgTransition(hgItem, "submit")}>提交审核</button>
+          <button
+            type="button"
+            className={styles.btn}
+            disabled={hgBusy}
+            onClick={() => this.hgTransition(hgItem, "submit")}
+          >
+            提交审核
+          </button>
         )}
         {!!hgItem.publishedVersion && !hgFrozen && (
-          <button type="button" className={styles.btnGhost} disabled={hgBusy}
-            onClick={() => this.setState({ hgOfferProduct: hgItem, hgEditing: "" })}>价格库存</button>
+          <button
+            type="button"
+            className={styles.btnGhost}
+            disabled={hgBusy}
+            onClick={() =>
+              this.setState({ hgOfferProduct: hgItem, hgEditing: "" })
+            }
+          >
+            价格库存
+          </button>
         )}
-        {hgItem.auditStatus === "REJECTED" && <span className={styles.fieldHint}>请编辑草稿生成新版本后再提交</span>}
-        {hgItem.auditStatus === "APPROVED" && hgItem.saleStatus === "OFF_SHELF" && (
-          <button type="button" className={styles.btn} disabled={hgBusy} onClick={() => this.hgTransition(hgItem, "publish")}>确认上架</button>
+        {hgItem.auditStatus === "REJECTED" && (
+          <span className={styles.fieldHint}>请编辑草稿生成新版本后再提交</span>
         )}
+        {hgItem.auditStatus === "APPROVED" &&
+          hgItem.saleStatus === "OFF_SHELF" && (
+            <button
+              type="button"
+              className={styles.btn}
+              disabled={hgBusy}
+              onClick={() => this.hgTransition(hgItem, "publish")}
+            >
+              确认上架
+            </button>
+          )}
         {hgItem.saleStatus === "ON_SHELF" && (
-          <button type="button" className={styles.btnGhost} disabled={hgBusy} onClick={() => this.hgTransition(hgItem, "unpublish")}>下架</button>
+          <button
+            type="button"
+            className={styles.btnGhost}
+            disabled={hgBusy}
+            onClick={() => this.hgTransition(hgItem, "unpublish")}
+          >
+            下架
+          </button>
         )}
       </>
     );
@@ -486,20 +600,25 @@ export default class HGMerchantCommercePage extends React.Component {
 
   /** 本人列表允许展示该版本的授权主图，图片适配不改变审核/销售状态定义。 */
   renderCard = (hgItem) => {
-    const { hgBusy, hgPendingCreate, hgMerchant } = this.state;
+    const { hgBusy, hgPendingCreate, hgMerchant, hgMineLoading, hgFound } = this.state;
+    const hgCardBusy = hgBusy || (hgMineLoading && !hgFound); // 切页期间旧卡片只读，不同时对旧页写入。
     const hgFrozen = ["DELETED", "BANNED"].includes(hgItem.saleStatus); // 归档或封禁不可再编辑、归档。
     const hgStatus = hgFrozen
-      ? { label: hgItem.saleStatus === "BANNED" ? "已封禁" : "已归档", tone: "neutral" }
+      ? {
+          label: hgItem.saleStatus === "BANNED" ? "已封禁" : "已归档",
+          tone: "neutral",
+        }
       : hgItem.saleStatus === "ON_SHELF"
-        ? { label: "已上架", tone: "positive" }
-        : ({
-            DRAFT: { label: "草稿", tone: "neutral" },
-            PENDING: { label: "待审", tone: "pending" },
-            APPROVED: { label: "已通过", tone: "positive" },
-            REJECTED: { label: "已驳回", tone: "negative" },
-          }[hgItem.auditStatus] ?? { label: "已下架", tone: "neutral" }); // 徽标只呈现状态，不授予任何权限。
+      ? { label: "已上架", tone: "positive" }
+      : {
+          DRAFT: { label: "草稿", tone: "neutral" },
+          PENDING: { label: "待审", tone: "pending" },
+          APPROVED: { label: "已通过", tone: "positive" },
+          REJECTED: { label: "已驳回", tone: "negative" },
+        }[hgItem.auditStatus] ?? { label: "已下架", tone: "neutral" }; // 徽标只呈现状态，不授予任何权限。
     const hgCanManage = hgMerchant?.status === 1; // 本人店铺准入；服务端仍验证归属、版本与状态。
-    const hgCanEdit = hgCanManage && !hgFrozen && hgItem.auditStatus !== "PENDING";
+    const hgCanEdit =
+      hgCanManage && !hgFrozen && hgItem.auditStatus !== "PENDING";
     const hgProduct = hgProductPresentation({
       productId: hgItem.productId,
       title: hgItem.title,
@@ -513,37 +632,88 @@ export default class HGMerchantCommercePage extends React.Component {
       <HGProductCell
         product={hgProduct}
         mode="management"
+        layout="card"
         permissions={{ edit: hgCanEdit, archive: hgCanEdit }}
-        busy={hgBusy}
-        editTo={hgItem.templateVersion ? hgCommercePublishURL(hgItem.productId) : undefined}
+        busy={hgCardBusy}
+        editTo={
+          hgItem.templateVersion
+            ? hgCommercePublishURL(hgItem.productId)
+            : undefined
+        }
         editLabel="编辑草稿"
         editDisabled={Boolean(hgPendingCreate)}
         archiveLabel="永久归档"
         archiveDisabled={Boolean(hgPendingCreate)}
         onEdit={this.hgEdit}
-        onArchive={(hgProductId) => { if (hgProductId === hgItem.productId) this.hgArchive(hgItem); }}
-        actions={hgCanManage ? this.renderCardActions(hgItem, hgFrozen) : null}
+        onArchive={(hgProductId) => {
+          if (hgProductId === hgItem.productId) this.hgArchive(hgItem);
+        }}
+        actions={hgCanManage ? this.renderCardActions(hgItem, hgFrozen, hgCardBusy) : null}
       />
     );
   };
 
-  /** 渲染当前游标页或精确查询命中的商品；空数组由页面展示原有空态。 */
-  renderProductCollection(hgItems) {
-    if (!hgItems.length) return null;
+  /** 本页以响应式网格承载最多 20 张卡片；查询命中时暂停分页，清除查询恢复原页。 */
+  renderProductCollection() {
+    const { hgProducts, hgFound, hgMinePage, hgNext, hgMineLoading, hgMineError, hgBusy } = this.state;
+    const hgItems = hgFound ? [hgFound] : hgProducts; // 精确查询不覆盖保存的服务端游标页。
+    const hgError = hgFound ? "" : hgMineError; // 本人列表的错误不覆盖精确命中。
+    const hgHasPreviousPage = hgMinePage.history.length > 0; // 首页的空游标也保存在历史中。
+    const hgEmpty = !hgError ? (
+      <div className={styles.empty}>
+        <strong>{hgMinePage.current > 1 || hgNext ? "本页暂无人民币商品" : "暂时没有人民币商品"}</strong>
+        <span>{hgHasPreviousPage || hgNext ? "可翻至相邻页继续查看。" : "点击「新增商品」保存第一份草稿并提交审核。"}</span>
+      </div>
+    ) : null; // 网络错误不展示为无商品。
+    if (!hgItems.length && !hgError && !hgMineLoading && !hgNext && hgMinePage.current === 1) return hgEmpty;
+
+    /** @type {import("../../../components/hg_collection_view/hg_collection_view_contract.js").HGCollectionCursorPagination|false} */
+    const hgPagination = hgFound ? false : {
+      mode: "cursor",
+      current: hgMinePage.current,
+      pageSize: hgMinePageSize,
+      hasPreviousPage: hgHasPreviousPage,
+      hasNextPage: Boolean(hgNext),
+      hideOnSinglePage: false,
+    };
     return (
-      <div className={styles.commerceCollection}>
+      <section
+        ref={this.hgMineRegion}
+        tabIndex={-1}
+        className={styles.commerceCollection}
+        aria-label="人民币商品结果"
+      >
+        {hgError && (
+          <div className={styles.errorBar}>
+            <span role="alert">{hgError}</span>{" "}
+            <button
+              type="button"
+              className={styles.btnGhost}
+              disabled={hgBusy}
+              onClick={this.hgRetryMinePage}
+            >
+              重试读取商品
+            </button>
+          </div>
+        )}
         <HGCollectionView
           items={hgItems}
           getKey={hgProductKey}
           renderCell={this.renderCard}
           fillHeight={false}
-          height={hgMerchantProductViewport(hgItems.length)}
-          pageKey={this.state.hgFound?.productId || this.state.hgCursor}
+          layout={HG_COLLECTION_LAYOUT.GRID}
+          columnMinWidth={hgMineCardWidth}
+          pageKey={hgFound ? hgFound.productId : hgMinePage.cursor}
           align="left"
           ariaLabel="人民币商品列表"
+          loading={!hgFound && (hgMineLoading || hgBusy)}
+          empty={hgEmpty}
+          emptyText={null}
           loadedText={null}
+          pagination={hgPagination}
+          onChange={this.hgChangeMinePage}
         />
-      </div>
+      </section>
     );
   }
 
@@ -983,8 +1153,6 @@ export default class HGMerchantCommercePage extends React.Component {
       hgLoading,
       hgError,
       hgNotice,
-      hgProducts,
-      hgFound,
       hgUnused,
       hgOfferProduct,
     } = this.state;
@@ -1050,7 +1218,7 @@ export default class HGMerchantCommercePage extends React.Component {
                   placeholder="按商品编号精确查询"
                   value={this.state.hgQuery}
                   onChange={(hgEvent) => {
-                    this.hgSeq += 1;
+                    this.hgFindSeq += 1;
                     this.setState({
                       hgQuery: hgEvent.target.value,
                       hgFound: null,
@@ -1064,29 +1232,14 @@ export default class HGMerchantCommercePage extends React.Component {
                   type="button"
                   className={styles.btnGhost}
                   onClick={() => {
-                    this.hgSeq += 1;
+                    this.hgFindSeq += 1;
                     this.setState({ hgQuery: "", hgFound: null });
                   }}
                 >
                   清除
                 </button>
               </form>
-              {this.renderProductCollection(hgFound ? [hgFound] : hgProducts)}
-              {!hgFound && this.state.hgNext && (
-                <button
-                  type="button"
-                  className={styles.btnGhost}
-                  onClick={() => this.hgLoadMine(this.state.hgNext)}
-                >
-                  下一页商品
-                </button>
-              )}
-              {!hgFound && !hgProducts.length && (
-                <div className={styles.empty}>
-                  <strong>暂时没有人民币商品</strong>
-                  <span>点击「新增商品」保存第一份草稿并提交审核。</span>
-                </div>
-              )}
+              {this.renderProductCollection()}
               {this.state.hgEditing && this.renderDraft()}
               {hgOfferProduct && (
                 <HGCommerceOfferEditor

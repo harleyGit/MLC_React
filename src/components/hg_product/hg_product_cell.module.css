@@ -1,20 +1,3 @@
-/* 商品目录按可用列表宽度分列，而不是按整个窗口宽度。 */
-.catalog { container: hg-product-catalog / inline-size; min-width: 0; }
-.catalog:focus-visible { outline: 2px solid var(--hg-color-primary); outline-offset: 4px; }
-.catalogGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-@container hg-product-catalog (min-width: 480px) {
-  .catalogGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-}
-@container hg-product-catalog (min-width: 768px) {
-  .catalogGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@container hg-product-catalog (min-width: 1024px) {
-  .catalogGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
-}
-@container hg-product-catalog (min-width: 1440px) {
-  .catalogGrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-}
-
 .cell {
   box-sizing: border-box;
   display: flex;
@@ -33,16 +16,20 @@
 .main { display: grid; gap: 10px; min-width: 0; align-items: start; }
 .gridCell .main { grid-template-columns: minmax(0, 1fr); }
 
-.management { container: hg-product-management / inline-size; }
-.management .main { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 12px; }
-@container hg-product-management (min-width: 358px) {
-  .management .main { grid-template-columns: 96px minmax(0, 1fr); }
+.management.gridCell { gap: 0; padding: 0; }
+.management.gridCell .main { padding: 12px; }
+.management.gridCell .actions { margin-block-start: auto; overflow-wrap: anywhere; }
+
+.rowCell { container: hg-product-row / inline-size; }
+.rowCell .main { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 12px; }
+@container hg-product-row (min-width: 358px) {
+  .rowCell .main { grid-template-columns: 96px minmax(0, 1fr); }
 }
-@container hg-product-management (min-width: 766px) {
-  .management .main { grid-template-columns: 128px minmax(0, 1fr); padding: 16px; gap: 16px; }
+@container hg-product-row (min-width: 766px) {
+  .rowCell .main { grid-template-columns: 128px minmax(0, 1fr); padding: 16px; gap: 16px; }
 }
-@container hg-product-management (min-width: 1198px) {
-  .management .main { grid-template-columns: 144px minmax(0, 1fr); }
+@container hg-product-row (min-width: 1198px) {
+  .rowCell .main { grid-template-columns: 144px minmax(0, 1fr); }
 }
 
 .information { display: grid; gap: 6px; min-width: 0; }
@@ -88,8 +75,8 @@
   padding: 10px 12px;
   border-top: 1px solid var(--hg-color-border);
 }
-@container hg-product-management (min-width: 358px) {
-  .actions { justify-content: flex-end; }
+@container hg-product-row (min-width: 358px) {
+  .rowCell .actions { justify-content: flex-end; }
 }
 .action {
   box-sizing: border-box;

@@ -26,8 +26,8 @@ const HG_PULL_THRESHOLD = 70; // 触摸从顶部下拉超过此像素数才刷�
  * @property {boolean} [fillHeight=true] 默认填满父级可用宽高；false 且未传 height 时由内容撑高。
  * @property {number|string} [width] 列表整体宽度，数字单位为 px；缺省铺满父级宽度。
  * @property {number|string} [height] 列表整体高度，数字单位为 px；优先于 fillHeight，分页与状态栏包含在该高度内。
- * @property {number} [columnMinWidth] 自然高度模式的网格最小列宽（px）；缺省保持单列，仅 fillHeight=false 且无 height 时生效。
- * @property {string} [gridClassName] 自然高度网格的样式类；优先于 columnMinWidth，由调用方通过容器规则定义列数和间距。
+ * @property {import("./hg_collection_view_contract.js").HGCollectionLayout} [layout] 单列 list 或网格 grid；省略时保留原自然高度列宽推断。
+ * @property {number} [columnMinWidth] grid 的最小列宽（px），默认按容器断点分列；省略 layout 时仍兼容自然高度的旧网格用法。
  * @property {HGCollectionAlign} [align="center"] cell 内容的水平对齐；非法值回落到居中。
  * @property {boolean} [loading=false] true 展示加载提示，并阻止重复触底或下拉请求。
  * @property {boolean} [hasMore=false] true 且提供 onLoadMore 时允许触底加载下一批数据。
@@ -42,7 +42,7 @@ const HG_PULL_THRESHOLD = 70; // 触摸从顶部下拉超过此像素数才刷�
  * @property {React.ReactNode} [empty] 无记录且未加载时的占位图/节点；传入后优先于 emptyText 展示。
  * @property {React.ReactNode} [loadedText="已加载全部订单"] 非分页列表全部加载完成后的提示。
  * @property {(item: any, index: number) => React.Key} getKey 必传，无默认值；返回稳定业务主键，重排和复用时用于隔离子组件状态。
- * @property {(item: any, index: number) => React.ReactNode} renderCell 必传，无默认值；将一条数据渲染为卡片，行高由实际内容测量。
+ * @property {(item: any, index: number) => React.ReactNode} renderCell 必传，无默认值；定义任意 Cell 内容，不决定外层行列布局。
  */
 
 /** 与上一次窗口共有的卡片保持组件身份；只有数据或调用方 props 变更才调用 renderCell。 */
@@ -54,7 +54,7 @@ class HGCollectionSlotContent extends React.PureComponent {
 }
 
 /**
- * 类似 UICollectionView 的单列变高复用列表；短分页可选择自然高度网格保留可交互 cell。
+ * 类似 UICollectionView：单列在有界视口使用变高复用池；网格适合有界分页，按容器宽度分列。
  * 默认填满父级分配的区域；父级没有高度约束时使用 520px 视口基准，slot 按池索引复用 DOM。
  * 显式 width/height 约束列表整体尺寸；只有内容超出可视宽高时才由内部视口滚动。
  * 子组件以业务 key 隔离状态，不能跨订单复用业务状态。
@@ -62,8 +62,10 @@ class HGCollectionSlotContent extends React.PureComponent {
  * 可选 pagination 使用受控页码和每页条数；分页时不再触底自动加载，避免重复翻页。
  *
  * @example
- * // HGCollectionView 没有 columns；组件级 align 直接控制所有 cell，缺省为 center。
+ * // 从 hg_collection_view_contract.js 导入 HG_COLLECTION_LAYOUT。
  * <HGCollectionView
+ *   layout={HG_COLLECTION_LAYOUT.GRID}
+ *   fillHeight={false}
  *   align="left"
  *   items={roles}
  *   getKey={(role) => role.id}
@@ -112,10 +114,10 @@ export default class HGCollectionView extends React.Component {
     empty: undefined,
     /** 非分页列表全部加载完成后的提示，默认沿用订单场景文案。 @type {React.ReactNode} */
     loadedText: "已加载全部订单",
-    /** 自然高度模式的最小列宽（px）；默认 undefined 保持单列，传入后按 auto-fill 自动分列。仅 fillHeight=false 且无 height 时生效。 @type {number|undefined} */
+    /** 排列方式；默认 undefined：有界视口或不传列宽时使用单列，兼容无固定高度时的旧列宽推断。显式 layout 不改变 renderCell。 @type {import("./hg_collection_view_contract.js").HGCollectionLayout|undefined} */
+    layout: undefined,
+    /** 网格最小列宽（正数 px）；默认 undefined 在显式 grid 中使用容器断点。list 忽略此值；未指定 layout 的旧用法仅在自然高度时生效。 @type {number|undefined} */
     columnMinWidth: undefined,
-    /** 自然高度网格的样式类，缺省 undefined 沿用 columnMinWidth 或单列；传入时由 CSS 控制列宽和间距。 @type {string|undefined} */
-    gridClassName: undefined,
     /** cell 内容默认水平居中；支持 left/center/right，非法值回落到 center。 @type {HGCollectionAlign} */
     align: "center",
   };
@@ -142,12 +144,12 @@ export default class HGCollectionView extends React.Component {
   hgLoadVisible = false; // 标记是否进入页面可视区，仅在自然高度模式用于触底加载。
 
   componentDidMount() {
-    if (this.hgUsesViewport() && typeof ResizeObserver !== "undefined") {
+    if (this.hgUsesRowWindow() && typeof ResizeObserver !== "undefined") {
       this.hgObserver = new ResizeObserver(this.hgOnResize);
       if (this.hgViewport.current) this.hgObserver.observe(this.hgViewport.current);
       this.hgSlots.forEach((node) => this.hgObserver.observe(node));
     }
-    if (this.hgUsesViewport()) {
+    if (this.hgUsesRowWindow()) {
       this.hgSyncSize();
       this.hgMeasureSlots(this.hgSlots.values());
     }
@@ -163,7 +165,8 @@ export default class HGCollectionView extends React.Component {
   }
 
   componentDidUpdate(prevProps, prevState = this.state, hgFocused = null) {
-    if (this.hgUsesViewport(prevProps) !== this.hgUsesViewport()) {
+    const hgUsesRowWindow = this.hgUsesRowWindow(); // 只有单列有界视口需要订阅行高变化。
+    if (this.hgUsesRowWindow(prevProps) !== hgUsesRowWindow) {
       this.hgObserver?.disconnect();
       this.hgObserver = undefined;
       this.hgHeights.clear();
@@ -172,7 +175,7 @@ export default class HGCollectionView extends React.Component {
       this.hgLoadVisible = false;
       this.hgLoadObserver?.disconnect();
       this.hgLoadObserver = undefined;
-      if (this.hgUsesViewport() && typeof ResizeObserver !== "undefined") {
+      if (hgUsesRowWindow && typeof ResizeObserver !== "undefined") {
         this.hgObserver = new ResizeObserver(this.hgOnResize);
         if (this.hgViewport.current) this.hgObserver.observe(this.hgViewport.current);
         this.hgSlots.forEach((node) => this.hgObserver.observe(node));
@@ -184,7 +187,7 @@ export default class HGCollectionView extends React.Component {
     }
     this.hgObserveLoadMore();
     this.hgKeepFocus(hgFocused);
-    if (prevProps.resetKey !== this.props.resetKey) {
+    if (prevProps.resetKey !== this.props.resetKey || prevProps.layout !== this.props.layout) {
       this.hgHeights.clear();
       this.hgLayout = null;
       this.hgPoolSize = 0;
@@ -199,7 +202,7 @@ export default class HGCollectionView extends React.Component {
       this.setState({ hgScrollTop: 0 });
       return;
     }
-    if (this.hgUsesViewport()) {
+    if (hgUsesRowWindow) {
       this.hgSyncSize();
       if (prevProps !== this.props || prevState.hgScrollTop !== this.state.hgScrollTop ||
           prevState.hgViewportHeight !== this.state.hgViewportHeight || prevState.hgLayoutVersion !== this.state.hgLayoutVersion) {
@@ -219,8 +222,11 @@ export default class HGCollectionView extends React.Component {
     this.hgLayout = null;
   }
 
-  /** 填充或显式高度均使用内部虚拟视口；只有明确关闭填充且无高度时随内容展开。 */
+  /** 填充或显式高度使用内部滚动；只有明确关闭填充且无高度时随内容展开。 */
   hgUsesViewport = (props = this.props) => Boolean(props.fillHeight || props.height != null);
+
+  /** 网格使用 CSS 排列；即使有限高也不套用仅支持单列的行高计算。 */
+  hgUsesRowWindow = (props = this.props) => this.hgUsesViewport(props) && props.layout !== "grid";
 
   /** slot 引用只在实际节点更换时更新监听；业务子组件随 key 更换而重新挂载。 */
   hgSetSlot = (index, node) => {
@@ -334,6 +340,10 @@ export default class HGCollectionView extends React.Component {
 
   hgOnScroll = (event) => {
     if (event.target !== event.currentTarget || !this.hgUsesViewport()) return;
+    if (!this.hgUsesRowWindow()) {
+      this.hgCheckLoadMore();
+      return;
+    }
     const hgScrollTop = event.currentTarget.scrollTop; // 同一窗口内的像素滚动无需触发 React。
     const hgOffsets = this.hgOffsets();
     const hgBefore = this.hgSlotRange(hgOffsets, this.state.hgScrollTop);
@@ -458,22 +468,29 @@ export default class HGCollectionView extends React.Component {
     });
   };
 
-  /** 自然高度列表：默认单列随内容排版；传入 columnMinWidth 时按最小列宽自动分列成网格。 */
+  /** 网格和自然高度单列都按文档流排列；兼容旧调用方仅传最小列宽。 */
   renderNaturalSlots = () => {
-    const { items, getKey, renderCell, columnMinWidth, gridClassName } = this.props;
+    const { items, getKey, renderCell, columnMinWidth, layout } = this.props;
     const hgAlign = this.hgCellAlign(); // 对齐只需归一化一次。
+    const hgGrid = layout === "grid"; // 仅决定外层槽位的排列，不限制 Cell 类型。
     const slots = items.map((item, index) => (
       <div
         key={getKey(item, index)}
-        className={gridClassName ? styles.gridSlot : styles.naturalSlot}
+        className={hgGrid ? styles.gridSlot : styles.naturalSlot}
         role="listitem"
         style={{ textAlign: hgAlign }}
       >
         {renderCell(item, index)}
       </div>
     ));
-    if (gridClassName) return <div className={`${styles.responsiveGrid} ${gridClassName}`}>{slots}</div>;
-    if (!columnMinWidth) return slots;
+    if (hgGrid) {
+      // 自定义列宽仍能在更窄的容器里收缩为一列，不撑出横向滚动条。
+      const hgGridStyle = Number.isFinite(columnMinWidth) && columnMinWidth > 0
+        ? { gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${columnMinWidth}px), 1fr))` }
+        : undefined;
+      return <div className={styles.responsiveGrid} style={hgGridStyle}>{slots}</div>;
+    }
+    if (layout != null || !columnMinWidth) return slots;
     return (
       <div
         className={styles.naturalGrid}
@@ -488,8 +505,8 @@ export default class HGCollectionView extends React.Component {
   renderCursorPagination = (pagination) => {
     const { current, pageSize } = pagination;
     const { onChange, loading } = this.props;
-    const { hasPreviousPage, hasNextPage, nextLabel } = { ...HG_COLLECTION_PAGINATION_DEFAULTS, ...pagination };
-    if (!hasPreviousPage && !hasNextPage && current === 1) return null;
+    const { hasPreviousPage, hasNextPage, nextLabel, hideOnSinglePage } = { ...HG_COLLECTION_PAGINATION_DEFAULTS, ...pagination };
+    if (hideOnSinglePage !== false && !hasPreviousPage && !hasNextPage && current === 1) return null;
     return (
       <nav className={styles.pagination} aria-label="列表分页">
         <button type="button" disabled={loading || !hasPreviousPage} onClick={() => onChange?.({ current: current - 1, pageSize })}>上一页</button>
@@ -540,24 +557,25 @@ export default class HGCollectionView extends React.Component {
   render() {
     const {
       items, loading, hasMore, pagination,
-      width, height, fillHeight, ariaLabel, emptyText, empty, loadedText, // 默认值和用途统一见 defaultProps。
+      width, height, fillHeight, layout, ariaLabel, emptyText, empty, loadedText, // 默认值和用途统一见 defaultProps。
     } = this.props;
-    const usesViewport = this.hgUsesViewport(); // 填充/固定视口需要复用池，自然高度时完整渲染。
+    const usesViewport = this.hgUsesViewport(); // 有界时由列表自身滚动。
+    const usesRowWindow = this.hgUsesRowWindow(); // 多列网格不进入单列复用路径。
     const fillsParent = fillHeight && height == null; // 显式 height 优先，避免被父级弹性拉伸。
     const hasExplicitHeight = height != null; // 显式高度约束列表整体，分页与状态栏从中分配空间。
-    const offsets = usesViewport ? this.hgOffsets() : null; // 仅虚拟视口需要累计偏移。
+    const offsets = usesRowWindow ? this.hgOffsets() : null; // 仅单列复用池需要累计偏移。
     const containerStyle = width == null && height == null ? undefined : {
       ...(width == null ? {} : { width }),
       ...(height == null ? {} : { height }),
     };
     return (
       <div
-        className={`${styles.container} ${fillsParent ? styles.fillContainer : ""} ${hasExplicitHeight ? styles.explicitHeightContainer : ""}`}
+        className={`${styles.container} ${fillsParent ? styles.fillContainer : ""} ${hasExplicitHeight ? styles.explicitHeightContainer : ""} ${layout === "grid" ? styles.gridContainer : ""}`}
         style={containerStyle}
       >
         <div
           ref={this.hgViewport}
-          className={`${styles.viewport} ${fillsParent ? styles.fillViewport : ""} ${hasExplicitHeight ? styles.explicitHeightViewport : ""} ${usesViewport ? "" : styles.naturalViewport}`}
+          className={`${styles.viewport} ${fillsParent ? styles.fillViewport : ""} ${hasExplicitHeight ? styles.explicitHeightViewport : ""} ${usesViewport ? "" : styles.naturalViewport} ${usesRowWindow ? styles.virtualViewport : ""}`}
           tabIndex={0}
           role="list"
           aria-label={ariaLabel}
@@ -575,7 +593,7 @@ export default class HGCollectionView extends React.Component {
           onTouchEnd={this.hgOnTouchEnd}
           onTouchCancel={this.hgOnTouchCancel}
         >
-          {!usesViewport ? this.renderNaturalSlots() : (
+          {!usesRowWindow ? this.renderNaturalSlots() : (
             <div className={styles.spacer} style={{ height: offsets[items.length] }}>
               {this.renderSlots(offsets)}
             </div>

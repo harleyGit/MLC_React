@@ -40,11 +40,24 @@
 
 /* 自然高度多列网格：columnMinWidth 启用；横向间距用列间隙，纵向沿用槽位内边距。 */
 .naturalGrid { display: grid; min-width: 0; align-items: start; column-gap: var(--hg-collection-column-gap, 14px); row-gap: 0; }
-.responsiveGrid { display: grid; min-width: 0; }
+.gridContainer { container: hg-collection / inline-size; }
+.responsiveGrid { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@container hg-collection (min-width: 480px) {
+  .responsiveGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+}
+@container hg-collection (min-width: 768px) {
+  .responsiveGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container hg-collection (min-width: 1024px) {
+  .responsiveGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+}
+@container hg-collection (min-width: 1440px) {
+  .responsiveGrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
 .gridSlot { display: grid; min-width: 0; }
 
 .spacer { position: relative; width: 100%; }
-.viewport:not(.naturalViewport) { overflow-anchor: none; } /* 虚拟列表由实测高度统一补偿锚点。 */
+.virtualViewport { overflow-anchor: none; } /* 单列复用池由实测高度统一补偿锚点。 */
 
 .slot {
   position: absolute;

@@ -4,6 +4,8 @@ import HGProductInformation from "./hg_product_information.jsx";
 import HGProductMedia from "./hg_product_media.jsx";
 import styles from "./hg_product_cell.module.css";
 
+const hgManagementCardSizes = "auto, (max-width: 560px) 100vw, (max-width: 840px) 50vw, 320px"; // 管理卡片使用大图；不支持 auto 的浏览器按常用卡宽估算。
+
 /**
  * 统一商品卡片；所有状态、操作资格、确认及网络请求由业务页面持有。
  * @extends {React.PureComponent<Partial<typeof HGProductCell.defaultProps>>}
@@ -12,8 +14,10 @@ export default class HGProductCell extends React.PureComponent {
   static defaultProps = {
     /** 展示模型；缺省 null 不渲染。 @type {import("./hg_product_cell_contract.js").HGProductPresentation|null} */
     product: null,
-    /** 默认 grid；management 使用管理列表，masonry 当前与 grid 相同。 @type {import("./hg_product_cell_contract.js").HGProductMode} */
+    /** 默认 grid；management 展示管理信息及授权操作，图片保持完整；masonry 展示策略与 grid 相同。 @type {import("./hg_product_cell_contract.js").HGProductMode} */
     mode: "grid",
+    /** 仅控制 Cell 内部图文布局，row 为条状、card 为上图下文。缺省 management 使用 row，其它场景使用 card。 @type {import("./hg_product_cell_contract.js").HGProductCellLayout|undefined} */
+    layout: undefined,
     /** 默认原生懒加载；true 用于少量关键主图。 */
     priority: false,
     /** 默认 null，不允许编辑、待审查询或归档；只接受各字段明确为 true。 @type {import("./hg_product_cell_contract.js").HGProductPermissions|null} */
@@ -80,13 +84,15 @@ export default class HGProductCell extends React.PureComponent {
   }
 
   render() {
-    const { product, mode, priority, to, onOpen, children } = this.props;
+    const { product, mode, layout, priority, to, onOpen, children } = this.props;
     if (!product) return null;
-    const hgManagement = mode === "management"; // 两种核心布局，masonry 暂沿用消费者网格。
+    const hgManagement = mode === "management"; // 业务模式单独决定管理信息、操作与图片适配。
+    const hgRow = layout === "row" || (layout !== "card" && hgManagement); // 管理条目保留默认横排，并允许显式改成卡片。
     const hgCanOpen = Boolean(to || (onOpen && product.productId)); // 不为无操作元素创建多余的焦点。
-    const hgMedia = <HGProductMedia image={product.image} alt={`${product.title} 主图`} mode={mode} priority={priority} />;
+    const hgMedia = <HGProductMedia image={product.image} alt={`${product.title} 主图`} mode={mode}
+      priority={priority} sizes={hgManagement && !hgRow ? hgManagementCardSizes : undefined} />;
     return (
-      <article className={`${styles.cell} ${hgManagement ? styles.management : styles.gridCell}`}>
+      <article className={`${styles.cell} ${hgRow ? styles.rowCell : styles.gridCell} ${hgManagement ? styles.management : ""}`}>
         <div className={styles.main}>
           {this.renderOpen(hgMedia, styles.mediaLink, `查看 ${product.title} 的详情`)}
           <HGProductInformation product={product} management={hgManagement}
