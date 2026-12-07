@@ -4,6 +4,10 @@ import { hgIMEndpoint } from "../../../net_handle/hg_im_endpoint";
 
 export const HG_MEDIA_INVENTORY_PAGE_SIZE = 20; // 服务端游标每页固定 20 条。
 const hgUUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
+const hgInventorySceneCode = /^[a-z][a-z0-9_]{0,31}$/; // 与后端场景编码校验一致；盘点也接受有效的历史编码。
+const hgInventorySources = new Set([
+  "new", "legacy_mall", "legacy_video", "legacy_avatar", "legacy_im", "legacy_commerce", "legacy_commerce_category",
+]); // 来源只用于盘点展示；只有 new 可能获准预览、下载或删除。
 // 与后端本人低敏图片用途一致；仅用于展示入口，最终仍由后端重新核验。
 const hgOwnerPreviewPurposes = new Set([
   "user_avatar", "user_cover", "product_main", "product_detail", "product_sku",
@@ -64,16 +68,20 @@ export default class HGFileManagementVM {
     return asset;
   }
 
-  /** 全平台新旧元数据只读盘点：类别在服务端分页前过滤，不能由当前页数据伪造全部结果。 */
-  static async getInventory(kind = "", cursor = "", signal) {
-    if (!["", "image", "video", "audio", "file"].includes(kind) || typeof cursor !== "string" || cursor.length > 90) {
-      throw new Error("媒体类别或分页游标不合法");
+  /** 种类和场景均在服务端分页前筛选；显式空场景查询新版盘点的所有来源。 */
+  static async getInventory(kind = "", cursor = "", signal, purpose = "") {
+    if (!["", "image", "video", "audio", "file"].includes(kind) ||
+        typeof purpose !== "string" || (purpose && !hgInventorySceneCode.test(purpose)) ||
+        typeof cursor !== "string" || cursor.length > 90) {
+      throw new Error("媒体种类、场景或分页游标不合法");
     }
+    const params = { kind, purpose, cursor, limit: HG_MEDIA_INVENTORY_PAGE_SIZE }; // 即使场景为空也声明新版盘点；换筛选时传空游标。
     const result = await hgNet.get(HGMANAGER_API.MEDIA_ADMIN_INVENTORY,
-      { kind, cursor, limit: HG_MEDIA_INVENTORY_PAGE_SIZE }, { signal, timeout: 12000 });
+      params, { signal, timeout: 12000 });
     if (!Array.isArray(result?.items) || result.items.length > HG_MEDIA_INVENTORY_PAGE_SIZE || typeof result.next_cursor !== "string" || result.next_cursor.length > 90 ||
-        result.items.some((item) => !["new", "legacy_mall", "legacy_video", "legacy_avatar", "legacy_im"].includes(item?.source) ||
-          !["image", "video", "audio", "file"].includes(item?.kind) || (kind && kind !== item.kind) || typeof item.id !== "string")) {
+        result.items.some((item) => !hgInventorySources.has(item?.source) ||
+          !["image", "video", "audio", "file"].includes(item?.kind) || (kind && kind !== item.kind) ||
+          typeof item.id !== "string" || (purpose && purpose !== item.scene))) {
       throw new Error("媒体盘点响应不符合协议");
     }
     return result;

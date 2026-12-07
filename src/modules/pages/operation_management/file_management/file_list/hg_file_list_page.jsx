@@ -11,6 +11,7 @@ import HGTablePage from "../../../../../components/hg_table/hg_table_page";
 import { hgEvaluateAccess } from "../../../../../modules/iam/hg_access_evaluator";
 import { HGIAMContext } from "../../../../../modules/iam/hg_iam_provider";
 import { HG_PERMISSIONS } from "../../../../../modules/iam/hg_permission_codes";
+import { hgGetMediaSceneOptions } from "../../../../../modules/net_handle/hg_media_scene_options.jsx";
 import HGFileManagementVM, {
   HG_MEDIA_INVENTORY_PAGE_SIZE,
 } from "../hg_file_management_vm";
@@ -29,11 +30,24 @@ const hgKindOptions = [
 
 const hgSourceLabels = {
   new: "新媒体",
-  legacy_mall: "旧商城图片",
+  legacy_mall: "M 币商品图片",
   legacy_video: "旧视频文件",
   legacy_avatar: "旧用户头像",
   legacy_im: "旧 IM 私有附件",
+  legacy_commerce: "人民币商品图片",
+  legacy_commerce_category: "商城类目图片",
 }; // 旧来源仅允许查看元数据；不提供预览、下载、删除或业务引用。
+
+const hgInventorySceneLabels = {
+  user_avatar: "用户头像",
+  product_main: "商品主图",
+  category_image: "商城类目图片",
+  video_source: "视频源文件",
+  chat_image: "聊天图片",
+  chat_video: "聊天视频",
+  chat_audio: "聊天音频",
+  chat_file: "聊天附件",
+}; // 旧资产仍可盘点，不能因这些用途未注册或已停用上传就从筛选项中移除。
 
 /** 独立盘点页；每行可查看元数据，预览、下载和删除仅针对独立授权的新媒体。 */
 class HGFileListPage extends Component {
@@ -41,8 +55,14 @@ class HGFileListPage extends Component {
 
   state = {
     kind: "", // 空字符串表示全部种类；其它值为 image/video/audio/file。
+    purpose: "", // 空字符串表示全部场景；其它值是用于分页前精确查询的场景编码。
+    scenes: [], // 接口当前批的最多 50 个场景，加上可能保留的一个已选项。
+    sceneCursor: "", // 当前场景选项批次的入口游标；空值为首批，不是资产游标。
+    sceneNext: "", // 下一批场景的游标；空值表示没有更多场景选项。
+    sceneLoading: false, // 是否正在请求选项；历史场景和列表不必等待。
+    sceneError: "", // 选项拉取失败提示；不覆盖资产查询错误。
     items: [], // 后端返回的当前页最多 20 条元数据；不缓存全站文件。
-    cursors: [""], // 最近至多 100 页的入口游标；切换种类后清空。
+    cursors: [""], // 最近至多 100 页的入口游标；切换任一筛选后清空。
     historyBase: 0, // cursors[0] 对应的绝对页码，避免深分页时内存无限增长。
     pageIndex: 0, // 当前绝对页码从 0 开始，可继续向后翻至完整来源末尾。
     nextCursor: "", // 为空表示当前筛选范围已遍历到底。
@@ -61,6 +81,7 @@ class HGFileListPage extends Component {
   hgMounted = false; // 页面卸载后停止状态更新。
   hgRequest = 0; // 最新列表请求序号，避免旧响应覆盖新筛选。
   hgAbort = null; // 当前列表请求取消信号；切换筛选或卸载时中断。
+  hgSceneAbort = null; // 场景批次请求可取消，与列表请求互不影响。
   hgPreviewAbort = null; // 当前预览请求；关闭、翻页或卸载时取消并清理签名。
   hgDownloadAbort = null; // 当前下载签名请求；翻页、切换筛选或卸载时取消。
   hgUndoAbort = null; // 当前撤销请求；卸载时取消，非空时拒绝重复操作。
@@ -69,6 +90,7 @@ class HGFileListPage extends Component {
   componentDidMount() {
     this.hgMounted = true;
     this.loadInventory("", "", 0);
+    this.loadScenes("");
   }
   componentDidUpdate(_props, previousState) {
     if (previousState.items !== this.state.items) this.scheduleUndoExpiry();
@@ -77,6 +99,7 @@ class HGFileListPage extends Component {
   componentWillUnmount() {
     this.hgMounted = false;
     this.hgAbort?.abort();
+    this.hgSceneAbort?.abort();
     this.hgRequest += 1;
     this.hgPreviewAbort?.abort();
     this.hgDownloadAbort?.abort();
@@ -99,8 +122,35 @@ class HGFileListPage extends Component {
     }, Math.min(Math.min(...deadlines) - now, 15 * 60 * 1000));
   };
 
-  /** 列表由服务端先过滤再分页；任何失败均清空旧结果，不将其伪装成当前类别。 */
-  loadInventory = async (kind, cursor, pageIndex) => {
+  /** 在线场景沿用文件管理接口；翻场景选项批次时保留正在查询的选项与资产结果。 */
+  loadScenes = async (cursor) => {
+    this.hgSceneAbort?.abort();
+    const request = new AbortController(); // 只接收最新的选项批次。
+    this.hgSceneAbort = request;
+    this.setState({ sceneLoading: true, sceneError: "" });
+    try {
+      const page = await hgGetMediaSceneOptions(cursor, request.signal);
+      if (this.hgMounted && !request.signal.aborted)
+        this.setState(({ purpose, scenes }) => {
+          const selected = scenes.find(({ value }) => value === purpose); // 跨批次保留正在使用的自定义场景。
+          const retained = selected && !page.items.some(({ value }) => value === purpose);
+          return {
+            scenes: retained ? [selected, ...page.items] : page.items,
+            sceneCursor: cursor,
+            sceneNext: page.next_cursor,
+          };
+        });
+    } catch (error) {
+      if (this.hgMounted && !request.signal.aborted)
+        this.setState({ sceneError: error.message || "场景选项暂不可用" });
+    } finally {
+      if (this.hgMounted && !request.signal.aborted)
+        this.setState({ sceneLoading: false });
+    }
+  };
+
+  /** 服务端先应用两种筛选再分页；清空旧结果，不将其伪装成当前筛选。 */
+  loadInventory = async (kind, cursor, pageIndex, purpose = "") => {
     if (this.state.deleting || this.hgUndoAbort) return;
     this.closePreview();
     this.hgDownloadAbort?.abort();
@@ -108,30 +158,32 @@ class HGFileListPage extends Component {
     this.hgAbort?.abort();
     this.hgAbort = new AbortController();
     const request = ++this.hgRequest; // 只接收本次请求的结果和错误。
-    this.setState((state) => ({
-      kind,
-      loading: true,
-      error: "",
-      items: [],
-      nextCursor: "",
-      downloadingId: null,
-      detail: null,
-      deleteTarget: null,
-      pageIndex,
-      cursors: (pageIndex > 0 && kind === state.kind
-        ? [...state.cursors.slice(0, pageIndex - state.historyBase), cursor]
-        : [cursor]
-      ).slice(-hgCursorHistoryLimit),
-      historyBase:
-        pageIndex > 0 && kind === state.kind
-          ? Math.max(state.historyBase, pageIndex - hgCursorHistoryLimit + 1)
-          : 0,
-    }));
+    this.setState((state) => {
+      const continuing = pageIndex > 0 && kind === state.kind && purpose === state.purpose; // 游标历史只在同一组筛选内复用。
+      return {
+        kind,
+        purpose,
+        loading: true,
+        error: "",
+        items: [],
+        nextCursor: "",
+        downloadingId: null,
+        detail: null,
+        deleteTarget: null,
+        pageIndex,
+        cursors: (continuing
+          ? [...state.cursors.slice(0, pageIndex - state.historyBase), cursor]
+          : [cursor]
+        ).slice(-hgCursorHistoryLimit),
+        historyBase: continuing ? Math.max(state.historyBase, pageIndex - hgCursorHistoryLimit + 1) : 0,
+      };
+    });
     try {
       const result = await HGFileManagementVM.getInventory(
         kind,
         cursor,
-        this.hgAbort.signal
+        this.hgAbort.signal,
+        purpose
       );
       if (this.hgMounted && request === this.hgRequest)
         this.setState({
@@ -156,14 +208,14 @@ class HGFileListPage extends Component {
 
   /** 表格回调为 1 基页码，只接受相邻且有入口游标的页。 */
   handlePageChange = ({ current }) => {
-    const { kind, pageIndex, cursors, historyBase, nextCursor, loading } =
+    const { kind, purpose, pageIndex, cursors, historyBase, nextCursor, loading } =
       this.state;
     if (loading) return;
     const target = current - 1; // 组件内部的 0 基页码。
     if (target === pageIndex + 1 && nextCursor)
-      return this.loadInventory(kind, nextCursor, target);
+      return this.loadInventory(kind, nextCursor, target, purpose);
     if (target === pageIndex - 1 && target >= historyBase)
-      return this.loadInventory(kind, cursors[target - historyBase], target);
+      return this.loadInventory(kind, cursors[target - historyBase], target, purpose);
   };
 
   closePreview = () => {
@@ -347,19 +399,50 @@ class HGFileListPage extends Component {
     }
   };
 
+  sceneLabel = (value) =>
+    (Object.hasOwn(hgInventorySceneLabels, value) ? hgInventorySceneLabels[value] : this.state.scenes.find((scene) => scene.value === value)?.label) || value;
+
+  renderSceneFilter(disabled) {
+    const { kind, purpose, scenes, sceneCursor, sceneNext, sceneLoading, sceneError } = this.state; // 选项分页独立于当前资产翻页。
+    const values = new Set(["", ...Object.keys(hgInventorySceneLabels), ...scenes.map(({ value }) => value), purpose]); // 去重且当前选中项始终可显示。
+    const options = Array.from(values, (value) => ({ value, label: value ? this.sceneLabel(value) : "全部场景" }));
+    return (
+      <>
+        <label className={styles.filterField}>
+          文件场景
+          <HGSelectPage value={purpose} options={options} disabled={disabled}
+            onChange={(value) => this.loadInventory(kind, "", 0, value || "")} />
+        </label>
+        {sceneCursor && <HGButtonPage disabled={disabled || sceneLoading} onClick={() => this.loadScenes("")}>返回首批场景</HGButtonPage>}
+        {sceneNext && <HGButtonPage disabled={disabled || sceneLoading} onClick={() => this.loadScenes(sceneNext)}>更多场景</HGButtonPage>}
+        {sceneLoading && <span role="status">正在读取场景…</span>}
+        {sceneError && (
+          <span className={styles.sceneError} role="alert">
+            {sceneError} <HGButtonPage disabled={disabled || sceneLoading} onClick={() => this.loadScenes(sceneCursor)}>重试场景</HGButtonPage>
+          </span>
+        )}
+      </>
+    );
+  }
+
   renderFilters() {
-    const { kind, deleting, undoingId } = this.state; // 空种类表示全部；有写入请求时不切页。
+    const { kind, purpose, loading, deleting, undoingId } = this.state; // 两个筛选可分别清空；有写入请求时不切页。
+    const disabled = deleting || undoingId !== null; // 后端操作期间保留当前列表与条件。
     return (
       <div className={styles.filterBar}>
-        <label>
-          媒体种类{" "}
+        <label className={styles.filterField}>
+          媒体种类
           <HGSelectPage
             value={kind}
             options={hgKindOptions}
-            disabled={deleting || undoingId !== null}
-            onChange={(value) => this.loadInventory(value || "", "", 0)}
+            disabled={disabled}
+            onChange={(value) => this.loadInventory(value || "", "", 0, purpose)}
           />
         </label>
+        {this.renderSceneFilter(disabled)}
+        <HGButtonPage disabled={disabled || loading} onClick={() => this.loadInventory(kind, "", 0, purpose)}>
+          刷新列表
+        </HGButtonPage>
       </div>
     );
   }
@@ -449,9 +532,10 @@ class HGFileListPage extends Component {
         hgKindOptions.find((option) => option.value === value)?.label || value,
     },
     {
-      title: "业务用途",
-      dataIndex: "purpose",
+      title: "文件场景",
+      dataIndex: "scene",
       minWidth: 130,
+      render: (value, item) => this.sceneLabel(value || item.purpose) || "未登记",
     },
     {
       title: "声明类型",
@@ -484,6 +568,7 @@ class HGFileListPage extends Component {
   renderInventory() {
     const {
       kind,
+      purpose,
       items,
       loading,
       error,
@@ -504,7 +589,8 @@ class HGFileListPage extends Component {
                 this.loadInventory(
                   kind,
                   cursors[pageIndex - historyBase],
-                  pageIndex
+                  pageIndex,
+                  purpose
                 )
               }
             >

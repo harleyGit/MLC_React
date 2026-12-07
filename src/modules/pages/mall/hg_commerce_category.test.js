@@ -349,17 +349,11 @@ test("类目列表加载服务端数据并按审核权渲染管理入口", async
   const hgActionLinks = hgCollectLinks(
     hgInstance.renderActions(HG_CATEGORIES[0])
   );
-  assert.equal(hgActionLinks.length, 2);
-  assert.equal(hgActionLinks[0].text, "编辑");
-  assert.equal(
-    hgActionLinks[0].to,
-    ROUTE_PATH.COMMERCE_CATEGORY_EDIT.replace(":categoryId", "11")
-  );
-  assert.equal(hgActionLinks[1].text, "删除");
-  assert.equal(
-    hgActionLinks[1].to,
-    ROUTE_PATH.COMMERCE_CATEGORY_DELETE.replace(":categoryId", "11")
-  );
+  assert.deepEqual(hgActionLinks, [
+    { text: "编辑", to: ROUTE_PATH.COMMERCE_CATEGORY_EDIT.replace(":categoryId", "11") },
+    { text: "删除", to: ROUTE_PATH.COMMERCE_CATEGORY_DELETE.replace(":categoryId", "11") },
+    { text: "属性模板", to: ROUTE_PATH.COMMERCE_CATEGORY_TEMPLATE.replace(":categoryId", "11") },
+  ]);
 });
 
 test("类目 ID 可收缩换行，操作按钮继承表格列的水平对齐", () => {

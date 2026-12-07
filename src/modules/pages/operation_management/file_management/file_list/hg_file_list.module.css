@@ -34,6 +34,18 @@
   flex-wrap: wrap;
 }
 
+.filterField {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+}
+
+.sceneError {
+  color: var(--color-danger);
+}
+
 .rowActions {
   display: flex;
   gap: 6px;

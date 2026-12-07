@@ -9,10 +9,11 @@ import { HG_PERMISSIONS } from "../../../../../modules/iam/hg_permission_codes.j
 
 const hgRequire = createRequire(import.meta.url);
 const hgID = "6de54632-12ea-47b4-9bee-5034decf22e8";
-const hgReadyImage = { source: "new", id: hgID, status: "ready", kind: "image", mime_type: "image/jpeg", purpose: "user_avatar" };
-const hgReadyVideo = { ...hgReadyImage, id: "6de54632-12ea-47b4-9bee-5034decf22e9", kind: "video", mime_type: "video/mp4", purpose: "video_source", owned_by_me: true };
-const hgReadyFile = { ...hgReadyImage, id: "6de54632-12ea-47b4-9bee-5034decf22e0", kind: "file", mime_type: "application/pdf", purpose: "support_evidence", owned_by_me: true };
+const hgReadyImage = { source: "new", id: hgID, status: "ready", kind: "image", mime_type: "image/jpeg", purpose: "user_avatar", scene: "user_avatar" };
+const hgReadyVideo = { ...hgReadyImage, id: "6de54632-12ea-47b4-9bee-5034decf22e9", kind: "video", mime_type: "video/mp4", purpose: "video_source", scene: "video_source", owned_by_me: true };
+const hgReadyFile = { ...hgReadyImage, id: "6de54632-12ea-47b4-9bee-5034decf22e0", kind: "file", mime_type: "application/pdf", purpose: "support_evidence", scene: "support_evidence", owned_by_me: true };
 const hgInventoryEndpoint = "/api/v1/media/admin/assets/list";
+const hgScenesEndpoint = "/api/v1/media/scenes";
 const hgPreviewEndpoint = "/api/v1/media/admin/assets/preview";
 const hgDownloadEndpoint = "/api/v1/media/admin/assets/download";
 const hgDeleteEndpoint = "/api/v1/media/admin/assets/delete";
@@ -42,6 +43,10 @@ function hgCreatePage(get, post, { hgDocument, onError } = {}) {
     "../../../api/hg_api_constants": { HGMANAGER_API: { MEDIA_ADMIN_INVENTORY: hgInventoryEndpoint, MEDIA_ADMIN_PREVIEW: hgPreviewEndpoint, MEDIA_ADMIN_DOWNLOAD: hgDownloadEndpoint, MEDIA_ADMIN_DELETE: hgDeleteEndpoint, MEDIA_ADMIN_UNDO_DELETE: hgUndoEndpoint } },
     "../../../net_handle/hg_im_endpoint": hgLoadModule("../../../../net_handle/hg_im_endpoint.jsx", {}),
   });
+  const sceneOptions = hgLoadModule("../../../../net_handle/hg_media_scene_options.jsx", {
+    "./hg_net_manager_vm.jsx": { get },
+    "../api/hg_api_constants.jsx": { HGMANAGER_API: { MEDIA_SCENES: hgScenesEndpoint } },
+  });
   const { default: Page } = hgLoadModule("./hg_file_list_page.jsx", {
     "../hg_file_management_vm": vm,
     "../../../../../components/hg_table/hg_table_contract": { hgTableColumns, hgTableProps },
@@ -49,6 +54,7 @@ function hgCreatePage(get, post, { hgDocument, onError } = {}) {
     "../../../../../modules/iam/hg_access_evaluator": { hgEvaluateAccess },
     "../../../../../modules/iam/hg_iam_provider": { HGIAMContext: hgRequire("react").createContext(null) },
     "../../../../../modules/iam/hg_permission_codes": { HG_PERMISSIONS },
+    "../../../../../modules/net_handle/hg_media_scene_options.jsx": sceneOptions,
   }, hgDocument);
   const page = new Page({});
   page.setState = (next) => { page.state = { ...page.state, ...(typeof next === "function" ? next(page.state) : next) }; };
@@ -62,11 +68,18 @@ function hgCreatePage(get, post, { hgDocument, onError } = {}) {
   return page;
 }
 
-test("盘点使用表格游标分页，按服务端游标顺序翻页，换种类丢弃旧游标", async () => {
+test("盘点使用服务端游标分页，换种类或场景清空游标，同一组合才可翻页", async () => {
   const requests = [];
+  const oldAvatar = { source: "legacy_avatar", id: "12", kind: "image", purpose: "legacy_avatar", scene: "user_avatar", status: "legacy:unverified" };
   const page = hgCreatePage(async (url, params) => {
     requests.push({ url, ...params });
-    return { items: params.kind === "audio" ? [] : [hgReadyImage], next_cursor: params.cursor || params.kind ? "" : ":0:" + hgID };
+    if (params.purpose === "user_avatar") {
+      return {
+        items: params.kind === "audio" ? [] : [oldAvatar],
+        next_cursor: params.kind === "image" && !params.cursor ? "image:user_avatar:3:12" : "",
+      };
+    }
+    return { items: params.kind === "audio" ? [] : [hgReadyImage], next_cursor: params.cursor || params.kind ? "" : "::0:" + hgID };
   });
   const table = () => page.renderInventory().props.children[1].props;
   await page.loadInventory("", "", 0);
@@ -80,13 +93,66 @@ test("盘点使用表格游标分页，按服务端游标顺序翻页，换种�
   await table().onChange({ current: 1 });
   await page.loadInventory("audio", "", 0);
   assert.deepEqual(requests, [
-    { url: hgInventoryEndpoint, kind: "", cursor: "", limit: 20 },
-    { url: hgInventoryEndpoint, kind: "", cursor: ":0:" + hgID, limit: 20 },
-    { url: hgInventoryEndpoint, kind: "", cursor: "", limit: 20 },
-    { url: hgInventoryEndpoint, kind: "audio", cursor: "", limit: 20 },
+    { url: hgInventoryEndpoint, kind: "", purpose: "", cursor: "", limit: 20 },
+    { url: hgInventoryEndpoint, kind: "", purpose: "", cursor: "::0:" + hgID, limit: 20 },
+    { url: hgInventoryEndpoint, kind: "", purpose: "", cursor: "", limit: 20 },
+    { url: hgInventoryEndpoint, kind: "audio", purpose: "", cursor: "", limit: 20 },
   ]);
   assert.deepEqual(table().dataSource, []);
   assert.equal(table().pagination.hasPreviousPage, false);
+
+  const selectScene = () => page.renderSceneFilter(false).props.children[0].props.children[1].props;
+  const selectKind = () => page.renderFilters().props.children[0].props.children[1].props;
+  await selectScene().onChange("user_avatar");
+  assert.equal(table().pagination.current, 1);
+  assert.deepEqual(table().dataSource, []);
+  await selectKind().onChange("image");
+  assert.deepEqual(table().dataSource, [oldAvatar]);
+  assert.equal(page.hgColumns.find((column) => column.dataIndex === "scene").render(oldAvatar.scene, oldAvatar), "用户头像");
+  await table().onChange({ current: 2 });
+  await selectKind().onChange("");
+  assert.equal(table().pagination.current, 1);
+  assert.deepEqual(requests.slice(4), [
+    { url: hgInventoryEndpoint, kind: "audio", purpose: "user_avatar", cursor: "", limit: 20 },
+    { url: hgInventoryEndpoint, kind: "image", purpose: "user_avatar", cursor: "", limit: 20 },
+    { url: hgInventoryEndpoint, kind: "image", purpose: "user_avatar", cursor: "image:user_avatar:3:12", limit: 20 },
+    { url: hgInventoryEndpoint, kind: "", purpose: "user_avatar", cursor: "", limit: 20 },
+  ]);
+});
+
+test("场景选项按接口分批，切换批次不清除已选场景；新旧商城来源可展示但旧图不能预览", async () => {
+  const calls = [];
+  const scene = (value, label) => ({ value, label, module: "shop", mimes: ["image/png"], max: 1024, enabled: true });
+  const page = hgCreatePage(async (url, params) => {
+    calls.push({ url, ...params });
+    if (url === hgScenesEndpoint) {
+      return params.cursor
+        ? { items: [scene("product_main", "商品图")], next_cursor: "" }
+        : { items: [scene("custom_photo", "活动图片")], next_cursor: "custom_photo" };
+    }
+    return { items: params.purpose === "product_main"
+      ? ["legacy_mall", "legacy_commerce"].map((source) => ({ source, id: "1", kind: "image", purpose: source, scene: "product_main" }))
+      : params.purpose === "category_image"
+        ? [{ source: "legacy_commerce_category", id: "1", kind: "image", purpose: "legacy_commerce_category", scene: "category_image" }]
+        : [], next_cursor: "" };
+  });
+  const selectScene = () => page.renderSceneFilter(false).props.children[0].props.children[1].props;
+  await page.loadScenes("");
+  await selectScene().onChange("custom_photo");
+  await page.loadScenes("custom_photo");
+  assert.equal(selectScene().value, "custom_photo");
+  assert.equal(selectScene().options.find(({ value }) => value === "custom_photo").label, "活动图片");
+  assert.ok(selectScene().options.some(({ value }) => value === "category_image"));
+  await selectScene().onChange("product_main");
+  assert.deepEqual(page.state.items.map(({ source }) => source), ["legacy_mall", "legacy_commerce"]);
+  assert.ok(page.state.items.every((item) => !page.canPreview(item) && !page.canDelete(item)));
+  await selectScene().onChange("category_image");
+  assert.deepEqual(page.state.items.map(({ source }) => source), ["legacy_commerce_category"]);
+  assert.equal(page.canPreview(page.state.items[0]), false);
+  assert.deepEqual(calls.filter(({ url }) => url === hgScenesEndpoint), [
+    { url: hgScenesEndpoint, cursor: "", limit: 50 },
+    { url: hgScenesEndpoint, cursor: "custom_photo", limit: 50 },
+  ]);
 });
 
 test("表格始终显示操作：图片和视频显示预览，普通文件显示下载，旧资源禁用并说明原因", async () => {

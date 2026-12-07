@@ -9,8 +9,8 @@ class HGMediaInventoryPage extends Component {
       <section className={styles.fileListContainer}>
         <h2 className={styles.pageTitle}>全部媒体资源</h2>
         <p className={styles.pageDesc}>
-          图片、视频和音频可预览，普通文件提供下载。预览、下载及删除仅适用于有权限的合规新媒体；
-          无法操作时可在详情中查看原因。
+          可按文件场景和媒体种类组合筛选。用户头像、商品图片及类目图片的旧链路记录仅提供详情；
+          预览、下载及删除仍限符合权限和状态要求的新媒体。
         </p>
         <HGFileListPage />
       </section>
