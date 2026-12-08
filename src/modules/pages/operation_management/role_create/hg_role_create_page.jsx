@@ -44,7 +44,7 @@ class HGRoleCreatePage extends Component {
     this.state = {
       /** @type {boolean} 创建或编辑提交中；置位期间禁用提交按钮，防止重复提交 */
       submitting: false,
-      /** @type {Array<Object>} 服务端权威权限目录，供权限树选择使用 */
+      /** @type {Array<Object>} 服务端权威权限目录，供选择及只读展示使用 */
       permissions: [],
       /** @type {Array<string>} 编辑页初次加载的权限快照；创建页固定为空数组 */
       initialPermissions: [],
@@ -84,6 +84,12 @@ class HGRoleCreatePage extends Component {
     };
   };
 
+  /** 与 IAM 保持一致：只有内置运维角色可在此申请改权限。 */
+  hgRolePermissionsReadOnly = () => {
+    const hgRole = this.getEditRole(); // 仅控制界面；不替代后端的内置角色保护。
+    return Boolean(hgRole?.builtIn && hgRole.code !== "ops_engineer");
+  };
+
   /** 表单初始值：创建始终为空；编辑仅采用经过角色 ID 核对的列表快照。 */
   getInitialFormValues = () => {
     const role = this.getEditRole();
@@ -116,6 +122,7 @@ class HGRoleCreatePage extends Component {
             permissionsLoading: false,
           },
           () => {
+            if (this.hgRolePermissionsReadOnly()) return;
             this.formRef.current?.setFieldsValue({
               permissions: selected,
             });
@@ -142,6 +149,10 @@ class HGRoleCreatePage extends Component {
       return;
     }
     if (submitting || this.hgSubmitting || pendingSubmitData) return;
+    if (this.hgRolePermissionsReadOnly()) {
+      message.error("该内置角色仅供查看，不能修改");
+      return;
+    }
     const submitData = HGRoleCreateVM.transformSubmitData({ ...values, mfaCode: "" });
     const editRole = this.getEditRole();
     if (this.isEditMode() && !editRole) {
@@ -247,9 +258,17 @@ class HGRoleCreatePage extends Component {
    */
   buildPermissionTreeData = () =>
     this.state.permissions.map((item) => ({
-      title: `${item.code} · ${item.description}`,
+      title: item.description ? `${item.code} · ${item.description}` : item.code,
       value: item.code,
     }));
+
+  /** 只读树以服务端返回的已授予权限为准；目录仅用于补充描述。 */
+  buildGrantedPermissionTreeData = () => {
+    const hgCatalogNodes = new Map(this.buildPermissionTreeData().map((hgNode) => [hgNode.value, hgNode])); // 缺少目录说明时仍保留已授予的权限码。
+    return [...new Set(this.state.initialPermissions)].map((hgCode) =>
+      hgCatalogNodes.get(hgCode) || { title: hgCode, value: hgCode }
+    );
+  };
 
   /**
    * 仅将后端目录已经登记的系统通知模板权限写入当前表单选择。
@@ -257,8 +276,7 @@ class HGRoleCreatePage extends Component {
    */
   handleNotificationTemplatePreset = () => {
     if (this.state.permissionsLoading || this.state.loadError || this.state.submitting) return;
-    const role = this.getEditRole(); // 内置角色中仅运维角色可以申请权限变更。
-    if (role?.builtIn && role.code !== "ops_engineer") return;
+    if (this.hgRolePermissionsReadOnly()) return;
     const form = this.formRef.current; // 当前角色的受控表单；未挂载时不能修改权限。
     if (!form) return;
     try {
@@ -328,40 +346,54 @@ class HGRoleCreatePage extends Component {
   );
 
   /**
-   * 渲染角色权限字段：权限从服务端目录选择，新增或变更权限时另行提交双人审批申请。
+   * 渲染角色权限字段：只读角色只展示后端已授予的权限，已展示项均勾选且不参与提交。
    * @param {Object} rules 表单校验规则
    * @returns {React.ReactNode} 角色权限表单项
    */
-  renderPermissionsField = (rules) => (
-    <>
-      <Item
-        label="角色权限"
-        name="permissions"
-        rules={rules.permissions}
-        extra="新增或变更权限需经双人审批通过后才会生效，基础信息与权限审批分别处理。"
-      >
-        <HGTreeSelectPage
-          treeData={this.buildPermissionTreeData()}
-          placeholder="请选择权限（可多选）"
-          disabled={this.state.permissionsLoading || Boolean(this.state.loadError) ||
-            (this.getEditRole()?.builtIn && this.getEditRole()?.code !== "ops_engineer")}
-          allowClear
-          treeCheckable
-          treeDefaultExpandAll
-          showCheckedStrategy="SHOW_CHILD"
-        />
-      </Item>
-      <div className={styles.rolePermissionPreset}>
-        <HGButtonPage
-          onClick={this.handleNotificationTemplatePreset}
-          disabled={this.state.permissionsLoading || Boolean(this.state.loadError) || this.state.submitting ||
-            (this.getEditRole()?.builtIn && this.getEditRole()?.code !== "ops_engineer")}
+  renderPermissionsField = (rules) => {
+    const hgReadOnly = this.hgRolePermissionsReadOnly(); // 有已授予权限时可展开查看，不参与提交。
+    const { permissionsLoading, loadError, initialPermissions } = this.state; // 加载与错误状态、服务端已授予权限。
+    const hgTreeData = hgReadOnly ? this.buildGrantedPermissionTreeData() : this.buildPermissionTreeData(); // 只有可编辑角色显示完整可选目录。
+    return (
+      <>
+        <Item
+          label="角色权限"
+          name={hgReadOnly ? undefined : "permissions"}
+          initialValue={hgReadOnly ? initialPermissions : undefined}
+          rules={hgReadOnly ? undefined : rules.permissions}
+          extra={hgReadOnly
+            ? "内置角色权限由系统维护，仅显示已授予的权限，不可修改。"
+            : "新增或变更权限需经双人审批通过后才会生效，基础信息与权限审批分别处理。"}
         >
-          预选系统通知模板管理权限
-        </HGButtonPage>
-        <p>从后端权限目录选择查看、创建、编辑、删除草稿四项能力；不会自动授予、审核或发布权限。</p>
-      </div>
-    </>
+          <HGTreeSelectPage
+            treeData={hgTreeData}
+            placeholder={hgReadOnly
+              ? permissionsLoading ? "正在读取角色权限…" : "暂无已授予权限"
+              : "请选择权限（可多选）"}
+            disabled={permissionsLoading || Boolean(loadError) || (hgReadOnly && hgTreeData.length === 0)}
+            readOnly={hgReadOnly}
+            allowClear={!hgReadOnly}
+            treeCheckable
+            treeDefaultExpandAll
+            showCheckedStrategy="SHOW_CHILD"
+          />
+        </Item>
+        {!hgReadOnly && this.renderPermissionPreset()}
+      </>
+    );
+  };
+
+  /** 从权威目录预选通知模板权限，只修改可编辑的当前草稿。 */
+  renderPermissionPreset = () => (
+    <div className={styles.rolePermissionPreset}>
+      <HGButtonPage
+        onClick={this.handleNotificationTemplatePreset}
+        disabled={this.state.permissionsLoading || Boolean(this.state.loadError) || this.state.submitting}
+      >
+        预选系统通知模板管理权限
+      </HGButtonPage>
+      <p>从后端权限目录选择查看、创建、编辑、删除草稿四项能力；不会自动授予、审核或发布权限。</p>
+    </div>
   );
 
   /**
@@ -419,6 +451,7 @@ class HGRoleCreatePage extends Component {
    * @returns {React.ReactNode} 操作按钮区域
    */
   renderActions = () => {
+    if (this.hgRolePermissionsReadOnly()) return null;
     const { submitting, permissionsLoading, loadError, pendingSubmitData } = this.state;
     const disabled = permissionsLoading || Boolean(loadError) || Boolean(pendingSubmitData);
 
@@ -473,20 +506,23 @@ class HGRoleCreatePage extends Component {
 
   render() {
     const editing = this.isEditMode();
+    const hgReadOnly = this.hgRolePermissionsReadOnly(); // 内置角色仅展示已配置数据，不提示可以保存。
     return (
       <div className={styles.roleCreateContainer}>
         <HGPageHeaderPage
-          title={editing ? "编辑角色" : "创建角色"}
+          title={hgReadOnly ? "查看内置角色" : editing ? "编辑角色" : "创建角色"}
           description={
-            editing
-              ? "修改角色基础信息与权限；权限发生变化时将发起双人审批申请，审批通过后才会生效。"
-              : "定义平台角色并预选权限；勾选权限后提交时将发起双人审批申请，审批通过后权限才对绑定用户生效。"
-          }
+            hgReadOnly
+              ? "这里显示该内置角色的权限，不代表当前登录账号。"
+              : editing
+                ? "修改角色基础信息与权限；权限发生变化时将发起双人审批申请，审批通过后才会生效。"
+                : "定义平台角色并预选权限；勾选权限后提交时将发起双人审批申请，审批通过后权限才对绑定用户生效。"
+        }
           extra={
             <HGButtonPage onClick={this.handleBack}>返回</HGButtonPage>
           }
         />
-        <HGCardPage title={editing ? "编辑角色信息" : "角色信息"}>
+        <HGCardPage title={editing && !hgReadOnly ? "编辑角色信息" : "角色信息"}>
           {this.state.loadError ? (
             <p role="alert">{this.state.loadError}</p>
           ) : (

@@ -131,6 +131,8 @@ class HGTreeSelectPage extends React.Component {
     allowClear: false,
     /** 默认允许选择；true 禁用交互。 */
     disabled: false,
+    /** 默认可修改；true 仍可展开查看，但不能改变或清空任何选中值。 */
+    readOnly: false,
     /** 单选返回标量（清空为 null）；多选返回数组；默认 undefined 不通知。 @type {Function|undefined} */
     onChange: undefined,
     /** 根节点附加样式类，默认空字符串。 */
@@ -240,6 +242,18 @@ class HGTreeSelectPage extends React.Component {
     this.setState({ open });
   };
 
+  /** 只读选择框支持键盘查看；展开和收起不改变选中值。 */
+  hgHandleReadOnlyKeyDown = (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      this.handleToggleOpen();
+    } else if (event.key === "Escape" && this.state.open) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.setState({ open: false });
+    }
+  };
+
   /**
    * 切换节点展开/收起。
    * @param {*} nodeValue 节点 value。
@@ -262,6 +276,7 @@ class HGTreeSelectPage extends React.Component {
    * @param {boolean} isChecked 是否选中。
    */
   handleCheck = (node, isChecked) => {
+    if (this.props.readOnly || this.props.disabled) return;
     const { onChange, treeData, showCheckedStrategy, treeCheckable } = this.props;
     if (!treeCheckable) {
       const selected = isChecked ? node.value : null; // 单选永远替换旧节点；清空使用 null 保持受控状态。
@@ -292,6 +307,7 @@ class HGTreeSelectPage extends React.Component {
    */
   handleClear = (event) => {
     event.stopPropagation();
+    if (this.props.readOnly || this.props.disabled) return;
     const { onChange } = this.props;
     this.setState({ checkedValues: new Set() });
     onChange?.(this.props.treeCheckable ? [] : null);
@@ -332,6 +348,7 @@ class HGTreeSelectPage extends React.Component {
    */
   renderTreeNode = (node, depth) => {
     const { treeCheckable } = this.props;
+    const hgSelectionLocked = this.props.readOnly || this.props.disabled; // 选中状态可见；原生输入不可操作。
     const { expandedKeys } = this.state;
     const checkedSet = this.getCheckedSet();
     const hasChildren = node.children && node.children.length > 0;
@@ -372,6 +389,7 @@ class HGTreeSelectPage extends React.Component {
                 type="checkbox"
                 className={styles.checkboxInput}
                 checked={isChecked}
+                disabled={hgSelectionLocked}
                 ref={(el) => {
                   if (el) el.indeterminate = isIndeterminate;
                 }}
@@ -387,6 +405,7 @@ class HGTreeSelectPage extends React.Component {
                 name={this.hgRadioGroupName}
                 className={styles.checkboxInput}
                 checked={isChecked}
+                disabled={hgSelectionLocked}
                 onChange={() => this.handleCheck(node, true)}
               />
               <span className={styles.radioCustom} aria-hidden="true" />
@@ -446,6 +465,7 @@ class HGTreeSelectPage extends React.Component {
       placeholder = "请选择",
       allowClear,
       disabled,
+      readOnly, // 只限制选择，不关闭下拉或隐藏选项。
       className,
       dropdownClassName,
     } = this.props;
@@ -465,6 +485,7 @@ class HGTreeSelectPage extends React.Component {
     const dropdownClassName_ = [
       styles.dropdown,
       open ? styles.dropdownVisible : "",
+      readOnly ? styles.dropdownReadOnly : "",
       dropdownClassName,
     ]
       .filter(Boolean)
@@ -474,6 +495,11 @@ class HGTreeSelectPage extends React.Component {
       <div ref={this.containerRef} className={rootClassName}>
         <div
           className={styles.selection}
+          role={readOnly ? "button" : undefined}
+          tabIndex={readOnly && !disabled ? 0 : undefined}
+          aria-expanded={readOnly ? open : undefined}
+          aria-disabled={readOnly && disabled ? true : undefined}
+          onKeyDown={readOnly ? this.hgHandleReadOnlyKeyDown : undefined}
           onClick={this.handleToggleOpen}
         >
           {hasValue ? (
@@ -482,7 +508,7 @@ class HGTreeSelectPage extends React.Component {
             <span className={styles.placeholder}>{placeholder}</span>
           )}
           <div className={styles.selectionActions}>
-            {allowClear && hasValue && !disabled && (
+            {allowClear && hasValue && !disabled && !readOnly && (
               <span
                 className={styles.clearBtn}
                 onClick={this.handleClear}

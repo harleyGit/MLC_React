@@ -260,6 +260,23 @@
   line-height: 34px;
 }
 
+/* 只读时保持勾选状态清晰，允许窄屏阅读完整权限说明。 */
+.dropdownReadOnly .treeNode {
+  height: auto;
+  min-height: 34px;
+  cursor: default;
+}
+
+.dropdownReadOnly .checkboxLabel {
+  cursor: default;
+}
+
+.dropdownReadOnly .nodeTitle {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
 .treeChildren {
   /* nested children container */
 }
