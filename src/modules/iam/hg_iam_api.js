@@ -1,7 +1,8 @@
 import HGNet from "../../modules/net_handle/hg_net_manager_vm";
+import { HGMANAGER_API } from "../api/hg_api_constants";
 
 // 复用已有 Bearer Token、刷新、请求签名与错误处理链；后端结果字段为 result。
-export const hgFetchAccess = () => HGNet.get("/api/v1/iam/me/access", {}, {
+export const hgFetchAccess = () => HGNet.get(HGMANAGER_API.IAM_ME_ACCESS, {}, {
   headers: { "Cache-Control": "no-store" },
 });
 

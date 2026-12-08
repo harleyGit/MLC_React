@@ -7,7 +7,7 @@ const hgUUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const hgInventorySceneCode = /^[a-z][a-z0-9_]{0,31}$/; // 与后端场景编码校验一致；盘点也接受有效的历史编码。
 const hgInventorySources = new Set([
   "new", "legacy_mall", "legacy_video", "legacy_avatar", "legacy_im", "legacy_commerce", "legacy_commerce_category",
-]); // 来源只用于盘点展示；只有 new 可能获准预览、下载或删除。
+]); // 只有新媒体可获准下载或删除；站内头像另有只读预览。
 // 与后端本人低敏图片用途一致；仅用于展示入口，最终仍由后端重新核验。
 const hgOwnerPreviewPurposes = new Set([
   "user_avatar", "user_cover", "product_main", "product_detail", "product_sku",
@@ -116,6 +116,16 @@ export default class HGFileManagementVM {
     return hgItem?.source === "legacy_avatar" && hgItem.kind === "image" &&
       typeof hgItem.id === "string" && /^[1-9]\d{0,19}$/.test(hgItem.id) &&
       (hgItem.id.length < 20 || hgItem.id <= "18446744073709551615");
+  }
+
+  /**
+   * 复核当前登录账号的头像预览权限，不修改 IAM 展示缓存或授权。
+   * @param {AbortSignal} hgSignal 当前列表请求的信号；离页或切换筛选时取消。
+   */
+  static getAvatarPreviewAccess(hgSignal) {
+    return hgNet.get(HGMANAGER_API.IAM_ME_ACCESS, {}, {
+      signal: hgSignal, headers: { "Cache-Control": "no-store" },
+    });
   }
 
   /** 只向已签名的同站接口请求有界图片字节，不接受服务端或列表传入的外链。 */

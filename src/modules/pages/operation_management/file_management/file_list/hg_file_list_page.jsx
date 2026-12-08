@@ -81,6 +81,7 @@ class HGFileListPage extends Component {
     undoingId: null, // 正在撤销的资源 UUID；null 表示未发起撤销。
     previewAvailable: false, // 后端启用封存读签名，供预览和下载；仍须检查独立授权及记录状态。
     avatarPreviewAvailable: false, // 后端注册站内头像预览入口；不依赖封存读签名。
+    hgAvatarAccess: null, // 当前展示快照的复核结果；null 未核验，status 为 loading/allowed/denied/error。
     deleteAvailable: false, // 后端启用异步清理；仍须检查独立授权及记录状态。
   };
   hgMounted = false; // 页面卸载后停止状态更新。
@@ -140,7 +141,8 @@ class HGFileListPage extends Component {
       if (this.hgMounted && !request.signal.aborted)
         this.setState(({ purpose, scenes }) => {
           const selected = scenes.find(({ value }) => value === purpose); // 跨批次保留正在使用的自定义场景。
-          const retained = selected && !page.items.some(({ value }) => value === purpose);
+          const retained =
+            selected && !page.items.some(({ value }) => value === purpose);
           return {
             scenes: retained ? [selected, ...page.items] : page.items,
             sceneCursor: cursor,
@@ -164,9 +166,11 @@ class HGFileListPage extends Component {
     this.hgDownloadAbort = null;
     this.hgAbort?.abort();
     this.hgAbort = new AbortController();
+    const hgSignal = this.hgAbort.signal; // 列表和头像预览权限复核共享离页或切换筛选的取消信号。
     const request = ++this.hgRequest; // 只接收本次请求的结果和错误。
     this.setState((state) => {
-      const continuing = pageIndex > 0 && kind === state.kind && purpose === state.purpose; // 游标历史只在同一组筛选内复用。
+      const continuing =
+        pageIndex > 0 && kind === state.kind && purpose === state.purpose; // 游标历史只在同一组筛选内复用。
       return {
         kind,
         purpose,
@@ -182,17 +186,19 @@ class HGFileListPage extends Component {
           ? [...state.cursors.slice(0, pageIndex - state.historyBase), cursor]
           : [cursor]
         ).slice(-hgCursorHistoryLimit),
-        historyBase: continuing ? Math.max(state.historyBase, pageIndex - hgCursorHistoryLimit + 1) : 0,
+        historyBase: continuing
+          ? Math.max(state.historyBase, pageIndex - hgCursorHistoryLimit + 1)
+          : 0,
       };
     });
     try {
       const result = await HGFileManagementVM.getInventory(
         kind,
         cursor,
-        this.hgAbort.signal,
+        hgSignal,
         purpose
       );
-      if (this.hgMounted && request === this.hgRequest)
+      if (this.hgMounted && request === this.hgRequest) {
         this.setState({
           items: result.items,
           nextCursor: result.next_cursor,
@@ -200,6 +206,13 @@ class HGFileListPage extends Component {
           avatarPreviewAvailable: result.avatar_preview_available === true,
           deleteAvailable: result.delete_available === true,
         });
+        if (
+          result.avatar_preview_available === true &&
+          result.items.some(HGFileManagementVM.canAdminPreviewAvatar)
+        ) {
+          void this.hgCheckAvatarAccess(hgSignal);
+        }
+      }
     } catch (error) {
       if (
         this.hgMounted &&
@@ -214,16 +227,36 @@ class HGFileListPage extends Component {
     }
   };
 
+  /** 主动刷新时也可重试权限复核；翻页复用同一快照已完成的结果。 */
+  handleRefreshInventory = () => {
+    const { kind, purpose } = this.state; // 保留当前种类和场景，重新查询第一页。
+    this.setState({ hgAvatarAccess: null }, () =>
+      this.loadInventory(kind, "", 0, purpose)
+    );
+  };
+
   /** 表格回调为 1 基页码，只接受相邻且有入口游标的页。 */
   handlePageChange = ({ current }) => {
-    const { kind, purpose, pageIndex, cursors, historyBase, nextCursor, loading } =
-      this.state;
+    const {
+      kind,
+      purpose,
+      pageIndex,
+      cursors,
+      historyBase,
+      nextCursor,
+      loading,
+    } = this.state;
     if (loading) return;
     const target = current - 1; // 组件内部的 0 基页码。
     if (target === pageIndex + 1 && nextCursor)
       return this.loadInventory(kind, nextCursor, target, purpose);
     if (target === pageIndex - 1 && target >= historyBase)
-      return this.loadInventory(kind, cursors[target - historyBase], target, purpose);
+      return this.loadInventory(
+        kind,
+        cursors[target - historyBase],
+        target,
+        purpose
+      );
   };
 
   closePreview = () => {
@@ -244,13 +277,72 @@ class HGFileListPage extends Component {
   canUsePermission = (permission) =>
     hgEvaluateAccess(this.context?.snapshot, { permission }).allowed;
 
+  /**
+   * 仅在缓存缺少预览权时复核，不刷新整个 IAM 页面树。
+   * @param {AbortSignal} hgSignal 与触发复核的列表请求共用，忽略切换账号或离页后的响应。
+   */
+  hgCheckAvatarAccess = async (hgSignal) => {
+    const hgCached = this.context?.snapshot; // 仅用于绑定当前账号与授权快照，不以角色名称放行。
+    const hgCheck = this.state.hgAvatarAccess; // 已完成的检查只复用于同一个展示快照。
+    if (
+      !hgCached?.user_id ||
+      !this.canUsePermission(HG_PERMISSIONS.MEDIA_INVENTORY_READ) ||
+      this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_PREVIEW) ||
+      (hgCheck?.snapshot === hgCached && hgCheck.status !== "loading")
+    )
+      return;
+    const hgIsCurrent = () =>
+      this.hgMounted && !hgSignal.aborted && this.context?.snapshot === hgCached;
+    this.setState({ hgAvatarAccess: { snapshot: hgCached, status: "loading" } });
+    try {
+      const hgFresh = await HGFileManagementVM.getAvatarPreviewAccess(hgSignal); // 后端当前登录人的权威投影。
+      if (!hgIsCurrent()) return;
+      const hgExpiresAt = Date.parse(hgFresh?.expires_at); // 复核只在权威快照有效期内可用，单位毫秒。
+      if (
+        hgFresh?.user_id !== hgCached.user_id ||
+        !Number.isSafeInteger(hgFresh.policy_version) ||
+        hgFresh.policy_version < hgCached.policy_version ||
+        !Array.isArray(hgFresh.grants) ||
+        !Number.isFinite(hgExpiresAt) ||
+        hgExpiresAt <= Date.now()
+      ) {
+        throw new Error("无法确认当前账号的头像预览权限");
+      }
+      const hgAllowed = [
+        HG_PERMISSIONS.MEDIA_INVENTORY_READ,
+        HG_PERMISSIONS.MEDIA_ASSET_PREVIEW,
+      ].every((permission) => hgEvaluateAccess(hgFresh, { permission }).allowed); // 两项都须为全局有效授权。
+      this.setState({
+        hgAvatarAccess: {
+          snapshot: hgCached,
+          status: hgAllowed ? "allowed" : "denied",
+          expiresAt: hgExpiresAt,
+        },
+      });
+    } catch {
+      if (hgIsCurrent()) this.setState({ hgAvatarAccess: { snapshot: hgCached, status: "error" } });
+    }
+  };
+
   /** 返回预览或下载的禁用原因；不传行时只检查环境和权限。空字符串表示可发起请求。 */
   getReadUnavailableReason = (item) => {
     if (item?.source === "legacy_avatar") {
-      if (!this.canUsePermission(HG_PERMISSIONS.MEDIA_INVENTORY_READ) || !this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_PREVIEW))
-        return "头像预览需要媒体盘点及预览权限（media:inventory:read、media:asset:preview）。";
-      if (!this.state.avatarPreviewAvailable) return "当前后端未启用站内头像预览。";
-      return HGFileManagementVM.canAdminPreviewAvatar(item) ? "" : "该头像记录不支持预览。";
+      if (!this.state.avatarPreviewAvailable)
+        return "当前后端未启用站内头像预览。";
+      if (!HGFileManagementVM.canAdminPreviewAvatar(item))
+        return "该头像记录不支持预览。";
+      if (this.canUsePermission(HG_PERMISSIONS.MEDIA_INVENTORY_READ)) {
+        if (this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_PREVIEW)) return "";
+        const hgCheck = this.state.hgAvatarAccess; // 不接受上一个账号或授权快照的复核结果。
+        if (hgCheck && hgCheck.snapshot === this.context?.snapshot) {
+          if (hgCheck.status === "allowed" && hgCheck.expiresAt > Date.now())
+            return "";
+          if (hgCheck.status === "loading") return "正在核验头像预览权限。";
+          if (hgCheck.status === "error")
+            return "暂时无法核验头像预览权限，请刷新列表重试。";
+        }
+      }
+      return "头像预览需要媒体盘点及预览权限（media:inventory:read、media:asset:preview）。";
     }
     if (item && item.source !== "new") return "旧链路资源仅可查看详情。";
     if (!this.state.previewAvailable)
@@ -315,7 +407,9 @@ class HGFileListPage extends Component {
             hgAvatar,
             error:
               error.message ||
-              (hgAvatar ? "头像暂不可预览，请重试。" : "资源暂不可预览。音视频须为本人未绑定的已审核上传。"),
+              (hgAvatar
+                ? "头像暂不可预览，请重试。"
+                : "资源暂不可预览。音视频须为本人未绑定的已审核上传。"),
           },
         });
     }
@@ -378,7 +472,13 @@ class HGFileListPage extends Component {
   /** 二次确认后才发起请求；超时不自动重提，服务端会按资产状态去重。 */
   handleDelete = async () => {
     const { deleteTarget, deleting } = this.state; // 仅提交打开确认前选定的记录。
-    if (!deleteTarget || deleting || this.hgUndoAbort || !this.canDelete(deleteTarget)) return;
+    if (
+      !deleteTarget ||
+      deleting ||
+      this.hgUndoAbort ||
+      !this.canDelete(deleteTarget)
+    )
+      return;
     this.setState({ deleting: true, deleteError: "" });
     try {
       const result = await HGFileManagementVM.requestAdminDelete(deleteTarget);
@@ -387,13 +487,20 @@ class HGFileListPage extends Component {
         deleteTarget: null,
         items: items.map((item) =>
           item.source === "new" && item.id === result.asset_id
-            ? { ...item, status: result.status, undo_until_ms: result.undo_until_ms }
+            ? {
+                ...item,
+                status: result.status,
+                undo_until_ms: result.undo_until_ms,
+              }
             : item
         ),
       }));
       message.success(
-        result.status === "deleted" ? "资源已清理"
-          : result.undo_until_ms ? "已提交删除，可在 15 分钟内撤销" : "已提交删除，等待后台清理"
+        result.status === "deleted"
+          ? "资源已清理"
+          : result.undo_until_ms
+          ? "已提交删除，可在 15 分钟内撤销"
+          : "已提交删除，等待后台清理"
       );
     } catch (error) {
       if (this.hgMounted)
@@ -408,21 +515,33 @@ class HGFileListPage extends Component {
 
   /** 撤销成功后恢复该行的真实状态；失败不把资源伪装成可用。 */
   handleUndoDelete = async (item) => {
-    if (this.hgUndoAbort || this.state.deleting || this.getDeleteUnavailableReason() ||
-        !HGFileManagementVM.canUndoAdminDelete(item)) return;
+    if (
+      this.hgUndoAbort ||
+      this.state.deleting ||
+      this.getDeleteUnavailableReason() ||
+      !HGFileManagementVM.canUndoAdminDelete(item)
+    )
+      return;
     const abort = new AbortController(); // 与此行请求绑定，卸载后不更新页面。
     this.hgUndoAbort = abort;
     this.setState({ undoingId: item.id });
     try {
-      const result = await HGFileManagementVM.undoAdminDelete(item, abort.signal);
+      const result = await HGFileManagementVM.undoAdminDelete(
+        item,
+        abort.signal
+      );
       if (abort.signal.aborted) return;
       this.setState(({ items }) => ({
-        items: items.map((row) => row.source === "new" && row.id === result.asset_id
-          ? { ...row, status: result.status, undo_until_ms: undefined } : row),
+        items: items.map((row) =>
+          row.source === "new" && row.id === result.asset_id
+            ? { ...row, status: result.status, undo_until_ms: undefined }
+            : row
+        ),
       }));
       message.success("已撤销删除，文件保留");
     } catch (error) {
-      if (!abort.signal.aborted) message.error(error.message || "撤销删除失败，请重新查看资源状态。");
+      if (!abort.signal.aborted)
+        message.error(error.message || "撤销删除失败，请重新查看资源状态。");
     } finally {
       if (!abort.signal.aborted) {
         this.hgUndoAbort = null;
@@ -432,25 +551,68 @@ class HGFileListPage extends Component {
   };
 
   sceneLabel = (value) =>
-    (Object.hasOwn(hgInventorySceneLabels, value) ? hgInventorySceneLabels[value] : this.state.scenes.find((scene) => scene.value === value)?.label) || value;
+    (Object.hasOwn(hgInventorySceneLabels, value)
+      ? hgInventorySceneLabels[value]
+      : this.state.scenes.find((scene) => scene.value === value)?.label) ||
+    value;
 
   renderSceneFilter(disabled) {
-    const { kind, purpose, scenes, sceneCursor, sceneNext, sceneLoading, sceneError } = this.state; // 选项分页独立于当前资产翻页。
-    const values = new Set(["", ...Object.keys(hgInventorySceneLabels), ...scenes.map(({ value }) => value), purpose]); // 去重且当前选中项始终可显示。
-    const options = Array.from(values, (value) => ({ value, label: value ? this.sceneLabel(value) : "全部场景" }));
+    const {
+      kind,
+      purpose,
+      scenes,
+      sceneCursor,
+      sceneNext,
+      sceneLoading,
+      sceneError,
+    } = this.state; // 选项分页独立于当前资产翻页。
+    const values = new Set([
+      "",
+      ...Object.keys(hgInventorySceneLabels),
+      ...scenes.map(({ value }) => value),
+      purpose,
+    ]); // 去重且当前选中项始终可显示。
+    const options = Array.from(values, (value) => ({
+      value,
+      label: value ? this.sceneLabel(value) : "全部场景",
+    }));
     return (
       <>
         <label className={styles.filterField}>
           文件场景
-          <HGSelectPage value={purpose} options={options} disabled={disabled}
-            onChange={(value) => this.loadInventory(kind, "", 0, value || "")} />
+          <HGSelectPage
+            value={purpose}
+            options={options}
+            disabled={disabled}
+            onChange={(value) => this.loadInventory(kind, "", 0, value || "")}
+          />
         </label>
-        {sceneCursor && <HGButtonPage disabled={disabled || sceneLoading} onClick={() => this.loadScenes("")}>返回首批场景</HGButtonPage>}
-        {sceneNext && <HGButtonPage disabled={disabled || sceneLoading} onClick={() => this.loadScenes(sceneNext)}>更多场景</HGButtonPage>}
+        {sceneCursor && (
+          <HGButtonPage
+            disabled={disabled || sceneLoading}
+            onClick={() => this.loadScenes("")}
+          >
+            返回首批场景
+          </HGButtonPage>
+        )}
+        {sceneNext && (
+          <HGButtonPage
+            disabled={disabled || sceneLoading}
+            onClick={() => this.loadScenes(sceneNext)}
+          >
+            更多场景
+          </HGButtonPage>
+        )}
         {sceneLoading && <span role="status">正在读取场景…</span>}
         {sceneError && (
           <span className={styles.sceneError} role="alert">
-            {sceneError} <HGButtonPage disabled={disabled || sceneLoading} onClick={() => this.loadScenes(sceneCursor)}>重试场景</HGButtonPage>
+            {sceneError}{" "}
+            <HGButtonPage
+              disabled={disabled || sceneLoading}
+              onClick={() => this.loadScenes(sceneCursor)}
+            >
+              重试场景
+            </HGButtonPage>
           </span>
         )}
       </>
@@ -468,11 +630,16 @@ class HGFileListPage extends Component {
             value={kind}
             options={hgKindOptions}
             disabled={disabled}
-            onChange={(value) => this.loadInventory(value || "", "", 0, purpose)}
+            onChange={(value) =>
+              this.loadInventory(value || "", "", 0, purpose)
+            }
           />
         </label>
         {this.renderSceneFilter(disabled)}
-        <HGButtonPage disabled={disabled || loading} onClick={() => this.loadInventory(kind, "", 0, purpose)}>
+        <HGButtonPage
+          disabled={disabled || loading}
+          onClick={this.handleRefreshInventory}
+        >
           刷新列表
         </HGButtonPage>
       </div>
@@ -498,8 +665,11 @@ class HGFileListPage extends Component {
     const isFile = item.kind === "file"; // 普通文件只提供下载，不打开媒体预览弹窗。
     const readReason = this.getReadUnavailableReason(item); // 空值表示该行可发起读取。
     const deleteReason = this.getDeleteUnavailableReason(item); // 空值表示该行可打开删除确认。
-    const showUndo = undoingId === item.id || HGFileManagementVM.canUndoAdminDelete(item); // 只替换仍可撤销的行。
-    const actionReason = showUndo ? this.getDeleteUnavailableReason() : deleteReason; // 撤销共享操作权限，不检查 ready/failed。
+    const showUndo =
+      undoingId === item.id || HGFileManagementVM.canUndoAdminDelete(item); // 只替换仍可撤销的行。
+    const actionReason = showUndo
+      ? this.getDeleteUnavailableReason()
+      : deleteReason; // 撤销共享操作权限，不检查 ready/failed。
     return (
       <div className={styles.rowActions}>
         <HGButtonPage
@@ -532,7 +702,9 @@ class HGFileListPage extends Component {
             danger={!showUndo}
             loading={undoingId === item.id}
             disabled={Boolean(actionReason) || undoingId !== null || deleting}
-            onClick={() => showUndo ? this.handleUndoDelete(item) : this.openDelete(item)}
+            onClick={() =>
+              showUndo ? this.handleUndoDelete(item) : this.openDelete(item)
+            }
           >
             {showUndo ? "撤销删除" : "删除"}
           </HGButtonPage>
@@ -586,7 +758,8 @@ class HGFileListPage extends Component {
       title: "文件场景",
       dataIndex: "scene",
       minWidth: 130,
-      render: (value, item) => this.sceneLabel(value || item.purpose) || "未登记",
+      render: (value, item) =>
+        this.sceneLabel(value || item.purpose) || "未登记",
     },
     {
       title: "声明类型",
@@ -659,8 +832,10 @@ class HGFileListPage extends Component {
               mode: "cursor",
               current: pageIndex + 1,
               pageSize: HG_MEDIA_INVENTORY_PAGE_SIZE,
-              hasPreviousPage: !deleting && undoingId === null && pageIndex > historyBase,
-              hasNextPage: !deleting && undoingId === null && Boolean(nextCursor),
+              hasPreviousPage:
+                !deleting && undoingId === null && pageIndex > historyBase,
+              hasNextPage:
+                !deleting && undoingId === null && Boolean(nextCursor),
             },
             onChange: this.handlePageChange,
           })}
@@ -687,7 +862,10 @@ class HGFileListPage extends Component {
 
   renderPreviewBody({ url, kind, error, hgAvatar }) {
     if (error) return <p role="alert">{error}</p>;
-    if (!url) return <p role="status">{hgAvatar ? "正在读取头像…" : "正在申请预览…"}</p>;
+    if (!url)
+      return (
+        <p role="status">{hgAvatar ? "正在读取头像…" : "正在申请预览…"}</p>
+      );
     const onError = () => this.handleMediaError(url); // 只处理当前临时地址的失败。
     if (kind === "video")
       return (
@@ -793,7 +971,8 @@ class HGFileListPage extends Component {
       >
         <p>资源 ID：{deleteTarget.id}</p>
         <p>
-          提交后资源不可再引用，15 分钟内可在列表撤销。到期未撤销，后台将删除文件和资源记录。
+          提交后资源不可再引用，15
+          分钟内可在列表撤销。到期未撤销，后台将删除文件和资源记录。
         </p>
         {deleteError && <p role="alert">{deleteError}</p>}
       </HGModalPage>
