@@ -36,7 +36,7 @@ const hgSourceLabels = {
   legacy_im: "旧 IM 私有附件",
   legacy_commerce: "人民币商品图片",
   legacy_commerce_category: "商城类目图片",
-}; // 旧来源仅允许查看元数据；不提供预览、下载、删除或业务引用。
+}; // 旧来源默认仅展示元数据；仅站内头像另有预览入口，不开放下载或删除。
 
 const hgInventorySceneLabels = {
   user_avatar: "用户头像",
@@ -49,7 +49,11 @@ const hgInventorySceneLabels = {
   chat_file: "聊天附件",
 }; // 旧资产仍可盘点，不能因这些用途未注册或已停用上传就从筛选项中移除。
 
-/** 独立盘点页；每行可查看元数据，预览、下载和删除仅针对独立授权的新媒体。 */
+/** 只把服务端标记的本人资料头像当成「本人当前头像」；该标记不影响媒体权限。 */
+const hgIsOwnProfileAvatar = (item) =>
+  item.source === "legacy_avatar" && item.owned_by_me === true;
+
+/** 独立盘点页；站内当前头像可单独预览，其他旧来源仅查看元数据。 */
 class HGFileListPage extends Component {
   static contextType = HGIAMContext; // 控制操作入口；最终由后端逐请求重新授权。
 
@@ -68,7 +72,7 @@ class HGFileListPage extends Component {
     nextCursor: "", // 为空表示当前筛选范围已遍历到底。
     loading: true, // 首次挂载或列表请求中禁用重复翻页。
     error: "", // 列表查询错误；有错时不展示过期结果。
-    preview: null, // 当前弹窗的数据；null 表示关闭，URL 只保留在打开的弹窗中。
+    preview: null, // 当前弹窗的数据；null 表示关闭，签名或临时 Blob URL 只保留在打开的弹窗中。
     downloadingId: null, // 正在申请下载地址的文件 UUID；null 表示空闲，不追踪浏览器下载进度。
     detail: null, // 正在查看的记录元数据；null 表示详情弹窗关闭。
     deleteTarget: null, // 待二次确认的单个新资源；null 表示未选择。
@@ -76,13 +80,15 @@ class HGFileListPage extends Component {
     deleteError: "", // 删除失败提示；空字符串表示尚无错误。
     undoingId: null, // 正在撤销的资源 UUID；null 表示未发起撤销。
     previewAvailable: false, // 后端启用封存读签名，供预览和下载；仍须检查独立授权及记录状态。
+    avatarPreviewAvailable: false, // 后端注册站内头像预览入口；不依赖封存读签名。
     deleteAvailable: false, // 后端启用异步清理；仍须检查独立授权及记录状态。
   };
   hgMounted = false; // 页面卸载后停止状态更新。
   hgRequest = 0; // 最新列表请求序号，避免旧响应覆盖新筛选。
   hgAbort = null; // 当前列表请求取消信号；切换筛选或卸载时中断。
   hgSceneAbort = null; // 场景批次请求可取消，与列表请求互不影响。
-  hgPreviewAbort = null; // 当前预览请求；关闭、翻页或卸载时取消并清理签名。
+  hgPreviewAbort = null; // 当前预览请求；关闭、翻页或卸载时取消。
+  hgAvatarPreviewURL = null; // 由当前头像弹窗持有的 Blob URL；关闭、换行或卸载时释放。
   hgDownloadAbort = null; // 当前下载签名请求；翻页、切换筛选或卸载时取消。
   hgUndoAbort = null; // 当前撤销请求；卸载时取消，非空时拒绝重复操作。
   hgUndoExpiryTimer = null; // 当前页下一次撤销到期的定时器；没有有效窗口时为 null。
@@ -102,6 +108,7 @@ class HGFileListPage extends Component {
     this.hgSceneAbort?.abort();
     this.hgRequest += 1;
     this.hgPreviewAbort?.abort();
+    this.hgReleaseAvatarPreviewURL();
     this.hgDownloadAbort?.abort();
     this.hgUndoAbort?.abort();
     clearTimeout(this.hgUndoExpiryTimer);
@@ -190,6 +197,7 @@ class HGFileListPage extends Component {
           items: result.items,
           nextCursor: result.next_cursor,
           previewAvailable: result.preview_available === true,
+          avatarPreviewAvailable: result.avatar_preview_available === true,
           deleteAvailable: result.delete_available === true,
         });
     } catch (error) {
@@ -221,8 +229,16 @@ class HGFileListPage extends Component {
   closePreview = () => {
     this.hgPreviewAbort?.abort();
     this.hgPreviewAbort = null;
+    this.hgReleaseAvatarPreviewURL();
     this.setState({ preview: null });
   };
+
+  /** 只有站内头像会生成 Blob URL；不要撤销新媒体的签名地址。 */
+  hgReleaseAvatarPreviewURL() {
+    if (!this.hgAvatarPreviewURL) return;
+    URL.revokeObjectURL(this.hgAvatarPreviewURL);
+    this.hgAvatarPreviewURL = null;
+  }
 
   /** IAM 快照只预判可见入口，状态和引用可能在交互期间变化。 */
   canUsePermission = (permission) =>
@@ -230,9 +246,17 @@ class HGFileListPage extends Component {
 
   /** 返回预览或下载的禁用原因；不传行时只检查环境和权限。空字符串表示可发起请求。 */
   getReadUnavailableReason = (item) => {
+    if (item?.source === "legacy_avatar") {
+      if (!this.canUsePermission(HG_PERMISSIONS.MEDIA_INVENTORY_READ) || !this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_PREVIEW))
+        return "头像预览需要媒体盘点及预览权限（media:inventory:read、media:asset:preview）。";
+      if (!this.state.avatarPreviewAvailable) return "当前后端未启用站内头像预览。";
+      return HGFileManagementVM.canAdminPreviewAvatar(item) ? "" : "该头像记录不支持预览。";
+    }
     if (item && item.source !== "new") return "旧链路资源仅可查看详情。";
     if (!this.state.previewAvailable)
-      return "当前环境未启用媒体读取，无法预览或下载。";
+      return this.state.avatarPreviewAvailable
+        ? "当前环境未启用新媒体预览或下载。"
+        : "当前环境未启用媒体读取，无法预览或下载。";
     if (!this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_PREVIEW)) {
       return "缺少预览或下载权限（media:asset:preview）。";
     }
@@ -246,6 +270,7 @@ class HGFileListPage extends Component {
 
   /** 返回删除的禁用原因；是否有业务引用、是否处于保护期仍由服务端判定。 */
   getDeleteUnavailableReason = (item) => {
+    if (item?.source === "legacy_avatar") return "旧头像不支持管理端删除。";
     if (item && item.source !== "new") return "旧链路资源仅可查看详情。";
     if (!this.state.deleteAvailable)
       return "当前环境未启用媒体清理，无法删除。";
@@ -267,24 +292,30 @@ class HGFileListPage extends Component {
 
   canDelete = (item) => !this.getDeleteUnavailableReason(item);
 
-  /** 只传新媒体标识，服务端重新核验归属、审核状态和用途。 */
+  /** 仅按来源内标识点击读取；站内头像走独立字节接口，新媒体仍用封存签名。 */
   handlePreview = async (item) => {
     if (!this.canPreview(item)) return;
     this.closePreview();
-    const abort = new AbortController(); // 仅这个弹窗可接收本次签名结果。
+    const abort = new AbortController(); // 仅这个弹窗可接收本次预览结果。
+    const hgAvatar = item.source === "legacy_avatar"; // 比较来源而不是本人标记。
     this.hgPreviewAbort = abort;
-    this.setState({ preview: { kind: item.kind } });
+    this.setState({ preview: { kind: item.kind, hgAvatar } });
     try {
-      const url = await HGFileManagementVM.getAdminPreview(item, abort.signal);
-      if (!abort.signal.aborted)
-        this.setState({ preview: { url, kind: item.kind } });
+      const hgResult = hgAvatar
+        ? await HGFileManagementVM.getAdminAvatarPreview(item, abort.signal)
+        : await HGFileManagementVM.getAdminPreview(item, abort.signal); // 本地图片字节或封存临时 URL。
+      if (abort.signal.aborted) return;
+      const url = hgAvatar ? URL.createObjectURL(hgResult) : hgResult;
+      if (hgAvatar) this.hgAvatarPreviewURL = url;
+      this.setState({ preview: { url, kind: item.kind, hgAvatar } });
     } catch (error) {
       if (!abort.signal.aborted)
         this.setState({
           preview: {
+            hgAvatar,
             error:
               error.message ||
-              "资源暂不可预览。音视频须为本人未绑定的已审核上传。",
+              (hgAvatar ? "头像暂不可预览，请重试。" : "资源暂不可预览。音视频须为本人未绑定的已审核上传。"),
           },
         });
     }
@@ -330,6 +361,7 @@ class HGFileListPage extends Component {
       preview?.url === url
         ? {
             preview: {
+              hgAvatar: preview.hgAvatar,
               error:
                 "媒体暂不可用、授权已过期或浏览器不支持此格式。请关闭后重新预览。",
             },
@@ -515,15 +547,34 @@ class HGFileListPage extends Component {
       this.setState({ deleteTarget: item, deleteError: "" });
   };
 
-  /** 操作放在首列，窄屏不必先拖动横向滚动条。 */
+  /** 只显示本人头像的文件名文本；保留来源 ID，不拼接文件链接。 */
+  renderInventoryIdentifier(hgID, hgItem) {
+    const hgName = hgIsOwnProfileAvatar(hgItem) && hgItem.file_name; // 未识别的旧地址或其他来源没有文件名。
+    if (typeof hgName !== "string" || !hgName) return hgID;
+    return (
+      <span className={styles.avatarIdentifier}>
+        {hgID}
+        <span className={styles.avatarFileName}>{hgName}</span>
+      </span>
+    );
+  }
+
+  /** 来源与标识列同时用于列表和详情；旧资源的操作限制保持不变。 */
   hgColumns = hgTableColumns([
     {
       title: "来源",
       dataIndex: "source",
       width: 124,
-      render: (value) => hgSourceLabels[value],
+      render: (value, item) =>
+        hgIsOwnProfileAvatar(item) ? "本人当前头像" : hgSourceLabels[value],
     },
-    { title: "来源内 ID", dataIndex: "id", width: 292, align: "left" },
+    {
+      title: "来源内 ID / 文件名",
+      dataIndex: "id",
+      width: 292,
+      align: "left",
+      render: (value, item) => this.renderInventoryIdentifier(value, item),
+    },
     {
       title: "种类",
       dataIndex: "kind",
@@ -600,7 +651,7 @@ class HGFileListPage extends Component {
         )}
         <HGTablePage
           {...hgTableProps({
-            columns: this.hgColumns,
+            columns: [...this.hgColumns], // 表格会缓存行；权限和预览能力变化时刷新当前最多 20 行的操作按钮。
             dataSource: items,
             rowKey: (item) => `${item.source}:${item.id}`, // 不同来源的 ID 可能相同。
             loading,
@@ -624,7 +675,7 @@ class HGFileListPage extends Component {
     return (
       <HGModalPage
         visible
-        title="媒体预览"
+        title={preview.hgAvatar ? "用户头像预览" : "媒体预览"}
         onClose={this.closePreview}
         cancelText="关闭"
         onCancel={this.closePreview}
@@ -634,9 +685,9 @@ class HGFileListPage extends Component {
     );
   }
 
-  renderPreviewBody({ url, kind, error }) {
+  renderPreviewBody({ url, kind, error, hgAvatar }) {
     if (error) return <p role="alert">{error}</p>;
-    if (!url) return <p role="status">正在申请预览…</p>;
+    if (!url) return <p role="status">{hgAvatar ? "正在读取头像…" : "正在申请预览…"}</p>;
     const onError = () => this.handleMediaError(url); // 只处理当前临时地址的失败。
     if (kind === "video")
       return (
@@ -665,7 +716,7 @@ class HGFileListPage extends Component {
       <img
         className={styles.previewMedia}
         src={url}
-        alt="已审核图片预览"
+        alt={hgAvatar ? "用户当前头像" : "已审核图片预览"}
         referrerPolicy="no-referrer"
         onError={onError}
       />

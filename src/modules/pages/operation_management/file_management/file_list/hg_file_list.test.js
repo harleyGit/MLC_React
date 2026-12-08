@@ -15,6 +15,7 @@ const hgReadyFile = { ...hgReadyImage, id: "6de54632-12ea-47b4-9bee-5034decf22e0
 const hgInventoryEndpoint = "/api/v1/media/admin/assets/list";
 const hgScenesEndpoint = "/api/v1/media/scenes";
 const hgPreviewEndpoint = "/api/v1/media/admin/assets/preview";
+const hgAvatarPreviewEndpoint = "/api/v1/media/admin/avatars/preview";
 const hgDownloadEndpoint = "/api/v1/media/admin/assets/download";
 const hgDeleteEndpoint = "/api/v1/media/admin/assets/delete";
 const hgUndoEndpoint = "/api/v1/media/admin/assets/delete/undo";
@@ -40,7 +41,7 @@ function hgLoadModule(file, dependencies, hgDocument) {
 function hgCreatePage(get, post, { hgDocument, onError } = {}) {
   const vm = hgLoadModule("../hg_file_management_vm.jsx", {
     "../../../net_handle/hg_net_manager_vm": { get, post },
-    "../../../api/hg_api_constants": { HGMANAGER_API: { MEDIA_ADMIN_INVENTORY: hgInventoryEndpoint, MEDIA_ADMIN_PREVIEW: hgPreviewEndpoint, MEDIA_ADMIN_DOWNLOAD: hgDownloadEndpoint, MEDIA_ADMIN_DELETE: hgDeleteEndpoint, MEDIA_ADMIN_UNDO_DELETE: hgUndoEndpoint } },
+    "../../../api/hg_api_constants": { HGMANAGER_API: { MEDIA_ADMIN_INVENTORY: hgInventoryEndpoint, MEDIA_ADMIN_PREVIEW: hgPreviewEndpoint, MEDIA_ADMIN_AVATAR_PREVIEW: hgAvatarPreviewEndpoint, MEDIA_ADMIN_DOWNLOAD: hgDownloadEndpoint, MEDIA_ADMIN_DELETE: hgDeleteEndpoint, MEDIA_ADMIN_UNDO_DELETE: hgUndoEndpoint } },
     "../../../net_handle/hg_im_endpoint": hgLoadModule("../../../../net_handle/hg_im_endpoint.jsx", {}),
   });
   const sceneOptions = hgLoadModule("../../../../net_handle/hg_media_scene_options.jsx", {
@@ -61,7 +62,7 @@ function hgCreatePage(get, post, { hgDocument, onError } = {}) {
   page.hgMounted = true;
   page.context = { snapshot: {
     expires_at: new Date(Date.now() + 30_000).toISOString(),
-    grants: [HG_PERMISSIONS.MEDIA_ASSET_PREVIEW, HG_PERMISSIONS.MEDIA_ASSET_DELETE]
+    grants: [HG_PERMISSIONS.MEDIA_INVENTORY_READ, HG_PERMISSIONS.MEDIA_ASSET_PREVIEW, HG_PERMISSIONS.MEDIA_ASSET_DELETE]
       .map((permission) => ({ permission, scope_type: "global", scope_id: "" })),
   } };
   page.setState({ previewAvailable: true, deleteAvailable: true });
@@ -156,11 +157,30 @@ test("场景选项按接口分批，切换批次不清除已选场景；新旧�
 });
 
 test("表格始终显示操作：图片和视频显示预览，普通文件显示下载，旧资源禁用并说明原因", async () => {
-  const rows = [hgReadyImage, hgReadyVideo, hgReadyFile, { ...hgReadyFile, source: "legacy_im" }];
+  const hgOwnAvatar = {
+    source: "legacy_avatar", id: "12", kind: "image", purpose: "legacy_avatar", scene: "user_avatar",
+    status: "legacy:unverified", owned_by_me: true,
+    file_name: "hg_user_20260101120000012345678_000001_0123456789abcdef.webp",
+  };
+  const hgOtherAvatar = { ...hgOwnAvatar, id: "9", owned_by_me: false }; // 即使回包误带文件名，也不在页面展示。
+  const rows = [hgReadyImage, hgReadyVideo, hgReadyFile, { ...hgReadyFile, source: "legacy_im" }, hgOwnAvatar, hgOtherAvatar];
   const page = hgCreatePage(async () => ({ items: rows, next_cursor: "", preview_available: true, delete_available: true }));
   await page.loadInventory("", "", 0);
   const table = page.renderInventory().props.children[1].props;
   const action = table.columns.find((column) => column.key === "action");
+  const hgSource = table.columns.find((column) => column.dataIndex === "source");
+  const hgIdentifier = table.columns.find((column) => column.dataIndex === "id");
+  assert.equal(hgSource.render(hgOwnAvatar.source, hgOwnAvatar), "本人当前头像");
+  assert.equal(hgSource.render(hgOtherAvatar.source, hgOtherAvatar), "旧用户头像");
+  const [hgOwnID, hgFileNameNode] = hgIdentifier.render(hgOwnAvatar.id, hgOwnAvatar).props.children;
+  assert.equal(hgOwnID, hgOwnAvatar.id);
+  assert.equal(hgFileNameNode.type, "span");
+  assert.equal(hgFileNameNode.props.children, hgOwnAvatar.file_name);
+  assert.equal(hgIdentifier.render(hgOtherAvatar.id, hgOtherAvatar), hgOtherAvatar.id);
+  action.render(null, hgOwnAvatar).props.children[0].props.onClick();
+  const hgDetails = page.renderDetail().props.children[0].props.children;
+  const hgDetailIdentifier = hgDetails.find((field) => field.key === "id").props.children[1].props.children;
+  assert.equal(hgDetailIdentifier.props.children[1].props.children, hgOwnAvatar.file_name);
   assert.deepEqual(table.dataSource.map((item) => {
     const [detail, read, remove] = action.render(null, item).props.children;
     return [detail.props.children, read.props.children.props.children, read.props.children.props.disabled,
@@ -170,6 +190,8 @@ test("表格始终显示操作：图片和视频显示预览，普通文件显�
     ["详情", "预览", false, "删除", false],
     ["详情", "下载", false, "删除", false],
     ["详情", "下载", true, "删除", true],
+    ["详情", "预览", true, "删除", true],
+    ["详情", "预览", true, "删除", true],
   ]);
   for (const item of [
     { ...hgReadyFile, owned_by_me: false },
@@ -210,6 +232,77 @@ test("后端未启用媒体操作时，表格保留按钮，页面与详情说�
   remove.props.children.props.onClick();
   assert.equal(page.renderDelete(), null);
   assert.deepEqual(calls, [hgInventoryEndpoint]);
+});
+
+test("双权限可预览他人的站内头像，不依赖封存签名，关闭释放图片", async () => {
+  const hgAvatar = { source: "legacy_avatar", id: "9", kind: "image", purpose: "legacy_avatar", scene: "user_avatar", status: "legacy:unverified" };
+  const hgReadCalls = [];
+  const hgBlob = new Blob(["测试图片字节"], { type: "image/png" });
+  const page = hgCreatePage(async (url, params, options) => {
+    if (url === hgInventoryEndpoint) return {
+      items: [hgAvatar], next_cursor: "", avatar_preview_available: true, preview_available: false, delete_available: true,
+    };
+    hgReadCalls.push({ url, params, options });
+    return { blob: hgBlob, status: 200 };
+  });
+  await page.loadInventory("", "", 0, "user_avatar");
+  const [, hgRead, hgRemove] = page.renderActions(hgAvatar).props.children;
+  assert.equal(hgRead.props.children.props.disabled, false);
+  assert.equal(hgRemove.props.children.props.disabled, true);
+  assert.equal(page.canDownload({ ...hgAvatar, kind: "file" }), false);
+  assert.equal(hgReadCalls.length, 0);
+  await hgRead.props.children.props.onClick();
+  assert.equal(hgReadCalls.length, 1);
+  assert.equal(hgReadCalls[0].url, hgAvatarPreviewEndpoint);
+  assert.deepEqual(hgReadCalls[0].params, { avatar_id: "9" });
+  assert.equal(hgReadCalls[0].options.responseType, "bytes");
+  assert.equal(hgReadCalls[0].options.maxResponseBytes, 10 * 1024 * 1024);
+  const hgURL = page.state.preview.url;
+  assert.match(hgURL, /^blob:/);
+  assert.equal(page.renderPreview().props.title, "用户头像预览");
+  assert.equal(page.renderPreview().props.children.props.alt, "用户当前头像");
+  page.closePreview();
+  assert.equal(hgReadCalls[0].options.signal.aborted, true);
+  assert.equal(page.state.preview, null);
+  await assert.rejects(fetch(hgURL));
+
+  // 两项权限均由现有 IAM 预判；藏按钮之外，直接调用页面处理函数也不得发起请求。
+  const hgGrants = page.context.snapshot.grants;
+  const hgOldColumns = page.renderInventory().props.children[1].props.columns;
+  for (const hgPermission of [HG_PERMISSIONS.MEDIA_INVENTORY_READ, HG_PERMISSIONS.MEDIA_ASSET_PREVIEW]) {
+    page.context.snapshot.grants = hgGrants.filter((grant) => grant.permission !== hgPermission);
+    assert.notEqual(page.renderInventory().props.children[1].props.columns, hgOldColumns);
+    assert.equal(page.canPreview(hgAvatar), false);
+    assert.match(page.getReadUnavailableReason(hgAvatar), /media:inventory:read.*media:asset:preview/);
+    await page.handlePreview(hgAvatar);
+  }
+  assert.equal(hgReadCalls.length, 1);
+});
+
+test("头像缺失或外链提示无法读取，关闭后忽略迟到响应", async () => {
+  const hgAvatar = { source: "legacy_avatar", id: "9", kind: "image", purpose: "legacy_avatar", scene: "user_avatar" };
+  let hgFinish;
+  let hgSignal;
+  const page = hgCreatePage(async (url, _params, options) => {
+    if (url === hgInventoryEndpoint) return { items: [hgAvatar], next_cursor: "", avatar_preview_available: true };
+    if (!hgSignal) {
+      hgSignal = options.signal;
+      throw { status: 404, message: "文件不存在" };
+    }
+    hgSignal = options.signal;
+    return new Promise((resolve) => { hgFinish = resolve; });
+  });
+  await page.loadInventory("", "", 0, "user_avatar");
+  await page.handlePreview(hgAvatar);
+  assert.match(page.state.preview.error, /不存在或不可读.*外链头像不支持/);
+  assert.equal(page.hgAvatarPreviewURL, null);
+  const hgPending = page.handlePreview(hgAvatar);
+  page.closePreview();
+  assert.equal(hgSignal.aborted, true);
+  hgFinish({ blob: new Blob(["测试图片"], { type: "image/webp" }), status: 200 });
+  await hgPending;
+  assert.equal(page.state.preview, null);
+  assert.equal(page.hgAvatarPreviewURL, null);
 });
 
 test("点击文件下载时才申请签名，并交给浏览器下载，不打开预览", async () => {

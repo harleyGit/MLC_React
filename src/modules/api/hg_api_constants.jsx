@@ -268,6 +268,7 @@ export const HGMANAGER_API = {
   MEDIA_ASSET_DOWNLOAD: "/api/v1/media/assets/download", // 本人已审核低敏图片的短时读取授权
   MEDIA_ADMIN_INVENTORY: "/api/v1/media/admin/assets/list", // 需 media:inventory:read 的新旧媒体元数据游标盘点
   MEDIA_ADMIN_PREVIEW: "/api/v1/media/admin/assets/preview", // 额外需 media:asset:preview，只对合规封存资源签名
+  MEDIA_ADMIN_AVATAR_PREVIEW: "/api/v1/media/admin/avatars/preview", // 需盘点和预览权限；站内头像按记录 ID 返回图片字节
   MEDIA_ADMIN_DOWNLOAD: "/api/v1/media/admin/assets/download", // 额外需 media:asset:preview，只下载本人已审核且未绑定的合规附件
   MEDIA_ADMIN_DELETE: "/api/v1/media/admin/assets/delete", // 额外需 media:asset:delete，仅将单个新资源提交异步清理
   MEDIA_ADMIN_UNDO_DELETE: "/api/v1/media/admin/assets/delete/undo", // 使用相同删除权限，只撤销尚未到期的管理删除申请

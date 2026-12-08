@@ -9,8 +9,8 @@ class HGMediaInventoryPage extends Component {
       <section className={styles.fileListContainer}>
         <h2 className={styles.pageTitle}>全部媒体资源</h2>
         <p className={styles.pageDesc}>
-          可按文件场景和媒体种类组合筛选。用户头像、商品图片及类目图片的旧链路记录仅提供详情；
-          预览、下载及删除仍限符合权限和状态要求的新媒体。
+          可按文件场景和媒体种类组合筛选。选择「用户头像」可查看当前头像记录，本人上传的头像会显示文件名。
+          有预览权限的管理员可以查看站内头像。其他旧链路资源仅查看元数据，旧资源不支持管理端下载或删除。
         </p>
         <HGFileListPage />
       </section>

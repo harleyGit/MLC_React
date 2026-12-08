@@ -15,6 +15,8 @@ const hgOwnerPreviewPurposes = new Set([
 ]);
 // 新媒体音视频草稿允许原上传者尝试操作；业务引用、归属和审核状态由服务端判定。
 const hgDraftAVPurposes = new Set(["video_source", "comment_video", "chat_audio", "chat_video"]);
+const hgAvatarPreviewMaxBytes = 10 * 1024 * 1024; // 与旧头像上传上限一致；不接收无限响应体。
+const hgAvatarPreviewMIMEs = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]); // 仅接受 Go 返回的站内头像图片类别。
 
 /** 本人媒体操作：页面不能指定 owner、对象键或审核状态。 */
 export default class HGFileManagementVM {
@@ -107,6 +109,32 @@ export default class HGFileManagementVM {
   static canAdminDelete(asset) {
     return HGFileManagementVM.canAdminActOn(asset) &&
       (asset.status === "ready" || (asset.kind !== "file" && asset.status === "failed"));
+  }
+
+  /** 旧头像使用来源内数字 ID；不把本人标记当作授权，也不复用新媒体操作资格。 */
+  static canAdminPreviewAvatar(hgItem) {
+    return hgItem?.source === "legacy_avatar" && hgItem.kind === "image" &&
+      typeof hgItem.id === "string" && /^[1-9]\d{0,19}$/.test(hgItem.id) &&
+      (hgItem.id.length < 20 || hgItem.id <= "18446744073709551615");
+  }
+
+  /** 只向已签名的同站接口请求有界图片字节，不接受服务端或列表传入的外链。 */
+  static async getAdminAvatarPreview(hgItem, hgSignal) {
+    if (!HGFileManagementVM.canAdminPreviewAvatar(hgItem)) throw new Error("该头像记录不支持预览");
+    try {
+      const hgResult = await hgNet.get(HGMANAGER_API.MEDIA_ADMIN_AVATAR_PREVIEW, { avatar_id: hgItem.id }, {
+        signal: hgSignal, timeout: 12000, responseType: "bytes", maxResponseBytes: hgAvatarPreviewMaxBytes,
+      });
+      const hgBlob = hgResult?.blob; // 由共享请求层限量读取；界面仅在弹窗打开期间保留。
+      if (hgResult?.status !== 200 || !(hgBlob instanceof Blob) ||
+          !hgAvatarPreviewMIMEs.has(hgBlob.type) || hgBlob.size < 1 || hgBlob.size > hgAvatarPreviewMaxBytes) {
+        throw new Error("头像预览响应不是受支持的图片");
+      }
+      return hgBlob;
+    } catch (hgError) {
+      if (hgError?.status === 404) throw new Error("站内头像文件不存在或不可读，外链头像不支持预览。");
+      throw hgError;
+    }
   }
 
   /** 申请管理预览；只接受与列表 MIME 对应的短时受信地址。 */

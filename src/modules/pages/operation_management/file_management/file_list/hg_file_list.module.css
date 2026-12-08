@@ -52,6 +52,16 @@
   justify-content: center;
 }
 
+.avatarIdentifier {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.avatarFileName {
+  display: block;
+  color: var(--color-text-secondary);
+}
+
 .previewMedia {
   max-width: 100%;
   max-height: 70vh;
