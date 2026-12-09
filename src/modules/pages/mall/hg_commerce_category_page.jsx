@@ -18,6 +18,24 @@ const HG_CATEGORY_DEPTH_LABELS = {
   5: "五级",
 };
 
+/** 类目原图不存在或失效时，使用原来的 72×72 缺图占位；换地址时由 key 重置。 */
+class HGCategoryImage extends React.PureComponent {
+  state = { hgFailed: false }; // 只记录当前 URL 是否失败，不写回类目资料。
+
+  render() {
+    const { hgURL } = this.props; // 已正规化的类目图 URL；空字符串没有图片源。
+    if (hgURL && !this.state.hgFailed) {
+      return <img className={styles.editThumb} src={hgURL} alt="类目图片" loading="lazy"
+        onError={() => this.setState({ hgFailed: true })} />;
+    }
+    return (
+      <span className={styles.categoryImagePlaceholder} role="img" aria-label="类目图片不可用">
+        <HGIconPage type="image-broken" className={styles.categoryImagePlaceholderIcon} />
+      </span>
+    );
+  }
+}
+
 /**
  * 平台普通类目管理列表页（个人中心「商家中心 → 普通类目管理」子菜单内容）。
  * 职责：按父子关系展示平台普通类目；审核员可进入新建、编辑、删除和属性模板的独立页面。
@@ -247,26 +265,7 @@ export default class HGCommerceCategoryPage extends React.Component {
     {
       title: "类目图片",
       dataIndex: "imageURL",
-      render: (hgURL) =>
-        hgURL ? (
-          <img
-            className={styles.editThumb}
-            src={normalizeVideoCoverUrl(hgURL)}
-            alt="类目图片"
-            loading="lazy"
-          />
-        ) : (
-          <span
-            className={styles.categoryImagePlaceholder}
-            role="img"
-            aria-label="暂无类目图片"
-          >
-            <HGIconPage
-              type="image-broken"
-              className={styles.categoryImagePlaceholderIcon}
-            />
-          </span>
-        ),
+      render: (hgURL) => <HGCategoryImage key={hgURL || ""} hgURL={hgURL ? normalizeVideoCoverUrl(hgURL) : ""} />,
     },
     {
       title: "层级",

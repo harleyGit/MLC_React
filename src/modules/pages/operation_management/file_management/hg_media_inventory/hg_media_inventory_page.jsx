@@ -10,7 +10,8 @@ class HGMediaInventoryPage extends Component {
         <h2 className={styles.pageTitle}>全部媒体资源</h2>
         <p className={styles.pageDesc}>
           可按文件场景和媒体种类组合筛选。选择「用户头像」可查看当前头像记录，本人上传的头像会显示文件名。
-          有预览权限的管理员可以查看站内头像。其他旧链路资源仅查看元数据，旧资源不支持管理端下载或删除。
+          「引用状态」仅说明资源是否正被业务使用。符合权限、归属、状态和存储要求的记录可预约删除，即使已有引用。
+          预约后 15 分钟内可以撤销；到期先删除资产登记，再清理原文件。引用它的业务记录保留，媒体可能不可用。
         </p>
         <HGFileListPage />
       </section>

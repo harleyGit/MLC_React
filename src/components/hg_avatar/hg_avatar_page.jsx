@@ -48,6 +48,10 @@ class HGAvatarPage extends React.PureComponent {
     size: "default",
   };
 
+  state = {
+    hgFailedSrc: null, // 当前失败的地址；换成新的地址后照常加载图片。
+  };
+
   /**
    * 取名称展示字符：中文取首字，英文取首字母并大写。
    * @param {string} name 用户名称。
@@ -74,16 +78,18 @@ class HGAvatarPage extends React.PureComponent {
   };
 
   render() {
-    const { name = "", src, size = "default" } = this.props;
-    const rootClass = [
+    const { name = "", src, size = "default" } = this.props; // 展示名称、需要尝试的地址和头像尺寸。
+    const rootClass = [ // 图片和文字兜底共用同一尺寸。
       styles.avatar,
       SIZE_CLASS_MAP[size] || SIZE_CLASS_MAP.default,
     ]
       .filter(Boolean)
       .join(" ");
 
-    if (src) {
-      return <img className={rootClass} src={src} alt={name} />;
+    if (src && src !== this.state.hgFailedSrc) {
+      return <img key={src} className={rootClass} src={src} alt={name} onError={() => {
+        if (this.props.src === src) this.setState({ hgFailedSrc: src });
+      }} />;
     }
 
     return (

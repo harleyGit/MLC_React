@@ -270,6 +270,10 @@ export const HGMANAGER_API = {
   MEDIA_ADMIN_INVENTORY: "/api/v1/media/admin/assets/list", // 需 media:inventory:read 的新旧媒体元数据游标盘点
   MEDIA_ADMIN_PREVIEW: "/api/v1/media/admin/assets/preview", // 额外需 media:asset:preview，只对合规封存资源签名
   MEDIA_ADMIN_AVATAR_PREVIEW: "/api/v1/media/admin/avatars/preview", // 需盘点和预览权限；站内头像按记录 ID 返回图片字节
+  MEDIA_ADMIN_LEGACY_IMAGE_DELETE: "/api/v1/media/admin/legacy-images/delete", // 按来源与 ID 预约删除本人旧商城图。
+  MEDIA_ADMIN_LEGACY_IMAGE_UNDO: "/api/v1/media/admin/legacy-images/delete/undo", // 原商城权限与归属，按当前截止时间撤销。
+  MEDIA_ADMIN_LEGACY_IM_DELETE: "/api/v1/media/admin/legacy-im/delete", // 需专有存储，预约删除本人已封存旧附件。
+  MEDIA_ADMIN_LEGACY_IM_UNDO: "/api/v1/media/admin/legacy-im/delete/undo", // 本人附件撤销预约，不另授予预览或下载。
   MEDIA_ADMIN_DOWNLOAD: "/api/v1/media/admin/assets/download", // 额外需 media:asset:preview，只下载本人已审核且未绑定的合规附件
   MEDIA_ADMIN_DELETE: "/api/v1/media/admin/assets/delete", // 额外需 media:asset:delete，仅将单个新资源提交异步清理
   MEDIA_ADMIN_UNDO_DELETE: "/api/v1/media/admin/assets/delete/undo", // 使用相同删除权限，只撤销尚未到期的管理删除申请

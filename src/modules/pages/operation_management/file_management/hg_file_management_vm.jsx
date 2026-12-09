@@ -7,7 +7,10 @@ const hgUUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const hgInventorySceneCode = /^[a-z][a-z0-9_]{0,31}$/; // 与后端场景编码校验一致；盘点也接受有效的历史编码。
 const hgInventorySources = new Set([
   "new", "legacy_mall", "legacy_video", "legacy_avatar", "legacy_im", "legacy_commerce", "legacy_commerce_category",
-]); // 只有新媒体可获准下载或删除；站内头像另有只读预览。
+]); // 旧来源不开放下载；站内头像预览和少量旧图清理有独立规则。
+const hgLegacyShopImages = new Set(["legacy_mall", "legacy_commerce", "legacy_commerce_category"]); // 与本地旧图清理的来源白名单一致。
+const hgInventoryNumericID = (value) => typeof value === "string" &&
+  /^[1-9]\d{0,19}$/.test(value) && (value.length < 20 || value <= "18446744073709551615"); // 规范的 uint64 主键字符串。
 // 与后端本人低敏图片用途一致；仅用于展示入口，最终仍由后端重新核验。
 const hgOwnerPreviewPurposes = new Set([
   "user_avatar", "user_cover", "product_main", "product_detail", "product_sku",
@@ -94,7 +97,7 @@ export default class HGFileManagementVM {
       asset.mime_type.startsWith("image/") && hgOwnerPreviewPurposes.has(asset.purpose);
   }
 
-  /** 预判操作入口，绝不等价于服务端授权；旧来源统一仅展示详情。 */
+  /** 预判新媒体操作入口，绝不等价于服务端授权；旧头像另有只读预览。 */
   static canAdminActOn(asset) {
     return asset?.source === "new" && hgUUID.test(asset.id) &&
       (asset.kind === "file"
@@ -105,24 +108,50 @@ export default class HGFileManagementVM {
         : hgOwnerPreviewPurposes.has(asset.purpose) || asset.owned_by_me === true && hgDraftAVPurposes.has(asset.purpose));
   }
 
-  /** 普通文件仅对已审核资源提供删除入口；图片和音视频保留失败资源清理。 */
+  /** 区分已经预约和尚可申请的记录；有业务引用不改变原权限与审核条件。 */
+  static isDeletionPending(hgAsset) {
+    return hgAsset?.deletion_pending === true || hgAsset?.status === "deleting";
+  }
+
+  /** 普通文件仅对已审核资源开放；图片和音视频也可申请删除审核失败的文件。 */
   static canAdminDelete(asset) {
     return HGFileManagementVM.canAdminActOn(asset) &&
+      !HGFileManagementVM.isDeletionPending(asset) &&
       (asset.status === "ready" || (asset.kind !== "file" && asset.status === "failed"));
+  }
+
+  /** 只区分已实现清理的旧商城图片来源，不能据此认定可操作。 */
+  static isLegacyShopImage(hgAsset) {
+    return hgLegacyShopImages.has(hgAsset?.source) && hgAsset.kind === "image";
+  }
+
+  /** 仅本人已完成上传且没被其他清理领取的旧图片；后端按权威行复查。 */
+  static canAdminDeleteLegacyImage(hgAsset) {
+    return HGFileManagementVM.isLegacyShopImage(hgAsset) && hgInventoryNumericID(hgAsset.id) &&
+      hgAsset.owned_by_me === true && !HGFileManagementVM.isDeletionPending(hgAsset) &&
+      (["legacy:1", "legacy:2"].includes(hgAsset.status) ||
+        hgAsset.source === "legacy_mall" && hgAsset.status === "legacy:4");
+  }
+
+  /** 只对本人已封存、且直传及审核已结束的旧附件开放。 */
+  static canAdminDeleteLegacyIM(hgAsset) {
+    return hgAsset?.source === "legacy_im" && typeof hgAsset.id === "string" &&
+      /^[0-9A-F]{32}$/.test(hgAsset.id) && hgAsset.owned_by_me === true &&
+      !HGFileManagementVM.isDeletionPending(hgAsset) && hgAsset.legacy_im_cleanup_ready === true &&
+      ["legacy:ready", "legacy:deleted"].includes(hgAsset.status);
   }
 
   /** 旧头像使用来源内数字 ID；不把本人标记当作授权，也不复用新媒体操作资格。 */
   static canAdminPreviewAvatar(hgItem) {
     return hgItem?.source === "legacy_avatar" && hgItem.kind === "image" &&
-      typeof hgItem.id === "string" && /^[1-9]\d{0,19}$/.test(hgItem.id) &&
-      (hgItem.id.length < 20 || hgItem.id <= "18446744073709551615");
+      hgInventoryNumericID(hgItem.id);
   }
 
   /**
-   * 复核当前登录账号的头像预览权限，不修改 IAM 展示缓存或授权。
+   * 读取当前登录账号的权限快照，供盘点复核读取、删除和撤销操作，不修改 IAM 展示缓存。
    * @param {AbortSignal} hgSignal 当前列表请求的信号；离页或切换筛选时取消。
    */
-  static getAvatarPreviewAccess(hgSignal) {
+  static getInventoryActionAccess(hgSignal) {
     return hgNet.get(HGMANAGER_API.IAM_ME_ACCESS, {}, {
       signal: hgSignal, headers: { "Cache-Control": "no-store" },
     });
@@ -174,27 +203,54 @@ export default class HGFileManagementVM {
     return hgIMEndpoint(result.download_url, false);
   }
 
-  /** 只提交新媒体 UUID，不由前端传文件路径。返回状态不是物理删除完成承诺。 */
+  /** 只预约来源内单个资源；schedule_only 让尚未升级的服务器拒绝旧同步删除。 */
   static async requestAdminDelete(asset) {
+    if (HGFileManagementVM.isLegacyShopImage(asset) || asset?.source === "legacy_im") {
+      const hgIM = asset.source === "legacy_im"; // 私有附件和商城图片按来源走各自清理入口。
+      const hgEligible = hgIM ? HGFileManagementVM.canAdminDeleteLegacyIM(asset) : HGFileManagementVM.canAdminDeleteLegacyImage(asset);
+      if (!hgEligible) throw new Error("该旧资源当前不支持删除");
+      const hgResult = await hgNet.post(hgIM ? HGMANAGER_API.MEDIA_ADMIN_LEGACY_IM_DELETE : HGMANAGER_API.MEDIA_ADMIN_LEGACY_IMAGE_DELETE,
+        { id: asset.id, ...(hgIM ? {} : { source: asset.source }), schedule_only: true }, { timeout: 12000 });
+      if (hgResult?.source !== asset.source || hgResult.id !== asset.id || hgResult.status !== "deleting") {
+        throw new Error("未能确认旧资源删除预约，请刷新列表核对");
+      }
+      return hgResult;
+    }
     if (!HGFileManagementVM.canAdminDelete(asset)) {
       throw new Error("该资源当前不支持删除");
     }
-    const result = await hgNet.post(HGMANAGER_API.MEDIA_ADMIN_DELETE, { asset_id: asset.id }, { timeout: 12000 });
+    const result = await hgNet.post(HGMANAGER_API.MEDIA_ADMIN_DELETE, { asset_id: asset.id, schedule_only: true }, { timeout: 12000 });
     if (result?.asset_id !== asset.id || !["deleting", "deleted"].includes(result.status)) {
       throw new Error("未能确认删除结果，请重新进入列表核对资源状态");
     }
     return result;
   }
 
-  /** 仅服务端给出撤销截止时允许操作；旧来源和自动清理没有该字段。 */
+  /** 新旧管理预约均使用服务端截止时间；不把自动清理或其他人的旧资源识别为可撤销。 */
   static canUndoAdminDelete(asset, now = Date.now()) {
-    return HGFileManagementVM.canAdminActOn(asset) && asset.status === "deleting" &&
+    if (!HGFileManagementVM.isDeletionPending(asset)) return false;
+    const hgLegacyOwn = asset.owned_by_me === true &&
+      (HGFileManagementVM.isLegacyShopImage(asset) && hgInventoryNumericID(asset.id) ||
+        asset.source === "legacy_im" && /^[0-9A-F]{32}$/.test(asset.id)); // 仅原上传者可撤销旧资源。
+    return (hgLegacyOwn || HGFileManagementVM.canAdminActOn(asset)) &&
       Number.isSafeInteger(asset.undo_until_ms) && asset.undo_until_ms > now;
   }
 
   /** 截止时间由服务端签发给当前删除申请；后端仍使用数据库时间复核。 */
   static async undoAdminDelete(asset, signal) {
     if (!HGFileManagementVM.canUndoAdminDelete(asset)) throw new Error("撤销期限已过或资源不可撤销");
+    if (asset.source !== "new") {
+      const hgIM = asset.source === "legacy_im"; // 沿各来源原授权入口撤销，不能跨来源。
+      const hgResult = await hgNet.post(
+        hgIM ? HGMANAGER_API.MEDIA_ADMIN_LEGACY_IM_UNDO : HGMANAGER_API.MEDIA_ADMIN_LEGACY_IMAGE_UNDO,
+        { id: asset.id, ...(hgIM ? {} : { source: asset.source }), undo_until_ms: asset.undo_until_ms },
+        { signal, timeout: 12000 }
+      );
+      if (hgResult?.source !== asset.source || hgResult.id !== asset.id || hgResult.status !== "restored") {
+        throw new Error("未能确认旧资源撤销结果，请刷新列表核对");
+      }
+      return hgResult;
+    }
     const result = await hgNet.post(HGMANAGER_API.MEDIA_ADMIN_UNDO_DELETE,
       { asset_id: asset.id, undo_until_ms: asset.undo_until_ms }, { signal, timeout: 12000 });
     if (result?.asset_id !== asset.id || !["ready", "failed"].includes(result.status)) {

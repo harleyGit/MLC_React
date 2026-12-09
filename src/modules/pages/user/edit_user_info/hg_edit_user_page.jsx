@@ -362,9 +362,15 @@ class HGEditUserPage extends React.Component {
                 src={avatarPreviewUrl}
                 alt="当前头像"
                 className={styles.avatarPreviewImg}
+                onError={() => {
+                  // 只取消失效的本地预览，不更新资料，也不覆盖更新后的头像。
+                  this.setState((hgState) =>
+                    hgState.avatarPreviewUrl === avatarPreviewUrl ? { avatarPreviewUrl: "" } : null
+                  );
+                }}
               />
             ) : (
-              <span className={styles.avatarPlaceholder}>未上传头像</span>
+              <span className={styles.avatarPlaceholder}>暂无可显示头像</span>
             )}
           </div>
           <div className={styles.avatarAction}>

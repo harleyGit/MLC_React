@@ -137,7 +137,7 @@ export default class HGIMMediaPreview extends React.Component {
     if (!hgManual && this.props.cache?.hgIsDenied(hgMediaID)) {
       if (this.hgMounted)
         this.setState({
-          hgError: "无权读取此附件：请确认审核状态、撤销状态及当前会话权限",
+          hgError: "附件不可用：可能已撤销、删除或当前无读取权限",
         });
       return "";
     }
@@ -183,7 +183,7 @@ export default class HGIMMediaPreview extends React.Component {
             hgError?.name === "AbortError"
               ? "下载已取消"
               : hgError?.status === 403
-              ? "无权读取此附件：请确认审核状态、撤销状态及当前会话权限"
+              ? "附件不可用：可能已撤销、删除或当前无读取权限"
               : "读取失败：请检查网络与媒体审核状态",
         });
       return "";

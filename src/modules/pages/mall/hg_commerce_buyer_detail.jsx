@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
-import HGIconPage from "../../../components/hg_icon/hg_icon_page";
+import HGAdaptiveImage from "../../../components/hg_image/hg_adaptive_image.jsx";
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import HGCommerceVM from "./hg_commerce_vm.js";
 import HGCommerceSKUSelector from "./hg_commerce_sku_selector.jsx";
@@ -90,8 +90,11 @@ export default class HGCommerceBuyerDetail extends React.Component {
     const hgImages = hgProduct.imageURLs || []; // 已审核的商品图片，首图默认。
     const hgCover = this.state.hgCover || hgSKU?.imageURL || hgImages[0]; // 选图仅影响查看，切换规格时优先新 SKU 专图。
     return <section className={`${styles.surface} ${styles.stack}`} aria-label="商品相册">
-      {hgCover ? <img className={styles.detailCover} src={normalizeVideoCoverUrl(hgCover)} alt={`${hgProduct.title} 展示图`} /> : <div className={`${styles.detailCover} ${styles.placeholder}`} role="img" aria-label="暂无商品图片"><HGIconPage type="image-broken" /></div>}
-      {!!hgImages.length && <div className={styles.thumbnailBar}>{hgImages.map((hgImage, hgIndex) => <button className={styles.chip} type="button" key={hgImage} aria-label={`查看图片 ${hgIndex + 1}`} aria-pressed={hgCover === hgImage} onClick={() => this.setState({ hgCover: hgImage })}><img alt="" src={normalizeVideoCoverUrl(hgImage)} /></button>)}</div>}
+      <HGAdaptiveImage image={hgCover ? { url: normalizeVideoCoverUrl(hgCover), fit: "contain" } : null}
+        alt={`${hgProduct.title} 展示图`} placeholderLabel="商品图片不可用" priority />
+      {!!hgImages.length && <div className={styles.thumbnailBar}>{hgImages.map((hgImage, hgIndex) => <button className={styles.chip} type="button" key={hgImage} aria-label={`查看图片 ${hgIndex + 1}`} aria-pressed={hgCover === hgImage} onClick={() => this.setState({ hgCover: hgImage })}>
+        <div className={styles.galleryThumbnail}><HGAdaptiveImage image={{ url: normalizeVideoCoverUrl(hgImage), fit: "contain" }} alt="" placeholderLabel="缩略图不可用" /></div>
+      </button>)}</div>}
     </section>;
   }
 
@@ -132,8 +135,9 @@ export default class HGCommerceBuyerDetail extends React.Component {
       <h2>商品详情</h2>
       <p className={styles.description}>{hgProduct.description || "商家暂未填写商品详情。"}</p>
       {!!hgProduct.attributeDisplay?.length && <dl className={styles.parameters}>{hgProduct.attributeDisplay.map((hgAttr) => <div key={hgAttr.name}><dt>{hgAttr.name}</dt>
-        <dd>{hgAttr.media ? hgAttr.values.map((hgURL) => <img key={hgURL} className={styles.attributeImage}
-          src={normalizeVideoCoverUrl(hgURL)} alt={hgAttr.name} loading="lazy" />) : <>{hgAttr.values.join("、")}{hgAttr.unit ? ` ${hgAttr.unit}` : ""}</>}</dd></div>)}</dl>}
+        <dd>{hgAttr.media ? hgAttr.values.map((hgURL) => <div key={hgURL} className={styles.attributeImage}>
+          <HGAdaptiveImage image={{ url: normalizeVideoCoverUrl(hgURL), fit: "contain" }} alt={hgAttr.name} placeholderLabel="属性图片不可用" />
+        </div>) : <>{hgAttr.values.join("、")}{hgAttr.unit ? ` ${hgAttr.unit}` : ""}</>}</dd></div>)}</dl>}
     </section>;
   }
 

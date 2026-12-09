@@ -36,7 +36,7 @@ const hgSourceLabels = {
   legacy_im: "旧 IM 私有附件",
   legacy_commerce: "人民币商品图片",
   legacy_commerce_category: "商城类目图片",
-}; // 旧来源默认仅展示元数据；仅站内头像另有预览入口，不开放下载或删除。
+}; // 旧来源不开放下载；站内头像预览与旧图、附件预约分别授权。
 
 const hgInventorySceneLabels = {
   user_avatar: "用户头像",
@@ -49,11 +49,22 @@ const hgInventorySceneLabels = {
   chat_file: "聊天附件",
 }; // 旧资产仍可盘点，不能因这些用途未注册或已停用上传就从筛选项中移除。
 
+const hgLegacyImagePermissions = [
+  HG_PERMISSIONS.MEDIA_ASSET_DELETE, HG_PERMISSIONS.MALL_REVIEW, HG_PERMISSIONS.PRODUCT_CREATE,
+]; // 仍需全局盘点权限，旧商城图另外校验商城权限和本人归属。
+
+/** 引用状态与删除资格分开；旧服务没返回状态时不猜测。 */
+const hgReferenceLabel = (hgStatus) =>
+  hgStatus === "unreferenced" ? "未引用" : hgStatus === "referenced" ? "已引用" : "无法确认";
+
 /** 只把服务端标记的本人资料头像当成「本人当前头像」；该标记不影响媒体权限。 */
 const hgIsOwnProfileAvatar = (item) =>
   item.source === "legacy_avatar" && item.owned_by_me === true;
 
-/** 独立盘点页；站内当前头像可单独预览，其他旧来源仅查看元数据。 */
+/** 旧表可有相同数字 ID，操作状态必须与来源一起绑定。 */
+const hgInventoryRowKey = (hgItem) => `${hgItem.source}:${hgItem.id}`;
+
+/** 独立盘点页；同时展示引用和预约，两个状态互不覆盖。 */
 class HGFileListPage extends Component {
   static contextType = HGIAMContext; // 控制操作入口；最终由后端逐请求重新授权。
 
@@ -75,14 +86,16 @@ class HGFileListPage extends Component {
     preview: null, // 当前弹窗的数据；null 表示关闭，签名或临时 Blob URL 只保留在打开的弹窗中。
     downloadingId: null, // 正在申请下载地址的文件 UUID；null 表示空闲，不追踪浏览器下载进度。
     detail: null, // 正在查看的记录元数据；null 表示详情弹窗关闭。
-    deleteTarget: null, // 待二次确认的单个新资源；null 表示未选择。
+    deleteTarget: null, // 待二次确认的单个资源；null 表示未选择。
     deleting: false, // 正在提交删除，禁止翻页、退出确认弹窗或重复提交。
     deleteError: "", // 删除失败提示；空字符串表示尚无错误。
-    undoingId: null, // 正在撤销的资源 UUID；null 表示未发起撤销。
+    undoingId: null, // 正在撤销的复合行键；null 表示未发起撤销。
     previewAvailable: false, // 后端启用封存读签名，供预览和下载；仍须检查独立授权及记录状态。
     avatarPreviewAvailable: false, // 后端注册站内头像预览入口；不依赖封存读签名。
-    hgAvatarAccess: null, // 当前展示快照的复核结果；null 未核验，status 为 loading/allowed/denied/error。
+    hgInventoryAccess: null, // 当前展示快照的操作复核；null 未核验，status 为 loading/ready/error。
     deleteAvailable: false, // 后端启用异步清理；仍须检查独立授权及记录状态。
+    hgLegacyImageDeleteAvailable: false, // 仅表示后端已启用商城旧图清理，不替代单行资格和身份。
+    hgLegacyIMDeleteAvailable: false, // 仅表示后端已配置独立 IM 清理存储；下载仍不可用。
   };
   hgMounted = false; // 页面卸载后停止状态更新。
   hgRequest = 0; // 最新列表请求序号，避免旧响应覆盖新筛选。
@@ -166,7 +179,7 @@ class HGFileListPage extends Component {
     this.hgDownloadAbort = null;
     this.hgAbort?.abort();
     this.hgAbort = new AbortController();
-    const hgSignal = this.hgAbort.signal; // 列表和头像预览权限复核共享离页或切换筛选的取消信号。
+    const hgSignal = this.hgAbort.signal; // 列表和操作权限复核共享离页或切换筛选的取消信号。
     const request = ++this.hgRequest; // 只接收本次请求的结果和错误。
     this.setState((state) => {
       const continuing =
@@ -205,13 +218,10 @@ class HGFileListPage extends Component {
           previewAvailable: result.preview_available === true,
           avatarPreviewAvailable: result.avatar_preview_available === true,
           deleteAvailable: result.delete_available === true,
+          hgLegacyImageDeleteAvailable: result.legacy_image_delete_available === true,
+          hgLegacyIMDeleteAvailable: result.legacy_im_delete_available === true,
         });
-        if (
-          result.avatar_preview_available === true &&
-          result.items.some(HGFileManagementVM.canAdminPreviewAvatar)
-        ) {
-          void this.hgCheckAvatarAccess(hgSignal);
-        }
+        void this.hgCheckInventoryAccess(result, hgSignal);
       }
     } catch (error) {
       if (
@@ -230,7 +240,7 @@ class HGFileListPage extends Component {
   /** 主动刷新时也可重试权限复核；翻页复用同一快照已完成的结果。 */
   handleRefreshInventory = () => {
     const { kind, purpose } = this.state; // 保留当前种类和场景，重新查询第一页。
-    this.setState({ hgAvatarAccess: null }, () =>
+    this.setState({ hgInventoryAccess: null }, () =>
       this.loadInventory(kind, "", 0, purpose)
     );
   };
@@ -277,25 +287,58 @@ class HGFileListPage extends Component {
   canUsePermission = (permission) =>
     hgEvaluateAccess(this.context?.snapshot, { permission }).allowed;
 
+  /** 只有当前页存在可操作记录、后端已启用入口且缓存缺相应授权时才补查。 */
+  hgNeedsInventoryAccess = (hgPage) => {
+    const hgCheckRead =
+      (hgPage.preview_available === true || hgPage.avatar_preview_available === true) &&
+      !this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_PREVIEW); // 新媒体读取与只读头像使用相同的 IAM 权限。
+    const hgCheckDelete =
+      hgPage.delete_available === true &&
+      !this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_DELETE); // 新媒体删除或撤销均需当前账号有效权限。
+    const hgCheckLegacy = hgLegacyImagePermissions.some((permission) => !this.canUsePermission(permission)); // 关停存储后仍允许撤销。
+    const hgCheckIM = !this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_DELETE); // 私有附件清理仍需独立删除授权。
+    if (!hgCheckRead && !hgCheckDelete && !hgCheckLegacy && !hgCheckIM) return false;
+    return hgPage.items.some(
+      (hgItem) =>
+        (hgCheckRead &&
+          ((hgPage.avatar_preview_available === true &&
+            HGFileManagementVM.canAdminPreviewAvatar(hgItem)) ||
+            (hgPage.preview_available === true &&
+              hgItem.status === "ready" &&
+              HGFileManagementVM.canAdminActOn(hgItem)))) ||
+        (hgCheckDelete && hgItem.source === "new" &&
+          (HGFileManagementVM.canAdminDelete(hgItem) ||
+            HGFileManagementVM.canUndoAdminDelete(hgItem))) ||
+        (hgCheckLegacy && HGFileManagementVM.isLegacyShopImage(hgItem) &&
+          (HGFileManagementVM.canUndoAdminDelete(hgItem) ||
+            hgPage.legacy_image_delete_available === true && HGFileManagementVM.canAdminDeleteLegacyImage(hgItem))) ||
+        (hgCheckIM && hgItem.source === "legacy_im" &&
+          (HGFileManagementVM.canUndoAdminDelete(hgItem) ||
+            hgPage.legacy_im_delete_available === true && HGFileManagementVM.canAdminDeleteLegacyIM(hgItem)))
+    );
+  };
+
   /**
-   * 仅在缓存缺少预览权时复核，不刷新整个 IAM 页面树。
-   * @param {AbortSignal} hgSignal 与触发复核的列表请求共用，忽略切换账号或离页后的响应。
+   * 复核当前页的操作权限，不刷新整个 IAM 页面树。
+   * @param {Object} hgPage 本次返回的盘点列表及后端能力标记。
+   * @param {AbortSignal} hgSignal 与列表请求共用，忽略切换账号或离页后的响应。
    */
-  hgCheckAvatarAccess = async (hgSignal) => {
+  hgCheckInventoryAccess = async (hgPage, hgSignal) => {
     const hgCached = this.context?.snapshot; // 仅用于绑定当前账号与授权快照，不以角色名称放行。
-    const hgCheck = this.state.hgAvatarAccess; // 已完成的检查只复用于同一个展示快照。
+    const hgCheck = this.state.hgInventoryAccess; // 已完成的检查只复用于同一个展示快照。
     if (
       !hgCached?.user_id ||
       !this.canUsePermission(HG_PERMISSIONS.MEDIA_INVENTORY_READ) ||
-      this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_PREVIEW) ||
-      (hgCheck?.snapshot === hgCached && hgCheck.status !== "loading")
+      (hgCheck?.snapshot === hgCached &&
+        (hgCheck.status === "error" || hgCheck.expiresAt > Date.now())) ||
+      !this.hgNeedsInventoryAccess(hgPage)
     )
       return;
     const hgIsCurrent = () =>
       this.hgMounted && !hgSignal.aborted && this.context?.snapshot === hgCached;
-    this.setState({ hgAvatarAccess: { snapshot: hgCached, status: "loading" } });
+    this.setState({ hgInventoryAccess: { snapshot: hgCached, status: "loading" } });
     try {
-      const hgFresh = await HGFileManagementVM.getAvatarPreviewAccess(hgSignal); // 后端当前登录人的权威投影。
+      const hgFresh = await HGFileManagementVM.getInventoryActionAccess(hgSignal); // 后端当前登录人的权威投影。
       if (!hgIsCurrent()) return;
       const hgExpiresAt = Date.parse(hgFresh?.expires_at); // 复核只在权威快照有效期内可用，单位毫秒。
       if (
@@ -306,22 +349,49 @@ class HGFileListPage extends Component {
         !Number.isFinite(hgExpiresAt) ||
         hgExpiresAt <= Date.now()
       ) {
-        throw new Error("无法确认当前账号的头像预览权限");
+        throw new Error("无法确认当前账号的媒体操作权限");
       }
-      const hgAllowed = [
-        HG_PERMISSIONS.MEDIA_INVENTORY_READ,
+      const hgHasInventory = hgEvaluateAccess(hgFresh, {
+        permission: HG_PERMISSIONS.MEDIA_INVENTORY_READ,
+      }).allowed; // 所有操作仍要求全局盘点权限。
+      const hgGranted = [
         HG_PERMISSIONS.MEDIA_ASSET_PREVIEW,
-      ].every((permission) => hgEvaluateAccess(hgFresh, { permission }).allowed); // 两项都须为全局有效授权。
+        ...hgLegacyImagePermissions,
+      ].filter((permission) =>
+        hgHasInventory && hgEvaluateAccess(hgFresh, { permission }).allowed
+      ); // 仅保留盘点页关心的有效操作权限。
       this.setState({
-        hgAvatarAccess: {
+        hgInventoryAccess: {
           snapshot: hgCached,
-          status: hgAllowed ? "allowed" : "denied",
+          status: "ready",
+          granted: hgGranted,
           expiresAt: hgExpiresAt,
         },
       });
     } catch {
-      if (hgIsCurrent()) this.setState({ hgAvatarAccess: { snapshot: hgCached, status: "error" } });
+      if (hgIsCurrent())
+        this.setState({ hgInventoryAccess: { snapshot: hgCached, status: "error" } });
     }
+  };
+
+  /**
+   * 只用于按钮预判；最终仍由操作接口按活动管理员、全局权限和资源资格逐次裁决。
+   * @param {string} hgPermission 预览或删除所需的操作权限码。
+   * @param {string} hgMissingReason 未获授权时的提示；空返回值才表示按钮可用。
+   */
+  getInventoryPermissionUnavailableReason = (hgPermission, hgMissingReason) => {
+    if (!this.canUsePermission(HG_PERMISSIONS.MEDIA_INVENTORY_READ))
+      return hgMissingReason;
+    const hgCheck = this.state.hgInventoryAccess; // 不接受上一个账号或授权快照的复核结果。
+    const hgUseCheck = hgCheck && hgCheck.snapshot === this.context?.snapshot; // 当前账号的展示快照未换代时才复用。
+    if (hgUseCheck && hgCheck.status === "ready" && hgCheck.expiresAt > Date.now())
+      return hgCheck.granted.includes(hgPermission) ? "" : hgMissingReason;
+    if (this.canUsePermission(hgPermission)) return "";
+    if (hgUseCheck && hgCheck.status === "loading")
+      return "正在核验媒体操作权限。";
+    if (hgUseCheck && hgCheck.status === "error")
+      return "暂时无法核验媒体操作权限，请刷新列表重试。";
+    return hgMissingReason;
   };
 
   /** 返回预览或下载的禁用原因；不传行时只检查环境和权限。空字符串表示可发起请求。 */
@@ -331,46 +401,75 @@ class HGFileListPage extends Component {
         return "当前后端未启用站内头像预览。";
       if (!HGFileManagementVM.canAdminPreviewAvatar(item))
         return "该头像记录不支持预览。";
-      if (this.canUsePermission(HG_PERMISSIONS.MEDIA_INVENTORY_READ)) {
-        if (this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_PREVIEW)) return "";
-        const hgCheck = this.state.hgAvatarAccess; // 不接受上一个账号或授权快照的复核结果。
-        if (hgCheck && hgCheck.snapshot === this.context?.snapshot) {
-          if (hgCheck.status === "allowed" && hgCheck.expiresAt > Date.now())
-            return "";
-          if (hgCheck.status === "loading") return "正在核验头像预览权限。";
-          if (hgCheck.status === "error")
-            return "暂时无法核验头像预览权限，请刷新列表重试。";
-        }
-      }
-      return "头像预览需要媒体盘点及预览权限（media:inventory:read、media:asset:preview）。";
+      return this.getInventoryPermissionUnavailableReason(
+        HG_PERMISSIONS.MEDIA_ASSET_PREVIEW,
+        "头像预览需要媒体盘点及预览权限（media:inventory:read、media:asset:preview）。"
+      );
     }
     if (item && item.source !== "new") return "旧链路资源仅可查看详情。";
     if (!this.state.previewAvailable)
       return this.state.avatarPreviewAvailable
         ? "当前环境未启用新媒体预览或下载。"
         : "当前环境未启用媒体读取，无法预览或下载。";
-    if (!this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_PREVIEW)) {
-      return "缺少预览或下载权限（media:asset:preview）。";
-    }
-    if (!item) return "";
+    const hgPermissionReason = this.getInventoryPermissionUnavailableReason(
+      HG_PERMISSIONS.MEDIA_ASSET_PREVIEW,
+      "缺少预览或下载权限（media:asset:preview）。"
+    ); // 预览与下载共用读取权限，旧来源和未审核状态另行限制。
+    if (hgPermissionReason || !item) return hgPermissionReason;
     if (item.status !== "ready") return "资源未处于已审核可用状态。";
     if (!HGFileManagementVM.canAdminActOn(item)) {
       return "该资源的用途或归属不符合预览或下载条件。";
     }
+    if (item.kind !== "image" && item.reference_status === "referenced") {
+      return "该资源已被引用，请在原业务中读取。";
+    }
     return "";
   };
 
-  /** 返回删除的禁用原因；是否有业务引用、是否处于保护期仍由服务端判定。 */
-  getDeleteUnavailableReason = (item) => {
-    if (item?.source === "legacy_avatar") return "旧头像不支持管理端删除。";
-    if (item && item.source !== "new") return "旧链路资源仅可查看详情。";
+  /** 预约/撤销沿用各来源权限；引用状态只作提示，不作为预约前置条件。 */
+  getDeleteUnavailableReason = (item, hgUndo = false) => {
+    if (!hgUndo && HGFileManagementVM.isDeletionPending(item))
+      return item.undo_until_ms > Date.now()
+        ? "已预约删除，可在截止时间前撤销。"
+        : "撤销窗口已结束，等待后台清理。";
+    if (item?.source === "legacy_avatar")
+      return "旧头像没有独立的盘点资产登记。请在用户资料中更换；已登记归属的旧原图会自动回收。";
+    if (item?.source === "legacy_im") {
+      if (item.owned_by_me !== true) return "旧附件仅可由原上传者预约或撤销。";
+      if (!hgUndo && !HGFileManagementVM.canAdminDeleteLegacyIM(item))
+        return "旧附件须已封存，且上传授权与审核均已结束。";
+      if (!hgUndo && !this.state.hgLegacyIMDeleteAvailable) return "当前环境未配置旧 IM 原文件清理。";
+      return this.getInventoryPermissionUnavailableReason(
+        HG_PERMISSIONS.MEDIA_ASSET_DELETE, "缺少删除权限（media:asset:delete）。"
+      );
+    }
+    if (item && item.source !== "new") return this.hgLegacyImageDeleteReason(item, hgUndo);
     if (!this.state.deleteAvailable)
       return "当前环境未启用媒体清理，无法删除。";
-    if (!this.canUsePermission(HG_PERMISSIONS.MEDIA_ASSET_DELETE)) {
-      return "缺少删除权限（media:asset:delete）。";
-    }
-    if (item && !HGFileManagementVM.canAdminDelete(item)) {
+    const hgPermissionReason = this.getInventoryPermissionUnavailableReason(
+      HG_PERMISSIONS.MEDIA_ASSET_DELETE,
+      "缺少删除权限（media:asset:delete）。"
+    ); // 删除和撤销共用操作权限，与读取授权独立。
+    if (hgPermissionReason) return hgPermissionReason;
+    if (item && !hgUndo && !HGFileManagementVM.canAdminDelete(item)) {
       return "该资源的用途、归属或审核状态不符合删除条件。";
+    }
+    return "";
+  };
+
+  /** 旧商城图删除不复用新媒体的能力位，也不允许清理私有附件或不明来源。 */
+  hgLegacyImageDeleteReason = (hgItem, hgUndo) => {
+    if (!HGFileManagementVM.isLegacyShopImage(hgItem)) {
+      return "该旧资源来源尚未接入原文件清理。";
+    }
+    if (hgItem.owned_by_me !== true) return "旧链路商城图片仅可由原上传者预约或撤销。";
+    if (!hgUndo && !this.state.hgLegacyImageDeleteAvailable) return "当前环境未启用旧商城图片清理。";
+    if (!hgUndo && !HGFileManagementVM.canAdminDeleteLegacyImage(hgItem)) return "图片还在上传、已进入其他清理流程或状态不允许预约。";
+    for (const hgPermission of hgLegacyImagePermissions) {
+      const hgReason = this.getInventoryPermissionUnavailableReason(
+        hgPermission, `缺少旧图片清理所需权限（${hgPermission}）。`
+      ); // 沿用独立删除和原业务权限，不以超级管理员名称放行。
+      if (hgReason) return hgReason;
     }
     return "";
   };
@@ -483,17 +582,14 @@ class HGFileListPage extends Component {
     try {
       const result = await HGFileManagementVM.requestAdminDelete(deleteTarget);
       if (!this.hgMounted) return;
+      const hgKey = hgInventoryRowKey(deleteTarget); // 同来源同 ID 才能修改该行，预约期间保留原业务状态。
       this.setState(({ items }) => ({
         deleteTarget: null,
-        items: items.map((item) =>
-          item.source === "new" && item.id === result.asset_id
-            ? {
-                ...item,
-                status: result.status,
-                undo_until_ms: result.undo_until_ms,
-              }
-            : item
-        ),
+        items: result.status === "deleted"
+          ? items.filter((item) => hgInventoryRowKey(item) !== hgKey)
+          : items.map((item) => hgInventoryRowKey(item) === hgKey
+            ? { ...item, deletion_pending: true, undo_until_ms: result.undo_until_ms }
+            : item),
       }));
       message.success(
         result.status === "deleted"
@@ -518,13 +614,14 @@ class HGFileListPage extends Component {
     if (
       this.hgUndoAbort ||
       this.state.deleting ||
-      this.getDeleteUnavailableReason() ||
+      this.getDeleteUnavailableReason(item, true) ||
       !HGFileManagementVM.canUndoAdminDelete(item)
     )
       return;
     const abort = new AbortController(); // 与此行请求绑定，卸载后不更新页面。
     this.hgUndoAbort = abort;
-    this.setState({ undoingId: item.id });
+    const hgKey = hgInventoryRowKey(item); // 旧来源可能有同值 ID，不联动其他来源的撤销按钮。
+    this.setState({ undoingId: hgKey });
     try {
       const result = await HGFileManagementVM.undoAdminDelete(
         item,
@@ -533,8 +630,8 @@ class HGFileListPage extends Component {
       if (abort.signal.aborted) return;
       this.setState(({ items }) => ({
         items: items.map((row) =>
-          row.source === "new" && row.id === result.asset_id
-            ? { ...row, status: result.status, undo_until_ms: undefined }
+          hgInventoryRowKey(row) === hgKey
+            ? { ...row, status: row.source === "new" ? result.status : row.status, deletion_pending: false, undo_until_ms: undefined }
             : row
         ),
       }));
@@ -665,11 +762,12 @@ class HGFileListPage extends Component {
     const isFile = item.kind === "file"; // 普通文件只提供下载，不打开媒体预览弹窗。
     const readReason = this.getReadUnavailableReason(item); // 空值表示该行可发起读取。
     const deleteReason = this.getDeleteUnavailableReason(item); // 空值表示该行可打开删除确认。
+    const hgUndoing = undoingId === hgInventoryRowKey(item); // 不同来源的相同 ID 不共享加载状态。
     const showUndo =
-      undoingId === item.id || HGFileManagementVM.canUndoAdminDelete(item); // 只替换仍可撤销的行。
+      hgUndoing || HGFileManagementVM.canUndoAdminDelete(item); // 只替换仍可撤销的行。
     const actionReason = showUndo
-      ? this.getDeleteUnavailableReason()
-      : deleteReason; // 撤销共享操作权限，不检查 ready/failed。
+      ? this.getDeleteUnavailableReason(item, true)
+      : deleteReason; // 撤销共享本来源权限，不检查是否还能重新预约。
     return (
       <div className={styles.rowActions}>
         <HGButtonPage
@@ -700,7 +798,7 @@ class HGFileListPage extends Component {
           <HGButtonPage
             size="small"
             danger={!showUndo}
-            loading={undoingId === item.id}
+            loading={hgUndoing}
             disabled={Boolean(actionReason) || undoingId !== null || deleting}
             onClick={() =>
               showUndo ? this.handleUndoDelete(item) : this.openDelete(item)
@@ -731,7 +829,22 @@ class HGFileListPage extends Component {
     );
   }
 
-  /** 来源与标识列同时用于列表和详情；旧资源的操作限制保持不变。 */
+  /** 并列展示原业务状态和删除预约；不以预约状态代替审核状态。 */
+  renderInventoryStatus(hgStatus, hgItem) {
+    const hgLabel = hgStatus?.startsWith("legacy:") ? `旧链路：${hgStatus.slice(7)}` : hgStatus; // 保留原业务枚举展示。
+    if (!HGFileManagementVM.isDeletionPending(hgItem)) return hgLabel;
+    const hgDeadline = hgItem.undo_until_ms; // 正整数 Unix 毫秒；没有值或已到时间表示不可撤销。
+    return (
+      <span>
+        {hgStatus !== "deleting" && <>{hgLabel}<br /></>}
+        {Number.isSafeInteger(hgDeadline) && hgDeadline > Date.now()
+          ? <>待删除<br /><small>撤销截止：{new Date(hgDeadline).toLocaleString()}</small></>
+          : "已到期，等待清理"}
+      </span>
+    );
+  }
+
+  /** 来源与标识、引用和待删状态同时用于列表和详情。 */
   hgColumns = hgTableColumns([
     {
       title: "来源",
@@ -775,11 +888,16 @@ class HGFileListPage extends Component {
         value ? HGFileManagementVM.formatFileSize(value) : "未知",
     },
     {
+      title: "引用状态",
+      dataIndex: "reference_status",
+      minWidth: 102,
+      render: hgReferenceLabel,
+    },
+    {
       title: "状态",
       dataIndex: "status",
-      minWidth: 110,
-      render: (value) =>
-        value?.startsWith("legacy:") ? `旧链路：${value.slice(7)}` : value,
+      minWidth: 190,
+      render: (value, item) => this.renderInventoryStatus(value, item),
     },
     {
       title: "操作",
@@ -826,7 +944,7 @@ class HGFileListPage extends Component {
           {...hgTableProps({
             columns: [...this.hgColumns], // 表格会缓存行；权限和预览能力变化时刷新当前最多 20 行的操作按钮。
             dataSource: items,
-            rowKey: (item) => `${item.source}:${item.id}`, // 不同来源的 ID 可能相同。
+            rowKey: hgInventoryRowKey, // 不同来源的 ID 可能相同。
             loading,
             pagination: {
               mode: "cursor",
@@ -950,7 +1068,7 @@ class HGFileListPage extends Component {
     return (
       <HGModalPage
         visible
-        title="确认删除资源"
+        title="确认预约删除"
         closable={!deleting}
         onClose={this.closeDelete}
         footer={
@@ -964,16 +1082,18 @@ class HGFileListPage extends Component {
               disabled={!this.canDelete(deleteTarget)}
               onClick={this.handleDelete}
             >
-              提交删除
+              预约删除
             </HGButtonPage>
           </div>
         }
       >
         <p>资源 ID：{deleteTarget.id}</p>
         <p>
-          提交后资源不可再引用，15
-          分钟内可在列表撤销。到期未撤销，后台将删除文件和资源记录。
+          预约后 15 分钟内可在列表撤销，期间保留文件及现有引用。到期后先删除数据库中的资产登记，再清理原文件。
         </p>
+        {deleteTarget.reference_status !== "unreferenced" && (
+          <p>该资源{deleteTarget.reference_status === "referenced" ? "已有业务引用" : "的引用情况无法确认"}。到期后保留业务记录，引用处的媒体可能无法显示或读取。</p>
+        )}
         {deleteError && <p role="alert">{deleteError}</p>}
       </HGModalPage>
     );
