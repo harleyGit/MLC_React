@@ -3,7 +3,10 @@ import { Link } from "react-router-dom";
 import HGIconPage from "../../../components/hg_icon/hg_icon_page";
 import HGImagePicker from "../../../utils/hg_image_picker/hg_image_picker.jsx";
 import { HG_PRODUCT_IMAGE_LIMIT } from "../../../utils/hg_image_picker/hg_image_picker_policy.js";
-import { hgApplyImagePreviews, hgUploadSelectedImages } from "../../../utils/hg_image_picker/hg_image_selection.js";
+import {
+  hgApplyImagePreviews,
+  hgUploadSelectedImages,
+} from "../../../utils/hg_image_picker/hg_image_selection.js";
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import { hgCentToYuan } from "./hg_commerce_amount.js";
 import { hgUnitDimensions } from "./hg_commerce_attribute_form.js";
@@ -596,12 +599,18 @@ export default class HGMerchantPublishPage extends React.Component {
   /** 草稿持有预览跨步骤复用；键不随排序变化，SKU/属性引用仍指向同一张选图。 */
   hgChooseImages = (hgImages) => {
     if (this.hgFlight || this.state.hgPending) return;
-    this.hgDraftField("media", hgApplyImagePreviews(this.state.hgDraft.media, hgImages));
+    this.hgDraftField(
+      "media",
+      hgApplyImagePreviews(this.state.hgDraft.media, hgImages)
+    );
   };
   hgPickExistingImage = (hgURL) => {
     if (this.state.hgImageProcessing || this.hgFlight) return;
     const hgMedia = this.state.hgDraft.media; // 不能重复添加、不能超过已有服务端限制。
-    if (hgMedia.length < HG_PRODUCT_IMAGE_LIMIT && !hgMedia.some((hgItem) => hgItem.url === hgURL))
+    if (
+      hgMedia.length < HG_PRODUCT_IMAGE_LIMIT &&
+      !hgMedia.some((hgItem) => hgItem.url === hgURL)
+    )
       this.hgDraftField("media", [...hgMedia, { key: hgURL, url: hgURL }]);
   };
 
@@ -777,15 +786,24 @@ export default class HGMerchantPublishPage extends React.Component {
     this.hgImageRequest = hgRequest;
     this.setState({ hgImageProgress: { done: hgDone, total: hgMedia.length } });
     try {
-      return await hgUploadSelectedImages(hgMedia, HGCommerceVM.uploadImage, hgRequest.signal, (hgItems, hgCompleted) => {
-        if (!this.hgMounted) return;
-        this.hgDraftField("media", hgItems);
-        this.setState({ hgImageProgress: { done: hgCompleted, total: hgMedia.length } });
-      });
+      return await hgUploadSelectedImages(
+        hgMedia,
+        HGCommerceVM.uploadImage,
+        hgRequest.signal,
+        (hgItems, hgCompleted) => {
+          if (!this.hgMounted) return;
+          this.hgDraftField("media", hgItems);
+          this.setState({
+            hgImageProgress: { done: hgCompleted, total: hgMedia.length },
+          });
+        }
+      );
     } catch (hgError) {
       if (hgRequest.signal.aborted) {
         if (this.hgMounted) void this.hgLoadUnused();
-        throw new Error("已取消上传；已确认的图片会保留，可检查未绑定图片后重试。");
+        throw new Error(
+          "已取消上传；已确认的图片会保留，可检查未绑定图片后重试。"
+        );
       }
       throw hgError;
     } finally {
@@ -1326,11 +1344,19 @@ export default class HGMerchantPublishPage extends React.Component {
         </label>
         <div className={styles.field}>
           <span>展示图片 *</span>
-          <HGImagePicker purpose="product_main" title="编辑人民币商品图片"
-            maxCount={HG_PRODUCT_IMAGE_LIMIT} value={hgDraft.media}
-            getPreviewURL={normalizeVideoCoverUrl} disabled={this.state.hgBusy || !!this.state.hgPending}
-            onBusyChange={(hgImageProcessing) => this.setState({ hgImageProcessing })}
-            onChange={this.hgChooseImages} />
+          <HGImagePicker
+            purpose="product_main"
+            title="编辑人民币商品图片"
+            maxCount={HG_PRODUCT_IMAGE_LIMIT}
+            localSourceConversion
+            value={hgDraft.media}
+            getPreviewURL={normalizeVideoCoverUrl}
+            disabled={this.state.hgBusy || !!this.state.hgPending}
+            onBusyChange={(hgImageProcessing) =>
+              this.setState({ hgImageProcessing })
+            }
+            onChange={this.hgChooseImages}
+          />
         </div>
         {hgUnused.length > 0 && (
           <details>
@@ -1352,7 +1378,10 @@ export default class HGMerchantPublishPage extends React.Component {
                     <button
                       type="button"
                       className={styles.secondary}
-                      disabled={this.state.hgImageProcessing || hgDraft.media.length >= HG_PRODUCT_IMAGE_LIMIT}
+                      disabled={
+                        this.state.hgImageProcessing ||
+                        hgDraft.media.length >= HG_PRODUCT_IMAGE_LIMIT
+                      }
                       onClick={() => this.hgPickExistingImage(hgURL)}
                     >
                       使用此图
@@ -1739,7 +1768,8 @@ export default class HGMerchantPublishPage extends React.Component {
   }
 
   renderWorkspace() {
-    const { hgStep, hgBusy, hgPending, hgImageProcessing, hgImageProgress } = this.state; // 处理本地图时留在当前步骤；未知写入只允许原请求重试。
+    const { hgStep, hgBusy, hgPending, hgImageProcessing, hgImageProgress } =
+      this.state; // 处理本地图时留在当前步骤；未知写入只允许原请求重试。
     const hgRender = [
       () => this.renderCategory(),
       () => this.renderBasic(),
@@ -1822,7 +1852,13 @@ export default class HGMerchantPublishPage extends React.Component {
           {hgImageProgress && (
             <div className={styles.row} role="status">
               图片上传 {hgImageProgress.done}/{hgImageProgress.total}
-              <button type="button" className={styles.secondary} onClick={() => this.hgImageRequest?.abort()}>取消上传</button>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => this.hgImageRequest?.abort()}
+              >
+                取消上传
+              </button>
             </div>
           )}
         </section>

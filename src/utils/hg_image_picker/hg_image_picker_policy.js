@@ -4,6 +4,7 @@ import { HG_LOCAL_IMAGE_TYPES } from "../../components/hg_image_crop/hg_image_so
 export const HG_IMAGE_MIB = 1024 * 1024; // 文件场景的字节数转换为 MiB。
 export const HG_PRODUCT_IMAGE_LIMIT = 5; // 当前 CNY 和 M 币发布接口均以 5 张为上限。
 const hgRasterTypes = ["image/jpeg", "image/png", "image/webp"]; // 可读取真实图片头且可用 Canvas 输出的格式。
+const hgAVIFType = "image/avif"; // 本地 AVIF 源图类型，不作为新增的上传类型。
 const hgMaxScenePages = 10; // 最多读 500 条；异常游标不无限查询。
 const hgStandardEditor = {
   width: HG_IMAGE_MAX_EDGE, height: HG_IMAGE_MAX_EDGE, count: 1,
@@ -57,11 +58,13 @@ export function hgImagePickerPolicy(hgPurpose, hgScene, hgMaxCount, hgLocalSourc
   const hgPolicy = { ...hgStandardEditor, ...hgProfile }; // 尺寸、模式、排序仅由受支持的编辑用途决定。
   const hgMimes = hgRasterTypes.filter((hgType) => hgScene.mimes.includes(hgType)); // 仅成品 MIME，由场景授权。
   if (!hgMimes.length) throw new Error("此场景未开放可编辑的 JPEG、PNG 或 WebP 格式。");
+  const hgSourceMimes = hgLocalSourceConversion ? [...hgMimes, ...HG_LOCAL_IMAGE_TYPES] : hgMimes; // 本地可解码的格式。
   return {
     ...hgPolicy,
     label: hgScene.label,
     mimes: hgMimes,
-    sourceMimes: hgLocalSourceConversion ? [...hgMimes, ...HG_LOCAL_IMAGE_TYPES] : hgMimes,
+    sourceMimes: hgSourceMimes,
+    accept: hgSourceMimes.includes(hgAVIFType) ? [...hgSourceMimes, ".avif"].join(",") : hgSourceMimes.join(","), // 同时用后缀兼容原生选择器的类型过滤。
     localSourceConversion: hgLocalSourceConversion, // 默认关闭，旧调用者保持原解码范围。
     sourceMax: Math.min(hgScene.max, 10 * HG_IMAGE_MIB), // 原文件大小上限与输出上限分开。
     outputMax: Math.min(hgScene.max, hgPolicy.outputMiB * HG_IMAGE_MIB),
@@ -69,8 +72,13 @@ export function hgImagePickerPolicy(hgPurpose, hgScene, hgMaxCount, hgLocalSourc
   };
 }
 
+/** 校验场景和字节限额，并补足 MIME 缺失的 AVIF；后缀只用于选择解码器，实际格式仍检查文件头。 */
 export function hgValidateImageFile(hgFile, hgPolicy) {
-  if (!hgPolicy.sourceMimes.includes(hgFile.type)) throw new Error("文件格式不符合此上传场景。");
+  const hgAVIFByName = (!hgFile.type || hgFile.type === "application/octet-stream") &&
+    hgPolicy.sourceMimes.includes(hgAVIFType) && /\.avif$/i.test(hgFile.name); // 不覆盖浏览器明确识别出的其他文件类型。
+  const hgType = hgAVIFByName ? hgAVIFType : hgFile.type; // 本地解码类型，不用它替代真实文件头检查。
+  if (!hgPolicy.sourceMimes.includes(hgType)) throw new Error("文件格式不符合此上传场景。");
   if (hgFile.size < 1) throw new Error("图片文件为空。");
   if (hgFile.size > hgPolicy.sourceMax) throw new Error(`原图超过此场景的 ${hgPolicy.sourceMax / HG_IMAGE_MIB} MiB 上限。`);
+  return hgAVIFByName ? new File([hgFile], hgFile.name, { type: hgType, lastModified: hgFile.lastModified }) : hgFile;
 }

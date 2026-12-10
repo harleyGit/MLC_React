@@ -179,14 +179,14 @@ export default class HGImagePicker extends React.Component {
     const hgInteractive = hgSingle || (hgPolicy.split && hgCandidates.length === 1);
     const hgBatch = hgInteractive ? null : hgCreateImageBatch(hgSignal);
     try {
-      for (const [hgIndex, hgFile] of hgCandidates.entries()) {
+      for (const [hgIndex, hgCandidate] of hgCandidates.entries()) { // 位置用于剩余名额统计，候选可能缺少浏览器 MIME。
         const hgRemaining = hgSlots - hgAdded.length;
         if (hgRemaining <= 0) {
           hgSkipped += hgCandidates.length - hgIndex;
           break;
         }
         try {
-          hgValidateImageFile(hgFile, hgPolicy);
+          const hgFile = hgValidateImageFile(hgCandidate, hgPolicy); // 使用兼容 MIME 缺失后的原图继续去重、解码和编辑。
           // 用文件元数据识别常见重复选择，不把它当成内容哈希或服务端去重凭证。
           const hgDuplicate = [...hgCurrent.filter((_, hgIndex) => hgIndex !== hgReplace), ...hgAdded].some(({ originalFile }) =>
             originalFile && originalFile.name === hgFile.name && originalFile.size === hgFile.size &&
@@ -304,7 +304,7 @@ export default class HGImagePicker extends React.Component {
         <HGUpload
           id={id} fileList={hgFiles} imageFit="contain" uploadText={uploadText}
           maxCount={hgPolicy?.count ?? 0} multiple={hgPolicy?.count > 1}
-          accept={hgPolicy?.sourceMimes.join(",") ?? ""} disabled={hgDisabled}
+          accept={hgPolicy?.accept ?? ""} disabled={hgDisabled}
           allowDrop={Boolean(hgPolicy) && !readOnly} allowReplace={Boolean(hgPolicy) && allowReplace}
           onFilesSelected={this.hgSelect} onRemove={this.hgRemove} onSort={hgPolicy?.sortable ? this.hgMove : undefined}
           renderItemFooter={(_, hgIndex) => this.renderItemFooter(hgIndex, hgPolicy, hgDisabled)}
