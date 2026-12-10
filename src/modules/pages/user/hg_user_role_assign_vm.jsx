@@ -9,7 +9,7 @@
 import { HGMANAGER_API } from "../../api/hg_api_constants";
 import HGNet from "../../net_handle/hg_net_manager_vm";
 
-/** 编辑用户页的 IAM 即时授权请求；批量绑定只提交目标 user_id、角色/作用域与角色现有权限的显式子集。 */
+/** 编辑用户页的 IAM 即时授权请求；分配页面按角色与作用域绑定，不保存单用户权限快照。 */
 export default class HGUserRoleAssignVM {
   /** 角色目录使用服务端游标，最多读取 500 个；超限明确告知而非无限循环请求。 */
   static fetchAllRoles = async () => {
@@ -40,7 +40,7 @@ export default class HGUserRoleAssignVM {
   static fetchBindings = (userId, cursor = 0) =>
     HGNet.get(HGMANAGER_API.IAM_BINDING_LIST, { userId, cursor, pageSize: 20 });
 
-  /** 返回服务端角色权限目录和 selected；用于本绑定的权限子集，不能越过服务端委派校验。 */
+  /** 返回服务端权限目录和角色已生效的 selected，仅用于未受限绑定的只读展示。 */
   static fetchRolePermissions = (roleId) =>
     HGNet.get(HGMANAGER_API.IAM_PERMISSION_LIST, { roleId });
 
@@ -56,7 +56,7 @@ export default class HGUserRoleAssignVM {
       pageSize: 50,
     });
 
-  /** 所有绑定在同一事务和一次 MFA 中提交；每条绑定的 permissions 是角色当前权限的显式子集。 */
+  /** 批量授予共用一次 MFA；省略绑定的 permissions 时继承整个角色，显式数组仅兼容旧调用约定。 */
   static grantDirectBatch = ({ userId, bindings, mfaCode }) =>
     HGNet.post(HGMANAGER_API.IAM_BINDING_GRANT_DIRECT_BATCH, {
       userId,

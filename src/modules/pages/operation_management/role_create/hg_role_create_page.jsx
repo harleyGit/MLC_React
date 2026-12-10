@@ -2,23 +2,28 @@
  * @Author: GangHuang harleysor@qq.com
  * @Date: 2026-06-13
  * @LastEditors: GangHuang harleysor@qq.com
- * @LastEditTime: 2026-11-04 21:18:23
+ * @LastEditTime: 2026-12-10 20:05:17
  * @FilePath: /MLC_React/src/modules/pages/operation_management/role_create/hg_role_create_page.jsx
  * @Description: 角色表单页面，以创建/编辑模式复用角色编码、名称、描述与权限表单
  */
 import React, { Component } from "react";
 import HGButtonPage from "../../../../components/hg_button/hg_button_page";
 import HGCardPage from "../../../../components/hg_card/hg_card_page";
-import { HGFormPage as Form, HGFormItem as Item } from "../../../../components/hg_form/hg_form_page";
-import HGInputPage, { HGInputTextArea } from "../../../../components/hg_input/hg_input_page";
+import {
+  HGFormPage as Form,
+  HGFormItem as Item,
+} from "../../../../components/hg_form/hg_form_page";
+import HGInputPage, {
+  HGInputTextArea,
+} from "../../../../components/hg_input/hg_input_page";
 import { hgMessage as message } from "../../../../components/hg_message/hg_message_page";
 import HGModalPage from "../../../../components/hg_modal/hg_modal_page";
 import HGPageHeaderPage from "../../../../components/hg_page_header/hg_page_header_page";
 import HGTreeSelectPage from "../../../../components/hg_tree_select/hg_tree_select_page";
+import styles from "./hg_role_create.module.css";
 import HGRoleCreateVM, {
   INITIAL_ROLE_CREATE_FORM_VALUES,
 } from "./hg_role_create_vm";
-import styles from "./hg_role_create.module.css";
 
 /**
  * 角色表单页面。
@@ -114,10 +119,17 @@ class HGRoleCreatePage extends Component {
     }
     return HGRoleCreateVM.fetchPermissions(role?.id)
       .then((result) => {
-        const selected = this.isEditMode() ? result?.selected || [] : [];
+        // 编辑必须拿到权威权限快照，不能把缺失的权限误当成空集合。
+        if (
+          !Array.isArray(result?.list) ||
+          (role && !Array.isArray(result.selected))
+        ) {
+          throw new Error("角色权限响应格式无效");
+        }
+        const selected = role ? result.selected : []; // 编辑以当前已生效权限为基线，创建无需回填。
         this.setState(
           {
-            permissions: result?.list || [],
+            permissions: result.list,
             initialPermissions: selected,
             permissionsLoading: false,
           },
@@ -143,7 +155,8 @@ class HGRoleCreatePage extends Component {
    * @param {Object} values 表单字段值
    */
   handleFinish = (values) => {
-    const { permissionsLoading, pendingSubmitData, submitting, loadError } = this.state;
+    const { permissionsLoading, pendingSubmitData, submitting, loadError } =
+      this.state;
     if (permissionsLoading || loadError) {
       message.error(loadError || "角色数据仍在加载，请稍后再试");
       return;
@@ -153,7 +166,10 @@ class HGRoleCreatePage extends Component {
       message.error("该内置角色仅供查看，不能修改");
       return;
     }
-    const submitData = HGRoleCreateVM.transformSubmitData({ ...values, mfaCode: "" });
+    const submitData = HGRoleCreateVM.transformSubmitData({
+      ...values,
+      mfaCode: "",
+    });
     const editRole = this.getEditRole();
     if (this.isEditMode() && !editRole) {
       message.error("角色回填数据无效，请返回列表后重试");
@@ -161,7 +177,9 @@ class HGRoleCreatePage extends Component {
     }
 
     this.setState({
-      pendingSubmitData: this.isEditMode() ? { ...submitData, id: editRole.id } : submitData,
+      pendingSubmitData: this.isEditMode()
+        ? { ...submitData, id: editRole.id }
+        : submitData,
       mfaCode: "",
       mfaError: "",
     });
@@ -174,14 +192,19 @@ class HGRoleCreatePage extends Component {
   };
 
   /** 是否需要申请角色权限；只更新基础信息时现有接口不校验 MFA。 */
-  requiresMFA = (submitData) => this.isEditMode()
-    ? HGRoleCreateVM.permissionsChanged(this.state.initialPermissions, submitData.permissions)
-    : submitData.permissions.length > 0;
+  requiresMFA = (submitData) =>
+    this.isEditMode()
+      ? HGRoleCreateVM.permissionsChanged(
+          this.state.initialPermissions,
+          submitData.permissions
+        )
+      : submitData.permissions.length > 0;
 
-  /** 确认时校验本次 MFA 后才启动 VM 编排；失败也不保留一次性验证码。 */
+  /** 确认后由 VM 保存基础信息并按需提交权限审批；审批通过前不改变角色的生效权限。 */
   handleConfirmSubmit = () => {
     const { pendingSubmitData, mfaCode, initialPermissions } = this.state;
-    if (!pendingSubmitData || this.hgSubmitting || this.state.submitting) return;
+    if (!pendingSubmitData || this.hgSubmitting || this.state.submitting)
+      return;
     const mfaRule = HGRoleCreateVM.getFormRules().mfaCode[0]; // 与 VM 的 6 位数字规则保持一致。
     if (this.requiresMFA(pendingSubmitData) && !mfaRule.pattern.test(mfaCode)) {
       this.setState({ mfaError: mfaRule.message });
@@ -189,9 +212,18 @@ class HGRoleCreatePage extends Component {
     }
     this.hgSubmitting = true;
     const submitData = { ...pendingSubmitData, mfaCode }; // 仅当前确认动作携带验证码。
-    this.setState({ submitting: true, pendingSubmitData: null, mfaCode: "", mfaError: "" });
+    this.setState({
+      submitting: true,
+      pendingSubmitData: null,
+      mfaCode: "",
+      mfaError: "",
+    });
     const request = this.isEditMode()
-      ? HGRoleCreateVM.submitRoleEdit(submitData, initialPermissions, this.getEditRole())
+      ? HGRoleCreateVM.submitRoleEdit(
+          submitData,
+          initialPermissions,
+          this.getEditRole()
+        )
       : HGRoleCreateVM.submitRole(submitData);
     return request
       .then(this.handleSubmitSuccess)
@@ -206,7 +238,9 @@ class HGRoleCreatePage extends Component {
         ? result?.metadataUpdated === false
           ? `权限申请 ${result.approvalId} 待审批`
           : `角色已更新，权限申请 ${result.approvalId} 待审批`
-        : result?.unchanged ? "角色信息与权限未变化，无需提交" : "角色更新成功";
+        : result?.unchanged
+        ? "角色信息与权限未变化，无需提交"
+        : "角色更新成功";
       message.success(successText);
       this.returnAfterSubmit = true;
       return;
@@ -258,15 +292,19 @@ class HGRoleCreatePage extends Component {
    */
   buildPermissionTreeData = () =>
     this.state.permissions.map((item) => ({
-      title: item.description ? `${item.code} · ${item.description}` : item.code,
+      title: item.description
+        ? `${item.code} · ${item.description}`
+        : item.code,
       value: item.code,
     }));
 
   /** 只读树以服务端返回的已授予权限为准；目录仅用于补充描述。 */
   buildGrantedPermissionTreeData = () => {
-    const hgCatalogNodes = new Map(this.buildPermissionTreeData().map((hgNode) => [hgNode.value, hgNode])); // 缺少目录说明时仍保留已授予的权限码。
-    return [...new Set(this.state.initialPermissions)].map((hgCode) =>
-      hgCatalogNodes.get(hgCode) || { title: hgCode, value: hgCode }
+    const hgCatalogNodes = new Map(
+      this.buildPermissionTreeData().map((hgNode) => [hgNode.value, hgNode])
+    ); // 缺少目录说明时仍保留已授予的权限码。
+    return [...new Set(this.state.initialPermissions)].map(
+      (hgCode) => hgCatalogNodes.get(hgCode) || { title: hgCode, value: hgCode }
     );
   };
 
@@ -275,15 +313,25 @@ class HGRoleCreatePage extends Component {
    * 不发起授权；创建或编辑提交仍须申请人 MFA 和 IAM 双人审批。
    */
   handleNotificationTemplatePreset = () => {
-    if (this.state.permissionsLoading || this.state.loadError || this.state.submitting) return;
+    if (
+      this.state.permissionsLoading ||
+      this.state.loadError ||
+      this.state.submitting
+    )
+      return;
     if (this.hgRolePermissionsReadOnly()) return;
     const form = this.formRef.current; // 当前角色的受控表单；未挂载时不能修改权限。
     if (!form) return;
     try {
       const selected = form.getFieldValue("permissions") || []; // 以用户当前勾选值为准，保留其他业务权限。
-      const permissions = HGRoleCreateVM.selectNotificationTemplatePermissions(this.state.permissions, selected);
+      const permissions = HGRoleCreateVM.selectNotificationTemplatePermissions(
+        this.state.permissions,
+        selected
+      );
       form.setFieldsValue({ permissions });
-      message.success("已预选系统通知模板管理权限，提交后仍需 MFA 和另一名管理员审批");
+      message.success(
+        "已预选系统通知模板管理权限，提交后仍需 MFA 和另一名管理员审批"
+      );
     } catch (error) {
       message.error(error?.message || "通知模板权限预选失败");
     }
@@ -353,7 +401,9 @@ class HGRoleCreatePage extends Component {
   renderPermissionsField = (rules) => {
     const hgReadOnly = this.hgRolePermissionsReadOnly(); // 有已授予权限时可展开查看，不参与提交。
     const { permissionsLoading, loadError, initialPermissions } = this.state; // 加载与错误状态、服务端已授予权限。
-    const hgTreeData = hgReadOnly ? this.buildGrantedPermissionTreeData() : this.buildPermissionTreeData(); // 只有可编辑角色显示完整可选目录。
+    const hgTreeData = hgReadOnly
+      ? this.buildGrantedPermissionTreeData()
+      : this.buildPermissionTreeData(); // 只有可编辑角色显示完整可选目录。
     return (
       <>
         <Item
@@ -361,16 +411,26 @@ class HGRoleCreatePage extends Component {
           name={hgReadOnly ? undefined : "permissions"}
           initialValue={hgReadOnly ? initialPermissions : undefined}
           rules={hgReadOnly ? undefined : rules.permissions}
-          extra={hgReadOnly
-            ? "内置角色权限由系统维护，仅显示已授予的权限，不可修改。"
-            : "新增或变更权限需经双人审批通过后才会生效，基础信息与权限审批分别处理。"}
+          extra={
+            hgReadOnly
+              ? "内置角色权限由系统维护，仅显示已授予的权限，不可修改。"
+              : "新增或变更权限需经双人审批才会生效，并自动应用于继承整个角色的用户绑定。"
+          }
         >
           <HGTreeSelectPage
             treeData={hgTreeData}
-            placeholder={hgReadOnly
-              ? permissionsLoading ? "正在读取角色权限…" : "暂无已授予权限"
-              : "请选择权限（可多选）"}
-            disabled={permissionsLoading || Boolean(loadError) || (hgReadOnly && hgTreeData.length === 0)}
+            placeholder={
+              hgReadOnly
+                ? permissionsLoading
+                  ? "正在读取角色权限…"
+                  : "暂无已授予权限"
+                : "请选择权限（可多选）"
+            }
+            disabled={
+              permissionsLoading ||
+              Boolean(loadError) ||
+              (hgReadOnly && hgTreeData.length === 0)
+            }
             readOnly={hgReadOnly}
             allowClear={!hgReadOnly}
             treeCheckable
@@ -388,11 +448,17 @@ class HGRoleCreatePage extends Component {
     <div className={styles.rolePermissionPreset}>
       <HGButtonPage
         onClick={this.handleNotificationTemplatePreset}
-        disabled={this.state.permissionsLoading || Boolean(this.state.loadError) || this.state.submitting}
+        disabled={
+          this.state.permissionsLoading ||
+          Boolean(this.state.loadError) ||
+          this.state.submitting
+        }
       >
         预选系统通知模板管理权限
       </HGButtonPage>
-      <p>从后端权限目录选择查看、创建、编辑、删除草稿四项能力；不会自动授予、审核或发布权限。</p>
+      <p>
+        从后端权限目录选择查看、创建、编辑、删除草稿四项能力；不会自动授予、审核或发布权限。
+      </p>
     </div>
   );
 
@@ -407,14 +473,19 @@ class HGRoleCreatePage extends Component {
         <HGInputPage
           value={this.state.mfaCode}
           maxLength={6}
-          disabled={!this.state.pendingSubmitData || !this.requiresMFA(this.state.pendingSubmitData)}
+          disabled={
+            !this.state.pendingSubmitData ||
+            !this.requiresMFA(this.state.pendingSubmitData)
+          }
           autoComplete="one-time-code"
           placeholder="申请权限时输入验证器 6 位验证码"
           className={styles.roleCreateInput}
-          onChange={(event) => this.setState({
-            mfaCode: event.target.value.replace(/\D/g, "").slice(0, 6),
-            mfaError: "",
-          })}
+          onChange={(event) =>
+            this.setState({
+              mfaCode: event.target.value.replace(/\D/g, "").slice(0, 6),
+              mfaError: "",
+            })
+          }
         />
       </label>
       {this.state.mfaError && <p role="alert">{this.state.mfaError}</p>}
@@ -425,8 +496,10 @@ class HGRoleCreatePage extends Component {
   renderMFAModal = () => {
     const submitData = this.state.pendingSubmitData; // null 表示未请求保存或已取消。
     const originalRole = this.getEditRole(); // 用于区分信息编辑与未变化的确认文案。
-    const metadataChanged = originalRole &&
-      (submitData?.name !== originalRole.name || submitData?.description !== originalRole.description);
+    const metadataChanged =
+      originalRole &&
+      (submitData?.name !== originalRole.name ||
+        submitData?.description !== originalRole.description);
     return (
       <HGModalPage
         visible={Boolean(submitData)}
@@ -436,11 +509,13 @@ class HGRoleCreatePage extends Component {
         onOk={this.handleConfirmSubmit}
         okText="确认保存"
       >
-        <p>{submitData && this.requiresMFA(submitData)
-          ? "本次将申请角色权限，需输入本人 MFA 验证码；权限经另一名管理员审批后才生效。"
-          : this.isEditMode() && !metadataChanged
+        <p>
+          {submitData && this.requiresMFA(submitData)
+            ? "本次将申请角色权限，需输入本人 MFA 验证码；权限经另一名管理员审批后才生效。"
+            : this.isEditMode() && !metadataChanged
             ? "角色信息与权限未变化，确认后无需提交；MFA 不会用于本次请求。"
-            : "本次不申请角色权限，仅确认保存基础信息；MFA 不会用于本次请求。"}</p>
+            : "本次不申请角色权限，仅确认保存基础信息；MFA 不会用于本次请求。"}
+        </p>
         {this.renderMFAField()}
       </HGModalPage>
     );
@@ -452,8 +527,10 @@ class HGRoleCreatePage extends Component {
    */
   renderActions = () => {
     if (this.hgRolePermissionsReadOnly()) return null;
-    const { submitting, permissionsLoading, loadError, pendingSubmitData } = this.state;
-    const disabled = permissionsLoading || Boolean(loadError) || Boolean(pendingSubmitData);
+    const { submitting, permissionsLoading, loadError, pendingSubmitData } =
+      this.state;
+    const disabled =
+      permissionsLoading || Boolean(loadError) || Boolean(pendingSubmitData);
 
     return (
       <div className={styles.roleCreateActions}>
@@ -466,7 +543,11 @@ class HGRoleCreatePage extends Component {
         >
           {this.isEditMode() ? "保存角色" : "创建角色"}
         </HGButtonPage>
-        <HGButtonPage onClick={this.handleReset} disabled={submitting || Boolean(pendingSubmitData)} className={styles.roleCreateButton}>
+        <HGButtonPage
+          onClick={this.handleReset}
+          disabled={submitting || Boolean(pendingSubmitData)}
+          className={styles.roleCreateButton}
+        >
           {this.isEditMode() ? "恢复原值" : "重置"}
         </HGButtonPage>
       </div>
@@ -510,19 +591,21 @@ class HGRoleCreatePage extends Component {
     return (
       <div className={styles.roleCreateContainer}>
         <HGPageHeaderPage
-          title={hgReadOnly ? "查看内置角色" : editing ? "编辑角色" : "创建角色"}
+          title={
+            hgReadOnly ? "查看内置角色" : editing ? "编辑角色" : "创建角色"
+          }
           description={
             hgReadOnly
               ? "这里显示该内置角色的权限，不代表当前登录账号。"
               : editing
-                ? "修改角色基础信息与权限；权限发生变化时将发起双人审批申请，审批通过后才会生效。"
-                : "定义平台角色并预选权限；勾选权限后提交时将发起双人审批申请，审批通过后权限才对绑定用户生效。"
-        }
-          extra={
-            <HGButtonPage onClick={this.handleBack}>返回</HGButtonPage>
+              ? "修改角色基础信息与权限；权限发生变化时将发起双人审批申请，审批通过后才会生效。"
+              : "定义平台角色并预选权限；勾选权限后提交时将发起双人审批申请，审批通过后权限才对绑定用户生效。"
           }
+          extra={<HGButtonPage onClick={this.handleBack}>返回</HGButtonPage>}
         />
-        <HGCardPage title={editing && !hgReadOnly ? "编辑角色信息" : "角色信息"}>
+        <HGCardPage
+          title={editing && !hgReadOnly ? "编辑角色信息" : "角色信息"}
+        >
           {this.state.loadError ? (
             <p role="alert">{this.state.loadError}</p>
           ) : (

@@ -68,19 +68,45 @@ export default class HGRoleCreateVM {
   });
 
   /**
-   * 提交创建角色请求。
-   * @param {{name: string, description: string}} data 后端 CreateRole 请求体
-   * @returns {Promise<Object>} 后端响应 result
+   * 提交角色的完整权限集合（空数组表示申请清空）；返回审批编号，不代表权限已生效。
+   * @param {string} roleId 服务端角色 ID。
+   * @param {string[]} permissions 本次申请的目标权限编码，不是增量。
+   * @param {string} mfaCode 操作者本次确认输入的六位验证码。
+   * @returns {Promise<string>} 前往待审批列表核对的申请编号。
+   */
+  static hgRequestRolePermissions = async (roleId, permissions, mfaCode) => {
+    const approval = await HGNet.post(HGMANAGER_API.IAM_ROLE_PERMISSIONS, {
+      roleId,
+      permissions,
+      mfaCode,
+    }); // 服务端只创建待审批申请，不在这里写入角色的生效权限。
+    const approvalId = approval?.approvalId; // 缺少编号时无法确认申请，不能显示普通保存成功。
+    if (typeof approvalId !== "string" || !approvalId.trim()) {
+      throw new Error("服务端未返回审批编号，请先核对待审批列表");
+    }
+    return approvalId;
+  };
+
+  /**
+   * 创建角色基础信息，选择了权限时再发起审批。
+   * @param {{code: string, name: string, description: string, permissions: string[], mfaCode: string}} data 已清洗的创建草稿。
+   * @returns {Promise<Object>} 创建结果，有权限申请时包含审批编号。
    */
   static submitRole = async (data) => {
     if (data.permissions.length > 0 && !/^\d{6}$/.test(data.mfaCode)) throw new Error("选择权限时请输入 6 位 MFA 验证码");
     const role = await HGNet.post(HGMANAGER_API.IAM_ROLE_CREATE, { code: data.code, name: data.name, description: data.description, permissions: [] });
     if (!data.permissions.length) return role;
     try {
-      const approval = await HGNet.post(HGMANAGER_API.IAM_ROLE_PERMISSIONS, { roleId: role.id, permissions: data.permissions, mfaCode: data.mfaCode });
-      return { ...role, approvalId: approval?.approvalId };
+      const approvalId = await HGRoleCreateVM.hgRequestRolePermissions(
+        role.id,
+        data.permissions,
+        data.mfaCode
+      ); // 创建已提交，只有拿到待审批编号才确认权限申请。
+      return { ...role, approvalId };
     } catch (error) {
-      throw new Error(`角色 ${role.code} 已创建，但权限审批申请失败：${error?.message || "请在角色列表重试"}`);
+      throw new Error(
+        `角色 ${role.code} 已创建，但权限审批申请未确认：${error?.message || "请先核对待审批列表"}`
+      );
     }
   };
 
@@ -127,15 +153,15 @@ export default class HGRoleCreateVM {
       : { id: data.id };
     if (!permissionChanged) return metadataChanged ? role : { ...role, unchanged: true };
     try {
-      const approval = await HGNet.post(HGMANAGER_API.IAM_ROLE_PERMISSIONS, {
-        roleId: data.id,
-        permissions: data.permissions,
-        mfaCode: data.mfaCode,
-      });
-      return { ...role, approvalId: approval?.approvalId, metadataUpdated: metadataChanged };
+      const approvalId = await HGRoleCreateVM.hgRequestRolePermissions(
+        data.id,
+        data.permissions,
+        data.mfaCode
+      ); // 仅确认权限申请受理，实际写入由审批链路执行。
+      return { ...role, approvalId, metadataUpdated: metadataChanged };
     } catch (error) {
       throw new Error(
-        `${metadataChanged ? "角色基础信息已更新，但" : ""}权限审批申请失败：${error?.message || "请返回角色列表重试"}`
+        `${metadataChanged ? "角色基础信息已更新，但" : ""}权限审批申请未确认：${error?.message || "请先核对待审批列表"}`
       );
     }
   };
