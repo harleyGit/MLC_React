@@ -112,20 +112,19 @@ export default class HGMerchantOrdersPage extends React.Component {
 
   /** 登记运单由服务端校验商家身份与订单状态；成功后仅提示，运输状态以订单详情为准。 */
   hgShip = (hgOrderId) => {
-    return this.hgWrite(
-      async () => {
-        await HGMallVM.ship(
-          hgOrderId,
-          this.state.hgShipping.carrier.trim(),
-          this.state.hgShipping.trackingNumber.trim()
-        );
-        if (this.hgMounted) {
-          this.setState({ hgShipping: { orderId: "", carrier: "", trackingNumber: "" } });
-          await this.hgLoadOrders(this.state.hgCursor);
-        }
-      },
-      "运单已登记，请等待买家确认收货"
-    );
+    return this.hgWrite(async () => {
+      await HGMallVM.ship(
+        hgOrderId,
+        this.state.hgShipping.carrier.trim(),
+        this.state.hgShipping.trackingNumber.trim()
+      );
+      if (this.hgMounted) {
+        this.setState({
+          hgShipping: { orderId: "", carrier: "", trackingNumber: "" },
+        });
+        await this.hgLoadOrders(this.state.hgCursor);
+      }
+    }, "运单已登记，请等待买家确认收货");
   };
 
   /** 写操作门闩：运单登记共用；同一次点击不产生并发写请求。 */
@@ -249,7 +248,11 @@ export default class HGMerchantOrdersPage extends React.Component {
           </label>
         </div>
         <div>
-          <button type="submit" className={styles.btn} disabled={this.state.hgBusy}>
+          <button
+            type="submit"
+            className={styles.btn}
+            disabled={this.state.hgBusy}
+          >
             确认发货
           </button>
         </div>
@@ -337,7 +340,9 @@ export default class HGMerchantOrdersPage extends React.Component {
           ) : (
             <div className={styles.empty}>
               <strong>尚未开通商家权限</strong>
-              <span>完成「商家入驻申请」并通过审核后，即可在这里处理本店订单。</span>
+              <span>
+                完成「商家入驻申请」并通过审核后，即可在这里处理本店订单。
+              </span>
             </div>
           )}
         </section>

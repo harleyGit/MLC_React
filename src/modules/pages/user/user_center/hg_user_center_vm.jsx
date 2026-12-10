@@ -2,7 +2,7 @@
  * @Author: GangHuang harleysor@qq.com
  * @Date: 2026-11-01 14:38:51
  * @LastEditors: GangHuang harleysor@qq.com
- * @LastEditTime: 2026-11-25 16:32:58
+ * @LastEditTime: 2026-12-10 18:12:05
  * @FilePath: /MLC_React/src/modules/pages/user/user_center/hg_user_center_vm.jsx
  * @Description: 这是默认设置,请设置`customMade`, 打开koroFileHeader查看配置 进行设置: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
  */
@@ -22,7 +22,6 @@ export const USER_CENTER_MENU_KEYS = {
   MERCHANT_ORDERS: "merchant_orders", // 商家中心 → 本店实物订单与发货。
   MERCHANT_COMMERCE: "merchant_commerce", // 独立生产人民币商品草稿、审核与上架；不包含交易。
   MERCHANT_MEMBERSHIP_PLANS: "merchant_membership_plans", // 商家中心 → 本店会员权益方案与版本。
-  MERCHANT_COMMERCE_CATEGORY: "merchant_commerce_category", // 平台普通类目管理（列表、新建、编辑与删除）。
   CONTACTS: "im_contacts", // 即时通信 → 联系人（通讯录，好友按字母分组）。
   FRIEND_REQUESTS: "im_requests", // 即时通信 → 新的朋友（好友申请接受/拒绝）。
   IM_GROUPS: "im_groups", // 即时通信 → 群组（群聊列表与群资料）。
@@ -53,14 +52,16 @@ export const USER_CENTER_MENU_ITEMS = [
         key: USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE,
         label: "人民币商品与审核",
       },
-      { key: USER_CENTER_MENU_KEYS.MERCHANT_MEMBERSHIP_PLANS, label: "会员权益方案" },
-      { key: USER_CENTER_MENU_KEYS.MERCHANT_PRODUCTS, label: "M 币商品管理" },
-      { key: USER_CENTER_MENU_KEYS.MERCHANT_COIN_PUBLISH, label: "新增 M 币商品" },
-      { key: USER_CENTER_MENU_KEYS.MERCHANT_ORDERS, label: "本店订单与发货" },
       {
-        key: USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE_CATEGORY,
-        label: "普通类目管理",
+        key: USER_CENTER_MENU_KEYS.MERCHANT_MEMBERSHIP_PLANS,
+        label: "会员权益方案",
       },
+      { key: USER_CENTER_MENU_KEYS.MERCHANT_PRODUCTS, label: "M 币商品管理" },
+      {
+        key: USER_CENTER_MENU_KEYS.MERCHANT_COIN_PUBLISH,
+        label: "新增 M 币商品",
+      },
+      { key: USER_CENTER_MENU_KEYS.MERCHANT_ORDERS, label: "本店订单与发货" },
     ],
   },
   {
@@ -77,7 +78,10 @@ export const USER_CENTER_MENU_ITEMS = [
     label: "安全中心",
     children: [
       { key: USER_CENTER_MENU_KEYS.SECURITY_MFA, label: "绑定 MFA 验证器" },
-      { key: USER_CENTER_MENU_KEYS.SECURITY_MFA_RECOVERY, label: "MFA 绑定恢复邮箱" },
+      {
+        key: USER_CENTER_MENU_KEYS.SECURITY_MFA_RECOVERY,
+        label: "MFA 绑定恢复邮箱",
+      },
     ],
   },
 ];

@@ -16,7 +16,6 @@ import HGMerchantCoinPublishPage from "../../mall/hg_merchant_coin_publish_page"
 import HGMerchantOrdersPage from "../../mall/hg_merchant_orders_page";
 import HGMerchantCommercePage from "../../mall/hg_merchant_commerce_page";
 import HGMerchantMembershipPlansPage from "../../mall/hg_merchant_membership_plans_page";
-import HGCommerceCategoryPage from "../../mall/hg_commerce_category_page";
 import HGImContactsPage from "../../im_contacts/hg_im_contacts_page";
 import HGSecurityCenterPage from "./hg_security_center/hg_security_center_page";
 import HGMFARecoveryPage from "./hg_security_center/hg_mfa_recovery_page";
@@ -123,10 +122,6 @@ class HGUserCenterPage extends Component {
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_MEMBERSHIP_PLANS) {
       return <HGMerchantMembershipPlansPage />;
-    }
-    if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE_CATEGORY) {
-      // 类目管理列表；新建/编辑/删除由列表页内的路由链接进入独立页面。
-      return <HGCommerceCategoryPage />;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.CONTACTS) {
       return <HGImContactsPage hgInitialFilter="contacts" pageNavigator={this.props.pageNavigator} />;
