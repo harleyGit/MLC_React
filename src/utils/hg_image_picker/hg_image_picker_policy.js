@@ -1,4 +1,5 @@
 import { HG_IMAGE_MAX_EDGE } from "../../components/hg_image_crop/hg_image_processing.js";
+import { HG_LOCAL_IMAGE_TYPES } from "../../components/hg_image_crop/hg_image_source_formats.js";
 
 export const HG_IMAGE_MIB = 1024 * 1024; // 文件场景的字节数转换为 MiB。
 export const HG_PRODUCT_IMAGE_LIMIT = 5; // 当前 CNY 和 M 币发布接口均以 5 张为上限。
@@ -47,19 +48,21 @@ export async function hgFindImageScene(hgPurpose, hgGetPage, hgSignal) {
   throw new Error("未能在场景查询范围内确认该用途，请联系管理员。");
 }
 
-/** 将接口规则和本地编辑策略取交集；业务数量限制只能收紧，不能扩展场景上限。 */
-export function hgImagePickerPolicy(hgPurpose, hgScene, hgMaxCount) {
+/** 接口规则限制上传成品；业务可显式开启本地源图转码，不扩大成品白名单或场景上限。 */
+export function hgImagePickerPolicy(hgPurpose, hgScene, hgMaxCount, hgLocalSourceConversion = false) {
   const hgProfile = Object.hasOwn(hgProfiles, hgPurpose) ? hgProfiles[hgPurpose] : null;
   if (!hgProfile || !hgScene?.enabled || hgScene.value !== (hgProfile.scene ?? hgPurpose)) {
     throw new Error("图片上传场景不可用。");
   }
   const hgPolicy = { ...hgStandardEditor, ...hgProfile }; // 尺寸、模式、排序仅由受支持的编辑用途决定。
-  const hgMimes = hgRasterTypes.filter((hgType) => hgScene.mimes.includes(hgType));
+  const hgMimes = hgRasterTypes.filter((hgType) => hgScene.mimes.includes(hgType)); // 仅成品 MIME，由场景授权。
   if (!hgMimes.length) throw new Error("此场景未开放可编辑的 JPEG、PNG 或 WebP 格式。");
   return {
     ...hgPolicy,
     label: hgScene.label,
     mimes: hgMimes,
+    sourceMimes: hgLocalSourceConversion ? [...hgMimes, ...HG_LOCAL_IMAGE_TYPES] : hgMimes,
+    localSourceConversion: hgLocalSourceConversion, // 默认关闭，旧调用者保持原解码范围。
     sourceMax: Math.min(hgScene.max, 10 * HG_IMAGE_MIB), // 原文件大小上限与输出上限分开。
     outputMax: Math.min(hgScene.max, hgPolicy.outputMiB * HG_IMAGE_MIB),
     count: Number.isInteger(hgMaxCount) && hgMaxCount > 0 ? Math.min(hgMaxCount, hgPolicy.count) : hgPolicy.count,
@@ -67,7 +70,7 @@ export function hgImagePickerPolicy(hgPurpose, hgScene, hgMaxCount) {
 }
 
 export function hgValidateImageFile(hgFile, hgPolicy) {
-  if (!hgPolicy.mimes.includes(hgFile.type)) throw new Error("文件格式不符合此上传场景。");
+  if (!hgPolicy.sourceMimes.includes(hgFile.type)) throw new Error("文件格式不符合此上传场景。");
   if (hgFile.size < 1) throw new Error("图片文件为空。");
   if (hgFile.size > hgPolicy.sourceMax) throw new Error(`原图超过此场景的 ${hgPolicy.sourceMax / HG_IMAGE_MIB} MiB 上限。`);
 }

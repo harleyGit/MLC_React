@@ -1,4 +1,5 @@
 import { hgProcessImage } from "../../components/hg_image_crop/hg_image_processing.js";
+import { HG_LOCAL_IMAGE_TYPES } from "../../components/hg_image_crop/hg_image_source_formats.js";
 
 /** 本地批处理优先在独立线程执行；浏览器或 CSP 不支持时按相同规则有限串行降级。 */
 export function hgCreateImageBatch(hgSignal) {
@@ -18,7 +19,8 @@ export function hgCreateImageBatch(hgSignal) {
     close: hgClose,
     async process(hgFile, hgPolicy, hgSlots) {
       hgSignal.throwIfAborted();
-      if (hgWorker) {
+      // SVG 需要独立 XML 文档与 Image；部分浏览器仅能用 Image 解码 AVIF。
+      if (hgWorker && !HG_LOCAL_IMAGE_TYPES.includes(hgFile.type)) {
         const hgInstance = hgWorker; // 当前任务持有此实例；失败后不会继续复用。
         const hgResponse = await new Promise((hgResolve, hgReject) => {
           const hgCleanup = () => {

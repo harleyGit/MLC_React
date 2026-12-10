@@ -20,6 +20,7 @@ const hgLegacyMaxBytes = 10 * 1024 * 1024; // 旧包装没有场景接口，仍�
  * @property {boolean} rotation 默认 false；为 true 时提供旋转控件。
  * @property {boolean} safeArea 默认 false；为 true 时展示不入图的构图参考线。
  * @property {string[]} mimes 允许的输出 MIME 列表，不允许为空。
+ * @property {boolean} [localSourceConversion=false] 允许将 AVIF、SVG 源图解码为既有位图成品。
  * @property {number} outputMax 允许的最大输出字节。
  */
 
@@ -105,7 +106,7 @@ export default class HGImageCrop extends React.Component {
       this.setState({ hgOpen: true, hgReady: false, hgSaving: false, hgTransform: hgInitial ?? hgDefaultImageTransform(hgEffectivePolicy), hgError: "" });
       const hgRead = hgFile.size > hgLegacyMaxBytes
         ? Promise.reject(new Error("原图不能超过 10 MiB。"))
-        : hgDecodeImage(hgFile, hgSession.abort.signal); // 旧版也在打开后就地显示错误，不依赖子组件提供 onError。
+        : hgDecodeImage(hgFile, hgSession.abort.signal, hgEffectivePolicy.localSourceConversion); // 解码失败在当前编辑器就地反馈。
       hgSession.pending = hgRead.then((hgSource) => {
         if (this.hgSession !== hgSession) return hgSource.close();
         hgSession.source = hgSource;

@@ -1,10 +1,11 @@
+import { HG_LOCAL_IMAGE_TYPES, hgCheckDecodeSize, hgPrepareSVGImage, hgReadAVIFSize } from "./hg_image_source_formats.js";
+
 export const HG_IMAGE_MAX_EDGE = 800; // 所有实际导出画布的单边上限，单位 px。
-const hgMaxDecodePixels = 40_000_000; // 单张源图的解码像素预算，约 153 MiB RGBA。
-const hgHeaderBytes = 512 * 1024; // 只读有界图片头；异常长的 JPEG 元数据要求先另存。
+const hgHeaderBytes = 512 * 1024; // 只读有界位图头；元数据超限的源图要求先另存。
 const hgExtensions = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" }; // 只导出浏览器可验证的静态图片格式。
 const hgJpegFrames = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]); // 含像素宽高的 SOF 标记。
 
-/** 解码前读取真实图像头和原始宽高，避免仅用扩展名/MIME 或解码后才检查像素数。 */
+/** 位图解码前读取真实图像头和原始宽高，避免仅用扩展名或声明 MIME。 */
 export async function hgReadImageSize(hgFile) {
   const hgView = new DataView(await hgFile.slice(0, hgHeaderBytes).arrayBuffer()); // 只保留当前文件的头部数据。
   const hgLength = hgView.byteLength; // 防止截断的图片头越界。
@@ -38,19 +39,22 @@ export async function hgReadImageSize(hgFile) {
       }
       hgOffset += hgSegmentLength;
     }
+  } else if (hgFile.type === "image/avif") {
+    hgSize = hgReadAVIFSize(hgView, hgFile.size);
   }
-  if (!hgSize?.every((hgEdge) => hgEdge > 0)) throw new Error("无法读取图片尺寸，请将图片另存为 JPEG、PNG 或 WebP 后重试。");
-  if (hgSize[0] * hgSize[1] > hgMaxDecodePixels || Math.max(...hgSize) > 65535) {
-    throw new Error("原图分辨率过高（最多 4000 万像素），请先缩小原图。");
-  }
-  return hgSize;
+  return hgCheckDecodeSize(hgSize);
 }
 
 /** 只解码本地文件；优先使用自动应用 EXIF 的 ImageBitmap，释放资源由调用方负责。 */
-export async function hgDecodeImage(hgFile, hgSignal) {
-  await hgReadImageSize(hgFile);
+export async function hgDecodeImage(hgFile, hgSignal, hgLocalSourceConversion = false) {
+  if (!hgLocalSourceConversion && HG_LOCAL_IMAGE_TYPES.includes(hgFile.type)) {
+    throw new Error("当前场景不支持此原图格式，请另存为 JPEG、PNG 或 WebP 后重试。");
+  }
+  const hgSVG = hgFile.type === "image/svg+xml"; // SVG 经图片上下文解码，不渲染成页面内容。
+  const hgInput = hgSVG ? await hgPrepareSVGImage(hgFile, HG_IMAGE_MAX_EDGE, hgSignal) : hgFile;
+  if (!hgSVG) await hgReadImageSize(hgFile);
   hgSignal?.throwIfAborted();
-  if (typeof createImageBitmap === "function") {
+  if (!hgSVG && typeof createImageBitmap === "function") {
     let hgBitmap; // 部分浏览器支持 DOM 解码但不支持 ImageBitmap 的某种图片格式。
     try {
       hgBitmap = await createImageBitmap(hgFile, { imageOrientation: "from-image" });
@@ -58,15 +62,18 @@ export async function hgDecodeImage(hgFile, hgSignal) {
       hgSignal?.throwIfAborted();
     }
     if (hgBitmap) {
-      if (hgSignal?.aborted) {
+      try {
+        hgSignal?.throwIfAborted();
+        hgCheckDecodeSize([hgBitmap.width, hgBitmap.height]);
+      } catch (hgError) {
         hgBitmap.close();
-        hgSignal.throwIfAborted();
+        throw hgError;
       }
       return { image: hgBitmap, width: hgBitmap.width, height: hgBitmap.height, close: () => hgBitmap.close() };
     }
   }
   if (typeof Image === "undefined") throw new Error("图片损坏或浏览器不支持解码。");
-  const hgURL = URL.createObjectURL(hgFile); // 非 ImageBitmap 浏览器的临时解码地址，不作预览持久保存。
+  const hgURL = URL.createObjectURL(hgInput); // 仅给 Image 使用的临时解码地址，不作预览持久保存。
   const hgImage = new Image(); // 浏览器图片解码同样应用源图 EXIF 方向。
   const hgClose = () => {
     hgImage.removeAttribute("src");
@@ -86,6 +93,7 @@ export async function hgDecodeImage(hgFile, hgSignal) {
       hgSignal?.addEventListener("abort", hgAbort, { once: true });
       hgImage.src = hgURL;
     });
+    hgCheckDecodeSize([hgImage.naturalWidth, hgImage.naturalHeight]);
     return { image: hgImage, width: hgImage.naturalWidth, height: hgImage.naturalHeight, close: hgClose };
   } catch (hgError) {
     hgClose();
@@ -247,7 +255,7 @@ export async function hgExportImages(hgFile, hgSource, hgPolicy, hgTransform, hg
 
 /** 批量标准化一张源图；释放解码内存后才开始下一张。 */
 export async function hgProcessImage(hgFile, hgPolicy, hgSlots, hgSignal) {
-  const hgSource = await hgDecodeImage(hgFile, hgSignal);
+  const hgSource = await hgDecodeImage(hgFile, hgSignal, hgPolicy.localSourceConversion);
   try {
     return await hgExportImages(hgFile, hgSource, hgPolicy, hgDefaultImageTransform(hgPolicy), hgSlots, hgSignal);
   } finally {

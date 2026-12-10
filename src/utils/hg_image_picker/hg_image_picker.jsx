@@ -8,7 +8,7 @@ import styles from "./hg_image_picker.module.css";
 
 /** @typedef {import("./hg_image_selection.js").HGSelectedImage} HGSelectedImage */
 const hgEmptyImages = []; // 缺省空选择，组件不会修改调用方的值。
-const hgMIMENames = { "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP" }; // 上传场景展示，不作为请求参数。
+const hgMIMENames = { "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP", "image/avif": "AVIF", "image/svg+xml": "SVG" }; // 本地输入类型名，不作为请求参数。
 let hgImagePickerKey = 0; // 本地选择稳定键；不参与服务端身份或授权。
 const hgSizeLabel = (hgBytes) => hgBytes < 10240 ? `${hgBytes} B` : `${Number((hgBytes / HG_IMAGE_MIB).toFixed(2))} MiB`;
 
@@ -21,6 +21,7 @@ export default class HGImagePicker extends React.Component {
     value: hgEmptyImages,
     /** 业务数量上限；缺省使用场景上限，正整数只能收紧。 @type {number|undefined} */
     maxCount: undefined,
+    localSourceConversion: false, // 默认只接受场景已有的源图类型；开启后 AVIF、SVG 先转位图再上传。
     /** 原生文件控件 ID；缺省不生成 id。 @type {string|undefined} */
     id: undefined,
     uploadText: "选择图片", // 默认照片墙按钮文案。
@@ -97,12 +98,12 @@ export default class HGImagePicker extends React.Component {
   hgLoadScene = async () => {
     this.hgRequest?.abort();
     const hgRequest = new AbortController();
-    const { purpose, maxCount } = this.props;
+    const { purpose, maxCount, localSourceConversion } = this.props; // 场景、业务张数上限及本地源图转码开关。
     this.hgRequest = hgRequest;
     this.setState({ hgScene: null, hgScenePurpose: "", hgSceneLoading: true, hgSceneError: "" });
     try {
       const hgScene = await hgFindImageScene(purpose, hgGetMediaSceneOptions, hgRequest.signal);
-      hgImagePickerPolicy(purpose, hgScene, maxCount); // 尽早提示非图片场景或无交集，不开通本地选择。
+      hgImagePickerPolicy(purpose, hgScene, maxCount, localSourceConversion); // 未找到可上传的成品格式时不启用选择。
       if (!hgRequest.signal.aborted) this.setState({ hgScene, hgScenePurpose: purpose, hgSceneLoading: false });
     } catch (hgError) {
       if (!hgRequest.signal.aborted) {
@@ -112,12 +113,12 @@ export default class HGImagePicker extends React.Component {
   };
 
   hgGetPolicy() {
-    const { purpose, maxCount, readOnly } = this.props;
+    const { purpose, maxCount, readOnly, localSourceConversion } = this.props; // 业务用途、张数上限、只读状态及本地源图转码开关。
     const { hgScene, hgScenePurpose } = this.state;
     // 用途切换的 render 可能先于 componentDidUpdate；旧配置不能用于新的业务用途。
     if (readOnly || !hgScene || purpose !== hgScenePurpose) return null;
     try {
-      return hgImagePickerPolicy(purpose, hgScene, maxCount);
+      return hgImagePickerPolicy(purpose, hgScene, maxCount, localSourceConversion);
     } catch {
       return null;
     }
@@ -281,7 +282,7 @@ export default class HGImagePicker extends React.Component {
     if (!hgPolicy) return null;
     const hgSize = hgPolicy.split ? "每张或每片不超过 800×800 px" : `输出 ${hgPolicy.width}×${hgPolicy.height} px`;
     return (
-      <p className={styles.hint}>文件场景：{hgPolicy.label} · {hgPolicy.mimes.map((hgMime) => hgMIMENames[hgMime]).join(" / ")}
+      <p className={styles.hint}>文件场景：{hgPolicy.label} · {hgPolicy.sourceMimes.map((hgMime) => hgMIMENames[hgMime]).join(" / ")}
         {" · "}原图 ≤ {hgSizeLabel(hgPolicy.sourceMax)} · {hgSize} · {this.props.value.length}/{hgPolicy.count} 张
         {hgPolicy.sortable && " · 支持拖入文件与拖拽排序"}
       </p>
@@ -303,7 +304,7 @@ export default class HGImagePicker extends React.Component {
         <HGUpload
           id={id} fileList={hgFiles} imageFit="contain" uploadText={uploadText}
           maxCount={hgPolicy?.count ?? 0} multiple={hgPolicy?.count > 1}
-          accept={hgPolicy?.mimes.join(",") ?? ""} disabled={hgDisabled}
+          accept={hgPolicy?.sourceMimes.join(",") ?? ""} disabled={hgDisabled}
           allowDrop={Boolean(hgPolicy) && !readOnly} allowReplace={Boolean(hgPolicy) && allowReplace}
           onFilesSelected={this.hgSelect} onRemove={this.hgRemove} onSort={hgPolicy?.sortable ? this.hgMove : undefined}
           renderItemFooter={(_, hgIndex) => this.renderItemFooter(hgIndex, hgPolicy, hgDisabled)}

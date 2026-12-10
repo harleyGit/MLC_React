@@ -5,7 +5,10 @@
 import React from "react";
 import HGImagePicker from "../../../utils/hg_image_picker/hg_image_picker.jsx";
 import { HG_PRODUCT_IMAGE_LIMIT } from "../../../utils/hg_image_picker/hg_image_picker_policy.js";
-import { hgApplyImagePreviews, hgUploadSelectedImages } from "../../../utils/hg_image_picker/hg_image_selection.js";
+import {
+  hgApplyImagePreviews,
+  hgUploadSelectedImages,
+} from "../../../utils/hg_image_picker/hg_image_selection.js";
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import { HG_MALL_CATEGORIES } from "./hg_mall_categories.js";
 import HGMallVM from "./hg_mall_vm.js";
@@ -193,18 +196,25 @@ export default class HGMerchantCoinPublishPage extends React.Component {
     this.hgImageRequest = hgRequest;
     this.setState({ hgImageProgress: { done: hgDone, total: hgMedia.length } });
     try {
-      return await hgUploadSelectedImages(hgMedia, HGMallVM.uploadImage, hgRequest.signal, (hgItems, hgCompleted, hgURL) => {
-        if (!this.hgMounted) return;
-        this.setState((hgState) => ({
-          hgMedia: hgItems,
-          hgImageProgress: { done: hgCompleted, total: hgMedia.length },
-          hgUnusedImages: [...hgState.hgUnusedImages, hgURL],
-        }));
-      });
+      return await hgUploadSelectedImages(
+        hgMedia,
+        HGMallVM.uploadImage,
+        hgRequest.signal,
+        (hgItems, hgCompleted, hgURL) => {
+          if (!this.hgMounted) return;
+          this.setState((hgState) => ({
+            hgMedia: hgItems,
+            hgImageProgress: { done: hgCompleted, total: hgMedia.length },
+            hgUnusedImages: [...hgState.hgUnusedImages, hgURL],
+          }));
+        }
+      );
     } catch (hgError) {
       if (hgRequest.signal.aborted) {
         if (this.hgMounted) void this.hgLoadUnusedImages(true);
-        throw new Error("已取消上传；已确认的图片会保留，可检查未绑定图片后重试。");
+        throw new Error(
+          "已取消上传；已确认的图片会保留，可检查未绑定图片后重试。"
+        );
       }
       throw hgError;
     } finally {
@@ -241,11 +251,16 @@ export default class HGMerchantCoinPublishPage extends React.Component {
     } finally {
       this.hgWriteFlight = false;
       if (this.hgMounted) {
-        const hgRemaining = hgDeleted.size === hgUploaded.length ? [] : hgMedia.filter((hgImage) => !hgDeleted.has(hgImage.url));
+        const hgRemaining =
+          hgDeleted.size === hgUploaded.length
+            ? []
+            : hgMedia.filter((hgImage) => !hgDeleted.has(hgImage.url));
         this.setState({
           hgBusy: false,
           hgMedia: hgApplyImagePreviews(hgMedia, hgRemaining),
-          hgUnusedImages: this.state.hgUnusedImages.filter((hgURL) => !hgDeleted.has(hgURL)),
+          hgUnusedImages: this.state.hgUnusedImages.filter(
+            (hgURL) => !hgDeleted.has(hgURL)
+          ),
         });
       }
     }
@@ -286,7 +301,9 @@ export default class HGMerchantCoinPublishPage extends React.Component {
     const hgNear = hgLen >= hgMax - 10;
     return (
       <span
-        className={`${styles.fieldCount} ${hgNear ? styles.fieldCountWarn : ""}`}
+        className={`${styles.fieldCount} ${
+          hgNear ? styles.fieldCountWarn : ""
+        }`}
       >
         {hgLen}/{hgMax}
       </span>
@@ -312,9 +329,7 @@ export default class HGMerchantCoinPublishPage extends React.Component {
               </span>
               <select
                 value={hgDraft.type}
-                onChange={(hgEvent) =>
-                  this.hgChangeType(hgEvent.target.value)
-                }
+                onChange={(hgEvent) => this.hgChangeType(hgEvent.target.value)}
               >
                 <option value="PHYSICAL_PRODUCT">实物商品</option>
                 <option value="MEMBERSHIP">会员卡</option>
@@ -333,11 +348,10 @@ export default class HGMerchantCoinPublishPage extends React.Component {
                 }
               >
                 {hgDraftCategories
-                  .filter(
-                    ([hgCode]) =>
-                      hgDraft.type === "MEMBERSHIP"
-                        ? hgCode === "membership"
-                        : hgCode !== "membership"
+                  .filter(([hgCode]) =>
+                    hgDraft.type === "MEMBERSHIP"
+                      ? hgCode === "membership"
+                      : hgCode !== "membership"
                   )
                   .map(([hgCode, hgLabel]) => (
                     <option key={hgCode} value={hgCode}>
@@ -415,9 +429,9 @@ export default class HGMerchantCoinPublishPage extends React.Component {
     );
   }
 
-  /** 图片区：上传与预览。 */
+  /** 商品展示图：首张作为主图；本地转码不改变上传协议。 */
   renderImageSection() {
-    const { hgBusy, hgMedia, hgImageProgress } = this.state;
+    const { hgBusy, hgMedia, hgImageProgress } = this.state; // 提交状态、按展示顺序排列的草稿图片、上传进度。
     const hgHasUploads = hgMedia.some((hgImage) => hgImage.url); // 断点重试前锁定顺序及关联。
     return (
       <section className={styles.sectionCard}>
@@ -434,20 +448,35 @@ export default class HGMerchantCoinPublishPage extends React.Component {
               </span>
             </span>
             <HGImagePicker
-              purpose="product_main" title="编辑 M 币商品图片" maxCount={HG_PRODUCT_IMAGE_LIMIT}
-              value={hgMedia} getPreviewURL={normalizeVideoCoverUrl}
+              purpose="product_main"
+              title="编辑 M 币商品图片"
+              maxCount={HG_PRODUCT_IMAGE_LIMIT}
+              localSourceConversion
+              value={hgMedia}
+              getPreviewURL={normalizeVideoCoverUrl}
               disabled={hgBusy || hgHasUploads}
-              onBusyChange={(hgImageProcessing) => this.setState({ hgImageProcessing })}
+              onBusyChange={(hgImageProcessing) =>
+                this.setState({ hgImageProcessing })
+              }
               onChange={this.hgChooseImages}
             />
             <p className={styles.fieldHint}>
-              首图将作为商品主图；上传失败可保留已完成的图片继续重试。
+              可添加 1–{HG_PRODUCT_IMAGE_LIMIT} 张图。第一张是商城列表的封面；可拖动排序或点「设为主图」更换。
+            </p>
+            <p className={styles.fieldHint}>
+              支持静态 AVIF、SVG（不超过 1 MiB）作为原图，编辑后转成位图上传。上传失败可保留已完成的图片继续重试。
             </p>
           </div>
           {hgImageProgress && (
             <div className={styles.actions} role="status">
               图片上传 {hgImageProgress.done}/{hgImageProgress.total}
-              <button type="button" className={styles.btnGhost} onClick={() => this.hgImageRequest?.abort()}>取消上传</button>
+              <button
+                type="button"
+                className={styles.btnGhost}
+                onClick={() => this.hgImageRequest?.abort()}
+              >
+                取消上传
+              </button>
             </div>
           )}
           {hgHasUploads && (
@@ -637,7 +666,13 @@ export default class HGMerchantCoinPublishPage extends React.Component {
 
   /** 分步进度条：基础信息 → 图片 → 规格价格 → 提交。 */
   renderStepper() {
-    const hgSteps = ["商品分类", "基础信息", "展示图片", "规格价格", "营销权益"];
+    const hgSteps = [
+      "商品分类",
+      "基础信息",
+      "展示图片",
+      "规格价格",
+      "营销权益",
+    ];
     return (
       <div className={styles.stepper}>
         {hgSteps.map((hgStep, hgIndex) => (
@@ -666,7 +701,11 @@ export default class HGMerchantCoinPublishPage extends React.Component {
             <p className={styles.submitHint}>
               提交后进入审核，审核通过自动进入公开目录。
             </p>
-            <button type="submit" className={styles.btn} disabled={hgBusy || hgImageProcessing}>
+            <button
+              type="submit"
+              className={styles.btn}
+              disabled={hgBusy || hgImageProcessing}
+            >
               提交商品审核
             </button>
           </div>
@@ -701,7 +740,11 @@ export default class HGMerchantCoinPublishPage extends React.Component {
                 <button
                   type="button"
                   className={`${styles.btnGhost} ${styles.btnSmall}`}
-                  disabled={hgBusy || hgImageProcessing || hgMedia.some((hgImage) => hgImage.url === hgURL)}
+                  disabled={
+                    hgBusy ||
+                    hgImageProcessing ||
+                    hgMedia.some((hgImage) => hgImage.url === hgURL)
+                  }
                   onClick={() => this.hgRemoveUnusedImage(hgURL)}
                 >
                   删除
@@ -753,7 +796,9 @@ export default class HGMerchantCoinPublishPage extends React.Component {
           ) : (
             <div className={styles.empty}>
               <strong>尚未开通商家权限</strong>
-              <span>完成「商家入驻申请」并通过审核后，即可在这里发布商品。</span>
+              <span>
+                完成「商家入驻申请」并通过审核后，即可在这里发布商品。
+              </span>
             </div>
           )}
         </section>
