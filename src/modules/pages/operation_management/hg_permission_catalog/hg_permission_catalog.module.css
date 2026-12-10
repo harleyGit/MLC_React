@@ -1,0 +1,83 @@
+.page {
+  min-width: 0;
+}
+
+.toolbar,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.toolbar {
+  margin: 0 0 16px;
+}
+
+.searchField {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.searchField .input {
+  width: min(260px, 100%);
+}
+
+.input {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 1px;
+}
+
+.input:read-only:not(textarea) {
+  background: var(--color-bg-disabled);
+}
+
+.fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fields label {
+  display: grid;
+  gap: 6px;
+}
+
+.fields textarea {
+  resize: vertical;
+}
+
+.editor {
+  max-width: 640px;
+}
+
+.cell {
+  display: inline-block;
+  max-inline-size: 320px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.help {
+  color: var(--color-text-secondary);
+}
+
+.error {
+  color: var(--color-danger);
+}

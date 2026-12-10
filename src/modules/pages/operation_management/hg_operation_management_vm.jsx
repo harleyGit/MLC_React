@@ -49,6 +49,11 @@ export const OPERATION_MENU_ITEMS = [
         icon: <HGIconPage type="table" />,
       },
       {
+        key: "role_permission_catalog",
+        label: "权限管理",
+        icon: <HGIconPage type="permission" />,
+      },
+      {
         key: "role_employee",
         label: "IAM[身份与访问管理]审批",
         icon: <HGIconPage type="user" />,

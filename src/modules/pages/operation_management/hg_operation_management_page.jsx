@@ -52,6 +52,9 @@ const HGRoleCreatePage = lazy(() =>
   import("./role_create/hg_role_create_page")
 );
 const HGRoleListPage = lazy(() => import("./role_list/hg_role_list_page"));
+// 权限目录的列表与表单按子页懒加载，不增加普通角色页的请求。
+const HGPermissionCatalogPage = lazy(() => import("./hg_permission_catalog/hg_permission_catalog_page"));
+const HGPermissionCatalogEditorPage = lazy(() => import("./hg_permission_catalog/hg_permission_catalog_editor_page"));
 const HGScopeTypePage = lazy(() => import("./scope_type/hg_scope_type_page"));
 const HGSmsTemplatePage = lazy(() =>
   import("./sms_template/hg_sms_template_page")
@@ -248,6 +251,9 @@ const PAGE_MAP = {
   user_permission: HGEmployeeRolePage,
   // 角色与权限管理：部分页面已经拆分为独立业务页面，部分仍是占位页面。
   role_list: HGRoleListPage, //角色列表
+  role_permission_catalog: HGPermissionCatalogPage,
+  role_permission_catalog_create: HGPermissionCatalogEditorPage,
+  role_permission_catalog_edit: HGPermissionCatalogEditorPage,
   role_scope_type: HGScopeTypePage,
   role_scope_type_create: HGScopeTypePage,
   role_scope_type_edit: HGScopeTypePage,
@@ -346,6 +352,22 @@ const HIDDEN_BREADCRUMB_PATHS = {
       { key: "role", label: "角色管理" },
       { key: "role_scope_type", label: "作用域类型" },
       { key: "role_scope_type_edit", label: "编辑作用域类型" },
+    ],
+  },
+  role_permission_catalog_create: {
+    parentKey: "role_permission_catalog",
+    breadcrumb: [
+      { key: "role", label: "角色管理" },
+      { key: "role_permission_catalog", label: "权限管理" },
+      { key: "role_permission_catalog_create", label: "新建权限" },
+    ],
+  },
+  role_permission_catalog_edit: {
+    parentKey: "role_permission_catalog",
+    breadcrumb: [
+      { key: "role", label: "角色管理" },
+      { key: "role_permission_catalog", label: "权限管理" },
+      { key: "role_permission_catalog_edit", label: "编辑权限" },
     ],
   },
   role_create: {

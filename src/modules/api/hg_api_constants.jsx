@@ -186,6 +186,11 @@ export const HGMANAGER_API = {
   IAM_SCOPE_TYPE_UPDATE: "/api/v1/iam/scope-types/update", // 更新类型显示信息
   IAM_SCOPE_TYPE_DISABLE: "/api/v1/iam/scope-types/disable", // 有引用时拒绝停用
   IAM_PERMISSION_LIST: "/api/v1/iam/permissions/list", // IAM 权限目录
+  IAM_PERMISSION_CATALOG_LIST: "/api/v1/iam/permissions/catalog/list", // 目录管理搜索及游标翻页。
+  IAM_PERMISSION_CATALOG_DETAIL: "/api/v1/iam/permissions/catalog/detail", // 按主键读取编辑回填及目录版本。
+  IAM_PERMISSION_CATALOG_CREATE: "/api/v1/iam/permissions/catalog", // 仅登记自定义编码，不授权。
+  IAM_PERMISSION_CATALOG_UPDATE: "/api/v1/iam/permissions/catalog/update", // 仅更新说明与示例。
+  IAM_PERMISSION_CATALOG_DELETE: "/api/v1/iam/permissions/catalog/delete", // 仅允许删除未被引用的自定义条目。
   IAM_ROLE_PERMISSIONS: "/api/v1/iam/roles/permissions", // 替换自定义角色权限
   IAM_BINDING_LIST: "/api/v1/iam/bindings/list", // 员工角色绑定
   IAM_BINDING_PENDING: "/api/v1/iam/bindings/pending", // 按目标员工查询待审批授权，非活动绑定

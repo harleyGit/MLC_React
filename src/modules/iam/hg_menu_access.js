@@ -9,6 +9,7 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
   admin_role_assign: HG_PERMISSIONS.IAM_GRANT,
   user_permission: HG_PERMISSIONS.IAM_READ,
   role_list: HG_PERMISSIONS.IAM_READ,
+  role_permission_catalog: HG_PERMISSIONS.IAM_READ, // 只读目录也供持有全局 IAM 读权限的活动管理员查看。
   role_scope_type: HG_PERMISSIONS.IAM_READ,
   role_scope_type_create: HG_PERMISSIONS.IAM_GRANT,
   role_scope_type_edit: HG_PERMISSIONS.IAM_GRANT,
@@ -43,8 +44,18 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
   system_notify_send_review: HG_PERMISSIONS.NOTIFICATION_SEND_APPROVE,
 });
 
+/** 仅为目录写操作做展示预判；是否持有有效全局超管绑定由服务端核验。 */
+export function hgCanWritePermissionCatalog(snapshot) {
+  return Array.isArray(snapshot?.roles) && snapshot.roles.includes("super_admin") &&
+    [HG_PERMISSIONS.IAM_READ, HG_PERMISSIONS.IAM_GRANT]
+      .every((permission) => hgEvaluateAccess(snapshot, { permission }).allowed);
+}
+
 /** 根据页面职责检查入口权限，具体读取与操作仍由对应能力控制。 */
 export function hgCanOpenOperation(snapshot, key) {
+  if (key === "role_permission_catalog_create" || key === "role_permission_catalog_edit") {
+    return hgCanWritePermissionCatalog(snapshot);
+  }
   if (key === "mall_commerce_attribute_create" || key === "mall_commerce_attribute_edit") {
     const hgWrite = key === "mall_commerce_attribute_create" ? HG_PERMISSIONS.MALL_ATTRIBUTE_CREATE : HG_PERMISSIONS.MALL_ATTRIBUTE_UPDATE;
     return [HG_PERMISSIONS.MALL_ATTRIBUTE_READ, hgWrite].every((permission) => hgEvaluateAccess(snapshot, { permission }).allowed);
