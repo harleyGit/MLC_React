@@ -1,4 +1,5 @@
 import QRCode from "qrcode";
+import { hgRechargeBaseCoins } from "../../../../utils/hg_recharge_rate.js";
 import {
   getHGWalletLinkOrigin,
   isHGLocalOnlyOrigin,
@@ -48,6 +49,15 @@ export function normalizeHGRechargeSKUs(result) {
       Number.isSafeInteger(hgSKU.totalCoin) &&
       hgSKU.totalCoin > 0
   );
+}
+
+/** 只购买服务端确认且符合新比例的目录项；滚动升级时不误选旧服务返回的 1 元兑 100 币档位。 */
+export function canHGSelectRechargeSKU(hgSKU) {
+  if (hgSKU?.supported !== true || hgSKU.currency !== "CNY") return false;
+  const hgBaseCoin = hgRechargeBaseCoins(hgSKU.payAmount); // 仅复核选购资格，不改写目录或订单快照。
+  return hgBaseCoin !== null && hgSKU.coinAmount === hgBaseCoin &&
+    Number.isSafeInteger(hgSKU.totalCoin) && hgSKU.totalCoin >= hgBaseCoin &&
+    hgSKU.bonusCoin === hgSKU.totalCoin - hgBaseCoin;
 }
 
 /** 开发本机入口改用 LAN；无可用地址则拒绝生成，详情仍需手机登录同一用户。

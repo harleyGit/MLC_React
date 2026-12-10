@@ -10,6 +10,7 @@ import {
   HG_RECHARGE_PERMISSIONS,
   hgBuildSkuRequest,
   hgFenToYuan,
+  hgPreviewRechargeBaseCoins,
   hgSkuToForm,
 } from "./hg_recharge_sku_helpers.js";
 import HGRechargeSkuVM from "./hg_recharge_sku_vm";
@@ -313,9 +314,10 @@ class HGRechargeSkuPage extends Component {
     },
   ];
 
-  /** 币数由运营独立填写，说明中的示例不参与默认值或兑换计算。 */
+  /** 基础币随整元金额派生，赠币仍可独立配置。 */
   renderForm = () => {
-    const { form, editingRecord } = this.state;
+    const { form, editingRecord } = this.state; // 受控表单，以及可空的原档位快照。
+    const hgBaseCoin = hgPreviewRechargeBaseCoins(form.amountYuan); // 算出的基础币数；空金额或不合规时为 null。
     const hgField = (field, label, props = {}) => (
       <label className={styles.field}>
         {label}
@@ -335,17 +337,16 @@ class HGRechargeSkuPage extends Component {
         })}
         {hgField("title", "标题", { placeholder: "例如 6元档" })}
         {hgField("amountYuan", "支付金额（元）", {
-          inputMode: "decimal",
-          placeholder: "例如 6 或 6.00",
-        })}
-        {hgField("coinAmount", "基础币", {
           inputMode: "numeric",
-          placeholder: "例如600（6元档示例）",
+          placeholder: "例如 6（只支持整元）",
           "aria-describedby": "hg-recharge-coin-tip",
         })}
+        <label className={styles.field}>
+          基础 M 币
+          <input value={hgBaseCoin ?? ""} readOnly aria-describedby="hg-recharge-coin-tip" />
+        </label>
         <p id="hg-recharge-coin-tip" className={styles.coinTip}>
-          基础币指不含赠币的平台币数量。
-          示例：支付6元，基础币600，赠币20，总币620；兑换比例由运营配置，不自动绑定
+          1 元 = 1 基础 M 币，赠币另计。例如支付 6 元、赠送 2 币，共到账 8 币。
         </p>
         {hgField("bonusCoin", "赠币", {
           inputMode: "numeric",
@@ -370,6 +371,8 @@ class HGRechargeSkuPage extends Component {
         })}
         {editingRecord && (
           <p className={styles.versionTip}>
+            {hgPreviewRechargeBaseCoins(hgFenToYuan(editingRecord.payAmount)) !== editingRecord.coinAmount &&
+              "原档位不符合新规则，请确认整元金额、标题与赠币后再保存。"}
             编辑版本：{editingRecord.version}
             。冲突时不会自动覆盖，请刷新后重试。
           </p>
@@ -462,7 +465,7 @@ class HGRechargeSkuPage extends Component {
     return (
       <HGCardPage title="价格充值档位" extra={this.renderToolbar()}>
         <p className={styles.tip}>
-          金额输入为元，提交时精确转换为分；基础币与赠币独立配置。该页面仅维护充值目录，不执行真实支付。
+          充值只接受整元。金额提交时转换为分，基础币自动换算；该页面仅维护充值目录，不执行真实支付。
         </p>
         {error && (
           <div className={styles.error}>

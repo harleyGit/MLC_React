@@ -1,3 +1,5 @@
+import { hgRechargeBaseCoins } from "../../../../utils/hg_recharge_rate.js";
+
 /** 金额及币数仅在安全整数范围内转为 JSON number，中间计算全部使用 BigInt。 */
 const HG_MAX_INTEGER = BigInt(Number.MAX_SAFE_INTEGER);
 
@@ -6,9 +8,9 @@ export const HG_RECHARGE_PERMISSIONS = Object.freeze({
   WRITE: "payment.recharge_sku.write",
 });
 
-/** 新建不预设兑换比例，startTime 留空交给服务端使用当前时间。 */
+/** 基础币由整元金额派生；startTime 留空交给服务端使用当前时间。 */
 export const HG_EMPTY_SKU_FORM = Object.freeze({
-  skuCode: "", title: "", amountYuan: "", coinAmount: "", bonusCoin: "0",
+  skuCode: "", title: "", amountYuan: "", bonusCoin: "0",
   status: "1", sortOrder: "0", startTime: "", endTime: "",
 });
 
@@ -20,6 +22,15 @@ export function hgYuanToFen(value) {
   const hgFen = BigInt(hgYuan) * 100n + BigInt(hgFraction.padEnd(2, "0"));
   if (hgFen <= 0n || hgFen > HG_MAX_INTEGER) throw new Error("金额须为 0.01 至 90071992547409.91 元");
   return Number(hgFen);
+}
+
+/** 输入中或历史金额非整元时不展示换算结果；提交仍走严格校验。 */
+export function hgPreviewRechargeBaseCoins(hgYuanText) {
+  try {
+    return hgRechargeBaseCoins(hgYuanToFen(hgYuanText));
+  } catch {
+    return null;
+  }
 }
 
 /** 分转元用于列表及编辑回填，不经浮点除法丢失末位。 */
@@ -72,7 +83,9 @@ export function hgBuildSkuRequest(form, record = null) {
   // 后端排序字段为 int32，不使用金额/币数的安全整数上限。
   const hgSortOrder = hgSafeInteger(form.sortOrder, "排序值");
   if (hgSortOrder > 2147483647) throw new Error("排序值不能超过 2147483647");
-  const hgCoin = hgSafeInteger(form.coinAmount, "基础币", 1);
+  const hgPayAmount = hgYuanToFen(form.amountYuan); // 协议金额单位为分，校验通过才派生基础币数。
+  const hgCoin = hgRechargeBaseCoins(hgPayAmount); // 仅正整数元，旧币数或伪造字段不参与换算。
+  if (hgCoin === null) throw new Error("充值金额须为正整数元，不支持小数金额");
   const hgBonus = hgSafeInteger(form.bonusCoin, "赠币");
   if (BigInt(hgCoin) + BigInt(hgBonus) > HG_MAX_INTEGER) throw new Error("基础币与赠币之和超出安全整数范围");
   if (!["0", "1"].includes(String(form.status))) throw new Error("状态只能为停用或启用");
@@ -81,19 +94,19 @@ export function hgBuildSkuRequest(form, record = null) {
   if (hgStart && hgEnd && Date.parse(hgEnd) <= Date.parse(hgStart)) throw new Error("结束时间须晚于开始时间");
   return {
     ...(record ? hgSkuIdentity(record) : {}),
-    skuCode: hgCode, title: hgTitle, payAmount: hgYuanToFen(form.amountYuan),
+    skuCode: hgCode, title: hgTitle, payAmount: hgPayAmount,
     coinAmount: hgCoin, bonusCoin: hgBonus, status: Number(form.status),
     sortOrder: hgSortOrder,
     ...(hgStart ? { startTime: hgStart } : {}), endTime: hgEnd,
   };
 }
 
-/** 回填保留协议时间字符串，金额以元展示，币数仍为独立字段。 */
+/** 回填保留原金额、赠币和协议时间；不会将旧基础币数作为新规则输入。 */
 export function hgSkuToForm(record) {
   hgSkuIdentity(record);
   return {
     skuCode: record.skuCode, title: record.title, amountYuan: hgFenToYuan(record.payAmount),
-    coinAmount: String(record.coinAmount), bonusCoin: String(record.bonusCoin),
+    bonusCoin: String(record.bonusCoin),
     status: String(record.status), sortOrder: String(record.sortOrder),
     startTime: record.startTime || "", endTime: record.endTime || "",
   };

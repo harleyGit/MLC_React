@@ -8,6 +8,7 @@ import styles from "./hg_wallet_recharge.module.css";
 import HGWalletVM, {
   buildHGRechargeDetailURL,
   canHGDebugPay,
+  canHGSelectRechargeSKU,
   createHGRequestID,
   encodeHGRechargeQR,
   formatHGYuanFromFen,
@@ -232,19 +233,21 @@ export default class HGWalletRechargePage extends React.Component {
   /** 切档只变更选择；创建失败重试保留幂等键，防止网络超时重复建单。 */
   hgSelect = (hgSelected) => {
     if (hgSelected === this.state.hgSelected || this.hgCreating) return;
+    if (!canHGSelectRechargeSKU(this.state.hgSKUs.find((hgSKU) => hgSKU.skuId === hgSelected))) return;
     this.hgRequestID = null;
     this.setState({ hgSelected, hgError: "" });
   };
 
   hgCreate = async () => {
-    if (this.hgCreating || !this.state.hgSelected) return;
+    const hgSKU = this.state.hgSKUs.find((hgItem) => hgItem.skuId === this.state.hgSelected); // 本次仍可购买的目录档位。
+    if (this.hgCreating || !canHGSelectRechargeSKU(hgSKU)) return;
     this.hgCreating = true;
     const hgGeneration = this.hgGeneration;
     this.hgRequestID ||= createHGRequestID();
     this.setState({ hgBusy: true, hgError: "" });
     try {
       const hgOrder = await HGWalletVM.createRechargeOrder(
-        this.state.hgSelected,
+        hgSKU.skuId,
         this.hgRequestID
       );
       if (this.hgGeneration !== hgGeneration) return;
@@ -372,6 +375,7 @@ export default class HGWalletRechargePage extends React.Component {
   };
 
   renderSKUs() {
+    // 当前页档位、选中 ID、请求与订单状态、分页游标均沿用既有状态。
     const {
       hgSKUs,
       hgSelected,
@@ -388,7 +392,7 @@ export default class HGWalletRechargePage extends React.Component {
     return (
       <section className={styles.panel}>
         <h2>选择充值档位</h2>
-        <p>固定汇率：1 元 = 100 基础 M币；赠送币另计，实际到账以服务端订单快照为准。</p>
+        <p>新充值只接受整元：1 元 = 1 基础 M 币。赠币另计，已创建的订单仍按原金额和币数结算。</p>
         <div className={styles.grid}>
           {hgSKUs.map((hgSKU) => (
             <button
@@ -401,8 +405,7 @@ export default class HGWalletRechargePage extends React.Component {
               disabled={
                 hgBusy ||
                 !!hgOrder ||
-                hgSKU.supported !== true ||
-                hgSKU.currency !== "CNY"
+                !canHGSelectRechargeSKU(hgSKU)
               }
               onClick={() => this.hgSelect(hgSKU.skuId)}
             >
@@ -413,7 +416,7 @@ export default class HGWalletRechargePage extends React.Component {
               <span>人民币 {formatHGYuanFromFen(hgSKU.payAmount)} 元</span>
               <span>基础 {hgSKU.coinAmount} M币{hgSKU.bonusCoin > 0 ? ` · 赠 ${hgSKU.bonusCoin} M币` : ""}</span>
               <span>{hgSKU.title}</span>
-              {hgSKU.supported !== true && <span>该档位暂不支持</span>}
+              {hgSKU.currency === "CNY" && !canHGSelectRechargeSKU(hgSKU) && <span>该档位暂不可充值</span>}
               {hgSKU.currency !== "CNY" && <span>暂不支持此币种</span>}
             </button>
           ))}
@@ -427,7 +430,7 @@ export default class HGWalletRechargePage extends React.Component {
             <button
               type="button"
               className={styles.primary}
-              disabled={!hgSelected || hgBusy || hgLoading}
+              disabled={!canHGSelectRechargeSKU(hgSelectedSKU) || hgBusy || hgLoading}
               onClick={this.hgCreate}
             >
               {hgBusy ? "正在创建订单..." : "创建充值订单 / 查看确认页"}
