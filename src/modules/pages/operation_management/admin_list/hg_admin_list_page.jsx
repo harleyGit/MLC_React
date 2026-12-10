@@ -507,6 +507,12 @@ class HGAdminListPage extends Component {
     </div>
   );
 
+  /** 将当前行的业务用户 ID 交给授权子页，不在 URL 中携带管理员信息。 */
+  hgOpenRoleManage = (hgUserId) => {
+    if (!hgUserId) return;
+    this.props.pushPage?.("admin_role_manage", {}, { userId: hgUserId });
+  };
+
   /**
    * 管理员表格列配置。
    * @returns {ReturnType<typeof hgTableColumns>} 表格列定义；点击字段可查看 HGTableColumn 的默认值、用途与优先级。
@@ -561,6 +567,7 @@ class HGAdminListPage extends Component {
         >
           <HGButtonPage
             type="link"
+            size="small"
             disabled={!record.id}
             onClick={() => this.openBindings(record)}
           >
@@ -568,11 +575,20 @@ class HGAdminListPage extends Component {
           </HGButtonPage>
           <HGButtonPage
             type="link"
+            size="small"
             disabled={!record.id}
             onClick={() => this.openBindings(record, "authorization")}
           >
             授权查询
           </HGButtonPage>
+          <HGAuthButton
+            appearance="link"
+            permission={HG_PERMISSIONS.IAM_GRANT}
+            disabled={!record.id}
+            onClick={() => this.hgOpenRoleManage(record.id)}
+          >
+            角色管理
+          </HGAuthButton>
         </HGSpacePage>
       ),
     },

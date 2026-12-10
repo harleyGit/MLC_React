@@ -26,6 +26,10 @@ import { hgCanOpenOperation, hgFilterOperationMenu } from "../../../modules/iam/
 // 真实业务页按菜单项独立拆包；占位页保留同步渲染，避免无意义的小 chunk。
 const HGAdminAddPage = lazy(() => import("./admin_add/hg_admin_add_page"));
 const HGAdminListPage = lazy(() => import("./admin_list/hg_admin_list_page"));
+// 只从管理员列表进入时加载授权表单与角色目录。
+const HGAdminRoleManagePage = lazy(() =>
+  import("./admin_role_manage/hg_admin_role_manage_page")
+);
 const HGAdminRoleAssignPage = lazy(() =>
   import("./admin_role_assign/hg_admin_role_assign_page")
 );
@@ -242,6 +246,7 @@ const PAGE_MAP = {
   domain_detect: DomainDetectPage,
   admin_add: HGAdminAddPage,
   admin_list: HGAdminListPage,
+  admin_role_manage: HGAdminRoleManagePage,
   admin_role_assign: HGAdminRoleAssignPage,
   //HGEmployeeRolePage,
   // 用户管理：user_list 菜单必须展示真实用户资料/用户列表页。
@@ -305,6 +310,14 @@ const PAGE_MAP = {
  * - breadcrumb：面包屑兜底路径，结构与 HGSideMenuVM.findPathToKey 返回一致。
  */
 const HIDDEN_BREADCRUMB_PATHS = {
+  admin_role_manage: {
+    parentKey: "admin_list",
+    breadcrumb: [
+      { key: "admin", label: "管理员管理" },
+      { key: "admin_list", label: "管理员列表" },
+      { key: "admin_role_manage", label: "角色管理" },
+    ],
+  },
   mall_commerce_attribute_create: {
     parentKey: "mall_commerce_attributes",
     breadcrumb: [

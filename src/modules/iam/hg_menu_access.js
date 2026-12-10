@@ -53,6 +53,11 @@ export function hgCanWritePermissionCatalog(snapshot) {
 
 /** 根据页面职责检查入口权限，具体读取与操作仍由对应能力控制。 */
 export function hgCanOpenOperation(snapshot, key) {
+  if (key === "admin_role_manage") {
+    // 保留原申请流程的权限组合：读取角色目录需要 IAM 读权限，进入办理页还需要授权权限。
+    return [HG_PERMISSIONS.IAM_READ, HG_PERMISSIONS.IAM_GRANT]
+      .every((permission) => hgEvaluateAccess(snapshot, { permission }).allowed);
+  }
   if (key === "role_permission_catalog_create" || key === "role_permission_catalog_edit") {
     return hgCanWritePermissionCatalog(snapshot);
   }
