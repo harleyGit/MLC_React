@@ -2,7 +2,7 @@
  * @Author: GangHuang harleysor@qq.com
  * @Date: 2026-05-24
  * @LastEditors: GangHuang harleysor@qq.com
- * @LastEditTime: 2026-12-02 20:20:17
+ * @LastEditTime: 2026-12-11 14:17:54
  * @FilePath: /MLC_React/src/modules/pages/operation_management/hg_operation_management_vm.jsx
  * @Description: 运维管理页面 ViewModel，管理菜单配置与页面切换逻辑
  */
@@ -55,7 +55,7 @@ export const OPERATION_MENU_ITEMS = [
       },
       {
         key: "role_employee",
-        label: "IAM[身份与访问管理]审批",
+        label: "角色权限审批",
         icon: <HGIconPage type="user" />,
       },
       {

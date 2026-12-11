@@ -9,11 +9,18 @@
 
 .toolbar,
 .actions,
+.rowActions,
 .formActions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+/* 操作列没有换行空间；按钮保持本身宽度，不受弹窗按钮组布局影响。 */
+.rowActions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
 }
 
 .toolbar {

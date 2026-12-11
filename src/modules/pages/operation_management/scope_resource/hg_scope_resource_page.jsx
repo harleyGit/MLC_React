@@ -124,7 +124,7 @@ export default class HGScopeResourcePage extends Component {
     return (
       <HGButtonPage type="primary" disabled={this.state.hgDeleting}
         onClick={() => this.props.pushPage("role_scope_resource_create", hgCanManageScopeResourceType(hgType) ? { scopeType: hgType } : {})}>
-        <HGIconPage type="plus" /> 添加资源
+        <HGIconPage type="plus" style={{ color: "inherit", marginInlineEnd: 6 }} /> 添加资源
       </HGButtonPage>
     );
   }
@@ -159,7 +159,7 @@ export default class HGScopeResourcePage extends Component {
     if (hgRow.source !== "business") return <span className={styles.muted}>只读</span>;
     const hgDisabled = hgRow.status !== 1 || this.state.hgDeleting; // 已停用资源不再编辑或重复操作。
     return (
-      <div className={styles.actions}>
+      <div className={styles.rowActions}>
         {this.props.pushPage && (
           <HGButtonPage appearance="link" disabled={hgDisabled} aria-label={`编辑 ${hgRow.name}`}
             onClick={() => this.props.pushPage("role_scope_resource_edit", { scopeType: hgRow.scopeType, scopeId: hgRow.id })}>编辑</HGButtonPage>
@@ -180,7 +180,8 @@ export default class HGScopeResourcePage extends Component {
     { title: "来源", dataIndex: "source", width: 103, render: (hgSource) => hgSourceLabel[hgSource] },
     { title: "状态", dataIndex: "status", width: 89,
       render: (hgStatus) => <span className={hgStatus === 1 ? styles.activeTag : styles.inactiveTag}>{hgStatus === 1 ? "启用" : "已停用"}</span> },
-    { title: "操作", key: "actions", width: 128, render: (_hgValue, hgRow) => this.renderActions(hgRow) },
+    // 固定列宽为两个按钮、间距及表格单元格内边距留足空间。
+    { title: "操作", key: "actions", width: 168, render: (_hgValue, hgRow) => this.renderActions(hgRow) },
   ]); // 表格列稳定；行主键另含来源，避免旧店铺与商城记录混用。
 
   renderTable() {
