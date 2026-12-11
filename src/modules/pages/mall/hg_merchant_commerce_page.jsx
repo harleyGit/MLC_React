@@ -14,6 +14,8 @@ import { hgSecureRequestId } from "./hg_mall_security.js";
 import HGMallVM from "./hg_mall_vm.js";
 import styles from "./hg_merchant_center.module.css";
 import { hgProductImage } from "./hg_product_cell_data.js";
+import HGProductDetailContent from "./hg_commerce_product_content/hg_product_detail_content.jsx";
+import { HGProductDetailFrame, HGProductOverview } from "./hg_commerce_product_content/hg_product_detail_layout.jsx";
 
 // 空白表单；所属类目必须由服务端返回，不能本地预置可销售白名单。
 const hgEmptyDraft = () => ({
@@ -1059,11 +1061,18 @@ export default class HGMerchantCommercePage extends React.Component {
                         商家：{hgItem.merchantId} · 类目：
                         {this.state.hgReviewDetail.categoryId}
                       </p>
-                      <h4>{this.state.hgReviewDetail.title}</h4>
-                      <p>{this.state.hgReviewDetail.subtitle}</p>
-                      <p className={styles.commerceDescription}>
-                        {this.state.hgReviewDetail.description}
-                      </p>
+                       <HGProductDetailFrame>
+                         <HGProductOverview hgProduct={this.state.hgReviewDetail}>
+                           <h4>{this.state.hgReviewDetail.title}</h4>
+                           <p>{this.state.hgReviewDetail.subtitle}</p>
+                           {!!this.state.hgReviewDetail.presentation?.videoSubmissionId && (
+                             <Link to={ROUTE_PATH.BILI_VIDEO_CONTENT.replace(":contentKey", encodeURIComponent(this.state.hgReviewDetail.presentation.videoSubmissionId))}>
+                               查看待审商品关联视频
+                             </Link>
+                           )}
+                         </HGProductOverview>
+                         <HGProductDetailContent hgProduct={this.state.hgReviewDetail} />
+                       </HGProductDetailFrame>
                       {this.state.hgReviewDetail.attributeDisplay?.map(
                         (hgAttr) => (
                           <p key={hgAttr.name}>
@@ -1072,18 +1081,6 @@ export default class HGMerchantCommercePage extends React.Component {
                           </p>
                         )
                       )}
-                      <div className={styles.imgGrid}>
-                        {(this.state.hgReviewDetail.imageURLs || []).map(
-                          (hgURL) => (
-                            <img
-                              key={hgURL}
-                              className={styles.editThumb}
-                              src={normalizeVideoCoverUrl(hgURL)}
-                              alt="待审商品展示图"
-                            />
-                          )
-                        )}
-                      </div>
                       <ul>
                         {(this.state.hgReviewDetail.skus || []).map((hgSKU) => (
                           <li key={hgSKU.skuId}>

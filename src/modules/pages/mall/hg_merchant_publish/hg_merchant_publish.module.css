@@ -31,7 +31,7 @@
 }
 .dialog {
   box-sizing: border-box;
-  width: min(1180px, calc(100vw - 24px));
+  width: min(1512px, calc(100vw - 24px));
   max-height: 92dvh;
   border: 1px solid var(--hg-color-border);
   border-radius: 8px;

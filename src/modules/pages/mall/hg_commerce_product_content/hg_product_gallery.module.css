@@ -1,0 +1,61 @@
+.gallery { width: 100%; max-width: 560px; min-width: 0; margin-inline: auto; display: grid; align-content: start; gap: 12px; }
+.main { position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 8px; }
+.main img { transform-origin: var(--hg-zoom-at, center); cursor: zoom-in; }
+
+@media (hover: hover) and (pointer: fine) {
+  .main:hover img { transform: scale(2); }
+}
+
+.openPreview { position: absolute; top: 12px; right: 12px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.controls button, .openPreview, .thumbnail {
+  font: inherit;
+  color: var(--hg-color-text);
+  background: var(--hg-color-surface);
+  border: 1px solid var(--hg-color-border);
+  border-radius: 8px;
+  min-height: 36px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.thumbnails {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-block: 3px 5px;
+}
+.thumbnail {
+  box-sizing: border-box;
+  flex: 0 0 72px;
+  width: 72px;
+  height: 72px;
+  padding: 1px;
+  border: 2px solid transparent;
+  overflow: hidden;
+  background: var(--color-bg-subtle);
+}
+.thumbnail[aria-pressed="true"] { border-color: var(--color-primary); }
+.gallery button:focus-visible, .viewer button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.viewer {
+  box-sizing: border-box;
+  width: min(96vw, 1600px);
+  max-width: 96vw;
+  border: 1px solid var(--hg-color-border);
+  color: var(--hg-color-text);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--hg-color-surface);
+}
+.viewer::backdrop { background: rgb(0 0 0 / .82); }
+.viewerBar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.viewerViewport {
+  position: relative;
+  overflow: hidden;
+  height: min(75dvh, 960px);
+  min-height: 160px;
+  border-radius: 8px;
+  background: var(--color-bg-subtle);
+}
+.viewerViewport[data-zoomed="true"] { touch-action: none; cursor: grab; }
+.viewerImage, .viewerImage > div { position: absolute; inset: 0; width: 100%; height: 100%; }

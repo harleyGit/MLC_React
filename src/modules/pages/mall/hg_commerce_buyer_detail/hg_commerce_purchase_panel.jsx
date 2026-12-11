@@ -1,0 +1,67 @@
+import React from "react";
+import { hgCentToYuan } from "../hg_commerce_amount.js";
+import { hgSelectedSKULabel } from "../hg_commerce_sku.js";
+import HGCommerceSKUSelector from "../hg_commerce_sku_selector.jsx";
+import styles from "../hg_commerce_studio.module.css";
+import detail from "./hg_commerce_buyer_detail.module.css";
+
+/** 统一展示已审商品信息和已匹配 SKU；未匹配时仅标注商品参考价格。 */
+export default class HGCommercePurchasePanel extends React.PureComponent {
+  renderPrice() {
+    const { hgProduct, hgSKU } = this.props;
+    const hgMin = hgSKU?.priceCent ?? hgProduct.minPriceCent;
+    const hgGroup = hgSKU ? hgSKU.groupPriceCent : hgProduct.minGroupPriceCent;
+    return <div className={`${detail.priceBox} ${styles.stack}`} aria-label="商品价格">
+      <div className={styles.row}>
+        <span>{hgSKU ? "单买价" : "商品参考价"}</span>
+        <strong className={detail.price}>{hgMin > 0 ? hgCentToYuan(hgMin) : "暂无可售价格"}</strong>
+        {!hgSKU && hgProduct.maxPriceCent > hgMin && <span>起</span>}
+      </div>
+      {hgGroup > 0 && <p>拼单参考价 <strong className={styles.price}>{hgCentToYuan(hgGroup)}</strong> · 以服务端结算资格为准</p>}
+    </div>;
+  }
+
+  renderSKU() {
+    const { hgSKU, hgOptions, hgSelection, hgOnSelection, hgOptionsError, hgOptionsLoading, hgNotice, hgOnRetry } = this.props;
+    if (hgOptionsLoading) return <p role="status" className={styles.muted}>正在读取规格与库存…</p>;
+    if (hgOptionsError) return <div className={styles.stack}>
+      <p className={styles.error} role="alert">{hgOptionsError}</p>
+      <button type="button" className={styles.secondary} onClick={hgOnRetry}>重新读取规格</button>
+    </div>;
+    const hgLabel = hgSelectedSKULabel(hgOptions, hgSelection);
+    let hgStatus = "请选择完整规格";
+    if (hgSKU?.disabled) hgStatus = "此规格已停售";
+    else if (hgSKU) hgStatus = hgSKU.available ? "有货" : "此规格已售罄";
+    return <>
+      {hgNotice && <p role="status" className={styles.muted}>{hgNotice}</p>}
+      <HGCommerceSKUSelector hgOptions={hgOptions} hgSelection={hgSelection} hgOnChange={hgOnSelection} />
+      <p role="status" className={styles.muted}>{hgLabel ? `已选：${hgLabel} · ` : ""}{hgStatus}</p>
+    </>;
+  }
+
+  render() {
+    const { hgProduct, hgQuantity, hgOnQuantity, hgActions, hgMaxQuantity = 10 } = this.props;
+    const hgDelivery = hgProduct.presentation?.delivery; // 旧实物版本缺少时展示交易端默认提示。
+    return <section className={`${styles.stack} ${detail.purchase}`} aria-label="商品规格与价格">
+      <span className={styles.eyebrow}>{hgProduct.shopName || "MLC 商城"}</span>
+      <h1>{hgProduct.title}</h1>
+      {hgProduct.subtitle && <p className={styles.muted}>{hgProduct.subtitle}</p>}
+      {!!hgProduct.presentation?.sellingPoints?.length && <ul className={detail.sellingPoints}>
+        {hgProduct.presentation.sellingPoints.map((hgText, hgIndex) => <li key={`${hgIndex}-${hgText}`}>{hgText}</li>)}
+      </ul>}
+      {this.renderPrice()}
+      {this.renderSKU()}
+      <div className={styles.stack} aria-label="履约方式">
+        {hgProduct.productType === "MEMBERSHIP_CARD" ? <p>数字权益，无需物流配送。</p> : (
+          <p>{hgDelivery ? `${hgDelivery.dispatchRegion}发货 · 预计 ${hgDelivery.dispatchDays} 天内发货` : "实物配送，以订单确认页为准。"}</p>
+        )}
+      </div>
+      {hgOnQuantity && <label className={`${styles.field} ${detail.quantity}`}>
+        购买数量
+        <input type="number" inputMode="numeric" min="1" max={hgMaxQuantity} step="1" value={hgQuantity}
+          disabled={hgMaxQuantity === 1} onChange={(e) => hgOnQuantity(e.target.value)} />
+      </label>}
+      {hgActions}
+    </section>;
+  }
+}

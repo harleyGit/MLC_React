@@ -19,6 +19,7 @@ import {
   hgUpgradePublishSelections,
 } from "../hg_commerce_publish_attributes.js";
 import {
+  hgAttributeLabel,
   hgBuildSkuMatrix,
   hgDefaultSkuFields,
   hgMembershipType,
@@ -28,12 +29,12 @@ import {
   hgSkuKey,
   hgTemplateDefaults,
 } from "../hg_commerce_sku.js";
-import HGProductDetailContent, { HGProductSpecifications } from "../hg_commerce_product_content/hg_product_detail_content.jsx";
 import styles from "../hg_commerce_studio.module.css";
 import HGCommerceVM from "../hg_commerce_vm.js";
 import { hgSecureRequestId } from "../hg_mall_security.js";
 import HGMallVM from "../hg_mall_vm.js";
 import HGPublishBlockEditor from "./hg_publish_block_editor.jsx";
+import HGPublishProductPreview from "./hg_publish_product_preview.jsx";
 import {
   hgMediaSections, hgNewPublishDraft, hgPreviewAttributeDisplay, hgPublishLines, hgPublishMedia,
   hgPublishPresentation, hgPublishSections, hgPublishWorkspaceSnapshot, hgRestorePublishPresentation,
@@ -2016,6 +2017,7 @@ export default class HGMerchantPublishPage extends React.Component {
   }
 
   renderPreview(hgComplete = false) {
+    if (hgComplete) return this.renderFullContent();
     const { hgDraft, hgCategories } = this.state; // 实时展开消费侧摘要。
     const hgCover = hgDraft.media[0]; // 空为尚未添加展示图。
     const hgCategory = hgCategories.find(
@@ -2072,8 +2074,7 @@ export default class HGMerchantPublishPage extends React.Component {
           件（不含现有库存）
         </p>
         {hgDraft.subtitle && <p>{hgDraft.subtitle}</p>}
-        {!hgComplete && <button type="button" className={styles.secondary} onClick={this.hgOpenPreview}>查看完整详情预览</button>}
-        {hgComplete && this.renderFullContent()}
+        <button type="button" className={styles.secondary} onClick={this.hgOpenPreview}>查看完整详情预览</button>
       </aside>
     );
   }
@@ -2084,20 +2085,39 @@ export default class HGMerchantPublishPage extends React.Component {
     const { hgDraft } = this.state;
     const hgAssets = new Map(hgPublishMedia(hgDraft).map((hgImage) => [hgImage.key, hgImage]));
     const hgKeys = new Map([...hgAssets.keys()].map((hgKey) => [hgKey, hgKey]));
+    const hgFields = this.hgActiveFields();
+    const hgRows = this.hgMatrix().rows.filter((hgRow) => !this.hgSkuFields(hgRow).excluded);
+    const hgImages = new Map(hgDraft.specImages.map((hgEntry) => [hgSkuKey([hgEntry]), hgEntry.imageURL]));
+    const hgSKUs = hgRows.map((hgRow) => {
+      const hgData = this.hgSkuFields(hgRow);
+      let hgPrice = {};
+      try { hgPrice = hgSkuFormAmounts(hgData); } catch { /* 未完成的价格在预览期间留空。 */ }
+      return {
+        skuId: hgRow.key, values: Object.fromEntries(hgRow.pairs.map(({ attributeId, valueId }) => [attributeId, valueId])),
+        available: true, disabled: false, ...hgPrice,
+        imageURL: hgData.imageKey || hgRow.pairs.map((hgPair) => hgImages.get(hgSkuKey([hgPair]))).find(Boolean),
+      };
+    });
+    const hgDimensions = hgFields.filter(({ kind, attributeId }) => kind === "sale" && hgDraft.selections[attributeId]?.length)
+      .map((hgField) => ({
+        attributeId: hgField.attributeId, name: hgField.name,
+        values: hgDraft.selections[hgField.attributeId].map((id) => ({ id, label: hgAttributeLabel(hgField, id) })),
+      }));
+    const hgOptions = { dimensions: hgDimensions, skus: hgSKUs, defaultSkuId: hgDraft.defaultSkuKey || hgSKUs[0]?.skuId };
+    const hgPrices = hgSKUs.map(({ priceCent }) => priceCent).filter(Boolean);
     const hgProduct = {
-      title: hgDraft.title, description: hgDraft.description, productType: hgDraft.type,
-      attributeDisplay: hgPreviewAttributeDisplay(this.hgActiveFields(), hgDraft.selections),
+      title: hgDraft.title || "未命名商品", subtitle: hgDraft.subtitle, description: hgDraft.description, productType: hgDraft.type,
+      shopName: this.state.hgMerchant?.shopName, imageURLs: hgDraft.media.map(({ key }) => key),
+      minPriceCent: hgPrices.length ? Math.min(...hgPrices) : 0, maxPriceCent: hgPrices.length ? Math.max(...hgPrices) : 0,
+      attributeDisplay: hgPreviewAttributeDisplay(hgFields, hgDraft.selections),
       presentation: hgPublishPresentation(hgDraft, hgKeys, null, new Set()),
     };
     const hgResolveSource = (hgKey) => {
       const hgImage = hgAssets.get(hgKey);
       return hgImage ? { url: hgImage.preview || normalizeVideoCoverUrl(hgImage.url), width: hgImage.width, height: hgImage.height } : null;
     };
-    return <>
-      <HGProductDetailContent hgProduct={hgProduct} hgResolveSource={hgResolveSource}
-        hgOnPlayVideo={() => window.open(`/bilibili/content/video/${encodeURIComponent(hgDraft.videoSubmissionId.trim())}`, "_blank", "noopener,noreferrer")} />
-      <HGProductSpecifications hgProduct={hgProduct} hgResolveSource={hgResolveSource} />
-    </>;
+    return <HGPublishProductPreview hgProduct={hgProduct} hgOptions={hgOptions} hgResolveSource={hgResolveSource}
+      hgOnPlay={hgDraft.videoSubmissionId.trim() ? () => window.open(`/bilibili/content/video/${encodeURIComponent(hgDraft.videoSubmissionId.trim())}`, "_blank", "noopener,noreferrer") : undefined} />;
   }
 
   renderReview() {

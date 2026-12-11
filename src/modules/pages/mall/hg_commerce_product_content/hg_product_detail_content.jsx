@@ -26,7 +26,7 @@ export class HGDetailContentImage extends React.PureComponent {
       sizes={hgSrcSet ? "(min-width: 1008px) 960px, 100vw" : undefined}
       width={hgSource.width} height={hgSource.height} alt={hgAlt} loading="lazy" decoding="async"
       onError={() => this.setState(hgSrcSet ? { hgOriginalOnly: true } : { hgError: true })} />;
-    return hgOnOpen ? <button className={styles.imageButton} type="button" onClick={() => hgOnOpen(hgSource, hgAlt)}
+    return hgOnOpen ? <button className={styles.imageButton} type="button" onClick={(e) => hgOnOpen(hgSource, hgAlt, e.currentTarget)}
       aria-label={`放大${hgAlt}`}>{hgImage}</button> : hgImage;
   }
 }

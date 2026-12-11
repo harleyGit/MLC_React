@@ -175,6 +175,9 @@ export default class HGCommerceVM {
   static productVideo(productId, publishedVersion) {
     return this.hgRequest("get", "COMMERCE_DETAIL", { productId, publishedVersion, view: "video" });
   }
+  static shopRecommendations(productId) {
+    return this.hgRequest("get", "COMMERCE_PRODUCTS", { productId, view: "shop" });
+  }
   static skuOptions(productId) {
     return this.hgRequest("get", "COMMERCE_SKU_OPTIONS", { productId });
   }
