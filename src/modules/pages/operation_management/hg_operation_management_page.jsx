@@ -60,6 +60,9 @@ const HGRoleListPage = lazy(() => import("./role_list/hg_role_list_page"));
 const HGPermissionCatalogPage = lazy(() => import("./hg_permission_catalog/hg_permission_catalog_page"));
 const HGPermissionCatalogEditorPage = lazy(() => import("./hg_permission_catalog/hg_permission_catalog_editor_page"));
 const HGScopeTypePage = lazy(() => import("./scope_type/hg_scope_type_page"));
+// 资源目录和新建/编辑表单独立加载，不让作用域字典页查询资源。
+const HGScopeResourcePage = lazy(() => import("./scope_resource/hg_scope_resource_page"));
+const HGScopeResourceEditorPage = lazy(() => import("./scope_resource/hg_scope_resource_editor_page"));
 const HGSmsTemplatePage = lazy(() =>
   import("./sms_template/hg_sms_template_page")
 );
@@ -262,6 +265,9 @@ const PAGE_MAP = {
   role_scope_type: HGScopeTypePage,
   role_scope_type_create: HGScopeTypePage,
   role_scope_type_edit: HGScopeTypePage,
+  role_scope_resource: HGScopeResourcePage,
+  role_scope_resource_create: HGScopeResourceEditorPage,
+  role_scope_resource_edit: HGScopeResourceEditorPage,
   role_employee: HGEmployeeRolePage,
   // 创建角色页已从左侧菜单收敛为角色列表页头按钮入口；此处保留映射供 onMenuSelect("role_create") 渲染。
   role_create: HGRoleCreatePage,
@@ -365,6 +371,22 @@ const HIDDEN_BREADCRUMB_PATHS = {
       { key: "role", label: "角色管理" },
       { key: "role_scope_type", label: "作用域类型" },
       { key: "role_scope_type_edit", label: "编辑作用域类型" },
+    ],
+  },
+  role_scope_resource_create: {
+    parentKey: "role_scope_resource",
+    breadcrumb: [
+      { key: "role", label: "角色管理" },
+      { key: "role_scope_resource", label: "作用域资源" },
+      { key: "role_scope_resource_create", label: "添加作用域资源" },
+    ],
+  },
+  role_scope_resource_edit: {
+    parentKey: "role_scope_resource",
+    breadcrumb: [
+      { key: "role", label: "角色管理" },
+      { key: "role_scope_resource", label: "作用域资源" },
+      { key: "role_scope_resource_edit", label: "编辑作用域资源" },
     ],
   },
   role_permission_catalog_create: {

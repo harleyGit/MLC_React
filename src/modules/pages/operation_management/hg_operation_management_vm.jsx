@@ -63,6 +63,11 @@ export const OPERATION_MENU_ITEMS = [
         label: "作用域类型",
         icon: <HGIconPage type="table" />,
       },
+      {
+        key: "role_scope_resource",
+        label: "作用域资源",
+        icon: <HGIconPage type="table" />,
+      },
       // 创建角色页不再单独占菜单，入口收敛到角色列表页头的「创建角色」按钮。
     ],
   },

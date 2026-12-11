@@ -177,9 +177,11 @@ export const HGMANAGER_API = {
   IAM_ROLE_UPDATE: "/api/v1/iam/roles/update", // 更新 IAM 角色
   IAM_ROLE_DISABLE: "/api/v1/iam/roles/disable", // 停用 IAM 角色
   IAM_SCOPE_TYPE_LIST: "/api/v1/iam/scope-types/list", // 含未启用项的作用域类型字典
-  IAM_SCOPE_RESOURCE_LIST: "/api/v1/iam/scope-resources/list", // 即时授权可用的 shop/org 候选资源游标页
+  IAM_SCOPE_RESOURCE_LIST: "/api/v1/iam/scope-resources/list", // 即时授权候选或 view=management 管理目录，游标不可混用
   IAM_SCOPE_RESOURCE_CREATE: "/api/v1/iam/scope-resources", // 新作用域登记（由服务端生成资源 ID）
   IAM_BUSINESS_SCOPE_CREATE: "/api/v1/iam/business-scopes", // 原子创建六类权威业务实体和同 ID 的 IAM 资源
+  IAM_BUSINESS_SCOPE_DETAIL: "/api/v1/iam/business-scopes/detail", // 按作用域类型和业务 ID 回填编辑数据
+  IAM_BUSINESS_SCOPE_UPDATE: "/api/v1/iam/business-scopes/update", // 原子更新实体与 IAM 显示名称，不改授权
   IAM_BUSINESS_SCOPE_DISABLE: "/api/v1/iam/business-scopes/disable", // 同事务停用实体和授权候选，保留历史绑定审计
   IAM_SCOPE_TYPE_DETAIL: "/api/v1/iam/scope-types/detail", // 按编码读取编辑回填
   IAM_SCOPE_TYPE_CREATE: "/api/v1/iam/scope-types", // 创建默认停用的类型

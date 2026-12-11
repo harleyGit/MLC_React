@@ -61,6 +61,11 @@ export function hgCanOpenOperation(snapshot, key) {
   if (key === "role_permission_catalog_create" || key === "role_permission_catalog_edit") {
     return hgCanWritePermissionCatalog(snapshot);
   }
+  if (key === "role_scope_resource" || key === "role_scope_resource_edit" || key === "role_scope_resource_create") {
+    const hgRequired = [HG_PERMISSIONS.IAM_GRANT, HG_PERMISSIONS.IAM_GRANT_DIRECT]; // 管理查询及详情沿用后端双授权门槛。
+    if (key === "role_scope_resource_create") hgRequired.push(HG_PERMISSIONS.IAM_READ); // 新建表单还要读取已启用的类型字典。
+    return hgRequired.every((permission) => hgEvaluateAccess(snapshot, { permission }).allowed);
+  }
   if (key === "mall_commerce_attribute_create" || key === "mall_commerce_attribute_edit") {
     const hgWrite = key === "mall_commerce_attribute_create" ? HG_PERMISSIONS.MALL_ATTRIBUTE_CREATE : HG_PERMISSIONS.MALL_ATTRIBUTE_UPDATE;
     return [HG_PERMISSIONS.MALL_ATTRIBUTE_READ, hgWrite].every((permission) => hgEvaluateAccess(snapshot, { permission }).allowed);

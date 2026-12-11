@@ -45,7 +45,8 @@ const HG_ASSIGNABLE_SCOPE_TYPES = new Set([
 ]); // 仅限服务端已接入权威 ID 校验的类型；字典中的其他编码不能因启用就直接授权。
 const HG_ORGANIZATION_MANAGE_URL = hgBuildSubMenuUrl(
   ROUTE_PATH.OPERATION_MANAGEMENT,
-  "role_scope_type"
+  "role_scope_resource_create",
+  { scopeType: "organization" }
 ); // 在新标签页创建权威业务组织，不丢弃当前编辑草稿。
 
 /** 从当前路由用户资料构建表单；缺省字段不继承上一个编辑目标。 */
