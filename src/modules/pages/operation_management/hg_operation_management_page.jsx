@@ -302,8 +302,8 @@ const PAGE_MAP = {
   // 商城管理：商品类目独立维护；四类待审资源分别维护列表状态，避免菜单切换时混用游标。
   mall_commerce_categories: HGCommerceCategoryPage,
   mall_commerce_attributes: lazy(() => import("../mall/hg_commerce_attributes_page.jsx")),
-  mall_commerce_attribute_create: lazy(() => import("../mall/hg_commerce_attribute_editor_page.jsx")),
-  mall_commerce_attribute_edit: lazy(() => import("../mall/hg_commerce_attribute_editor_page.jsx")),
+  mall_commerce_attribute_create: lazy(() => import("../mall/hg_commerce_attribute_editor/hg_commerce_attribute_editor_page.jsx")),
+  mall_commerce_attribute_edit: lazy(() => import("../mall/hg_commerce_attribute_editor/hg_commerce_attribute_editor_page.jsx")),
   mall_pending_merchants: HGPendingMerchantReviewPage,
   mall_pending_products: HGPendingProductReviewPage,
   mall_pending_media: HGPendingMediaReviewPage,

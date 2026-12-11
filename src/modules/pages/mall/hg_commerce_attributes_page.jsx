@@ -8,6 +8,7 @@ import { hgAttributeTypeLabels } from "./hg_commerce_attribute_form.js";
 import styles from "./hg_commerce_studio.module.css";
 
 const hgPageSize = 20; // 与服务端 keyset 页大小一致。
+const hgInitialFilters = { groupCode: "", dataType: "", status: "" }; // 空条件保留旧的全集查询。
 
 /** 运维商品属性库；分页组件只管理交互，页面不从首屏全量切片。 */
 export default class HGCommerceAttributesPage extends React.Component {
@@ -23,29 +24,40 @@ export default class HGCommerceAttributesPage extends React.Component {
     hgLoading: true, // 首次读取时显示加载状态。
     hgKeyword: "", // 可编辑搜索词，提交前不会重置分页。
     hgQuery: "", // 当前页绑定的名称/编码前缀，空为不限。
-    hgEnabledOnly: false, // 当前搜索是否只纳入启用属性。
+    hgFilters: hgInitialFilters, // 搜索表单正在编辑的分组、类型、启停状态。
+    hgAppliedFilters: hgInitialFilters, // 当前分页游标对应的条件。
+    hgGroups: [], // 字典分组，首次加载失败仍可按其它条件查询。
+    hgReferences: null, // 当前展示引用的属性、结果页和错误；null 表示关闭面板。
     hgPendingDelete: null, // 需确认停用的行；null 不执行任何写入。
     hgDeleting: false, // 等待权威删除响应，禁止重复提交。
     hgNotice: "", // 操作成功反馈。
     hgError: "", // 查询或写入失败提示。
   };
   hgSequence = 0; // 卸载或查询参数改变时使旧响应失效。
+  hgReferenceSequence = 0; // 引用面板关闭或切换后丢弃在途结果。
+  hgMounted = false; // 分组是独立请求，不与搜索竞态共用序列。
 
-  componentDidMount() { void this.hgLoad(); }
-  componentWillUnmount() { this.hgSequence += 1; }
+  componentDidMount() {
+    this.hgMounted = true;
+    void this.hgLoad();
+    void HGCommerceVM.attributeGroups().then((hgGroups) => {
+      if (this.hgMounted) this.setState({ hgGroups });
+    }).catch(() => { /* 其它搜索条件仍可用。 */ });
+  }
+  componentWillUnmount() { this.hgMounted = false; this.hgSequence += 1; this.hgReferenceSequence += 1; }
 
   /** 指定游标栈和条件读取；网络失败时保留上一页翻页位置。 */
-  hgLoad = async (hgCursors = this.state.hgCursors, hgQuery = this.state.hgQuery, hgEnabledOnly = this.state.hgEnabledOnly) => {
+  hgLoad = async (hgCursors = this.state.hgCursors, hgQuery = this.state.hgQuery, hgFilters = this.state.hgAppliedFilters) => {
     const hgID = ++this.hgSequence; // 本次读取身份。
     this.setState({ hgLoading: true, hgError: "" });
     try {
-      const hgPage = await HGCommerceVM.attributePage(hgCursors.at(-1), hgQuery, hgEnabledOnly);
+      const hgPage = await HGCommerceVM.attributePage(hgCursors.at(-1), hgQuery, hgFilters.status === "enabled", hgFilters);
       if (hgID === this.hgSequence) {
         if (!hgPage.list.length && hgCursors.length > 1 && !hgPage.nextCursor) {
-          await this.hgLoad(hgCursors.slice(0, -1), hgQuery, hgEnabledOnly);
+          await this.hgLoad(hgCursors.slice(0, -1), hgQuery, hgFilters);
           return;
         }
-        this.setState({ hgRows: hgPage.list, hgNext: hgPage.nextCursor, hgCursors, hgQuery, hgEnabledOnly });
+        this.setState({ hgRows: hgPage.list, hgNext: hgPage.nextCursor, hgCursors, hgQuery, hgAppliedFilters: hgFilters });
       }
     } catch (hgError) {
       if (hgID === this.hgSequence) this.setState({ hgError: hgError.message || "商品属性读取失败" });
@@ -62,6 +74,18 @@ export default class HGCommerceAttributesPage extends React.Component {
   };
 
   hgCan = (hgKey) => hgCanOpenOperation(this.context?.snapshot, hgKey);
+
+  /** 引用预览按游标读取，一个面板只保留当前一页。 */
+  hgLoadReferences = async (hgRow, hgCursor = "") => {
+    const hgSeq = ++this.hgReferenceSequence;
+    this.setState({ hgReferences: { hgRow, hgLoading: true, hgPage: null, hgError: "" } });
+    try {
+      const hgPage = await HGCommerceVM.attributeReferences(hgRow.attributeId, hgCursor);
+      if (hgSeq === this.hgReferenceSequence) this.setState({ hgReferences: { hgRow, hgPage } });
+    } catch (hgError) {
+      if (hgSeq === this.hgReferenceSequence) this.setState({ hgReferences: { hgRow, hgError: hgError.message } });
+    }
+  };
 
   /** 停用后的版本由后端更新，刷新时仍沿用当前搜索条件与页。 */
   hgDelete = async () => {
@@ -81,28 +105,60 @@ export default class HGCommerceAttributesPage extends React.Component {
   };
 
   renderToolbar() {
-    const { hgKeyword, hgEnabledOnly, hgLoading, hgDeleting } = this.state; // 控件与当前请求启用状态。
+    const { hgKeyword, hgGroups, hgFilters, hgLoading, hgDeleting } = this.state; // 控件与当前请求启用状态。
+    const hgFilter = (hgKey) => (e) => this.setState({ hgFilters: { ...hgFilters, [hgKey]: e.target.value } });
     return <form className={styles.row} role="search" onSubmit={(hgEvent) => {
       hgEvent.preventDefault();
-      void this.hgLoad([""], hgKeyword.trim(), hgEnabledOnly);
+      void this.hgLoad([""], hgKeyword.trim(), hgFilters);
     }}>
       <label className={styles.field}>属性名称或编码<input type="search" maxLength={32} value={hgKeyword}
         onChange={(hgEvent) => this.setState({ hgKeyword: hgEvent.target.value })} placeholder="输入名称或编码前缀" /></label>
+      <label className={styles.field}>分组<select value={hgFilters.groupCode} onChange={hgFilter("groupCode")}>
+        <option value="">全部分组</option>{hgGroups.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+      </select></label>
+      <label className={styles.field}>类型<select value={hgFilters.dataType} onChange={hgFilter("dataType")}>
+        <option value="">全部类型</option>{Object.entries(hgAttributeTypeLabels).map(([hgCode, hgName]) => <option key={hgCode} value={hgCode}>{hgName}</option>)}
+      </select></label>
+      <label className={styles.field}>状态<select value={hgFilters.status} onChange={hgFilter("status")}>
+        <option value="">全部状态</option><option value="enabled">已启用</option><option value="disabled">已停用</option>
+      </select></label>
       <button type="submit" className={styles.secondary} disabled={hgLoading || hgDeleting}>查询</button>
-      <label className={styles.checkbox}><input type="checkbox" checked={hgEnabledOnly} disabled={hgLoading || hgDeleting}
-        onChange={(hgEvent) => { void this.hgLoad([""], hgKeyword.trim(), hgEvent.target.checked); }} /> 仅已启用</label>
     </form>;
   }
 
   renderActions(hgRow) {
     const hgEditable = this.hgCan("mall_commerce_attribute_edit"); // 只决定展示能力，不代替 API 授权。
-    if (!hgEditable) return "—";
+    const hgCopyable = this.props.pushPage && this.hgCan("mall_commerce_attribute_create");
+    if (!hgEditable && !hgCopyable) return "—";
     return <div className={styles.row}>
-      {this.props.pushPage && <button type="button" className={styles.secondary} aria-label={`编辑${hgRow.name}`}
+      {hgEditable && this.props.pushPage && <button type="button" className={styles.secondary} aria-label={`编辑${hgRow.name}`}
         onClick={() => this.props.pushPage("mall_commerce_attribute_edit", { attributeId: hgRow.attributeId })}>编辑</button>}
-      <button type="button" className={styles.danger} aria-label={`删除${hgRow.name}`} disabled={!hgRow.enabled || this.state.hgDeleting}
-        onClick={() => this.setState({ hgPendingDelete: hgRow, hgError: "", hgNotice: "" })}>删除</button>
+      {hgCopyable && <button type="button" className={styles.secondary} aria-label={`复制${hgRow.name}`}
+        onClick={() => this.props.pushPage("mall_commerce_attribute_create", { copyFrom: hgRow.attributeId })}>复制</button>}
+      {hgEditable && <button type="button" className={styles.danger} aria-label={`停用${hgRow.name}`} disabled={!hgRow.enabled || this.state.hgDeleting}
+        onClick={() => this.setState({ hgPendingDelete: hgRow, hgError: "", hgNotice: "" })}>停用</button>}
     </div>;
+  }
+
+  renderReferences() {
+    const hgReferences = this.state.hgReferences; // 点击引用计数后才加载。
+    if (!hgReferences) return null;
+    const { hgRow, hgLoading, hgPage, hgError } = hgReferences;
+    return <section className={`${styles.box} ${styles.stack}`} aria-labelledby="hg-attribute-reference-title">
+      <div className={`${styles.row} ${styles.split}`}>
+        <h2 id="hg-attribute-reference-title">「{hgRow.name}」直接引用类目</h2>
+        <button type="button" className={styles.secondary} onClick={() => {
+          this.hgReferenceSequence += 1;
+          this.setState({ hgReferences: null });
+        }}>关闭</button>
+      </div>
+      {hgLoading && <p role="status">正在读取引用…</p>}
+      {hgError && <p className={styles.error} role="alert">{hgError}</p>}
+      {hgPage && (hgPage.list.length ? (
+        <ul>{hgPage.list.map((hgItem) => <li key={hgItem.categoryId}>{hgItem.name} · {hgItem.categoryId}{hgItem.sale ? " · 销售规格" : ""}</li>)}</ul>
+      ) : <p>暂无直接引用。</p>)}
+      {hgPage?.nextCursor && <button type="button" className={styles.secondary} onClick={() => this.hgLoadReferences(hgRow, hgPage.nextCursor)}>下一页</button>}
+    </section>;
   }
 
   renderDelete() {
@@ -123,6 +179,10 @@ export default class HGCommerceAttributesPage extends React.Component {
     const hgColumns = hgTableColumns([
       { title: "属性", dataIndex: "name", minWidth: 150, align: "left", render: (hgName, hgRow) => <><strong>{hgName}</strong><br /><code>{hgRow.code}</code></> },
       { title: "数据类型", dataIndex: "dataType", minWidth: 90, render: (hgType) => hgAttributeTypeLabels[hgType] || hgType },
+      { title: "SKU 可用", dataIndex: "skuCapable", minWidth: 90, render: (hgValue) => hgValue ? "是" : "否" },
+      { title: "引用类目", dataIndex: "referenceCount", minWidth: 90, render: (hgCount, hgRow) => hgCount
+        ? <button type="button" className={styles.secondary} onClick={() => this.hgLoadReferences(hgRow)}>{hgCount > 100 ? "100+" : hgCount}</button>
+        : 0 },
       { title: "标准值", dataIndex: "optionCount", minWidth: 75, render: (hgCount) => hgCount ?? 0 },
       { title: "状态", dataIndex: "enabled", minWidth: 80, render: (hgEnabled) => hgEnabled ? "已启用" : "已停用" },
       { title: "操作", key: "actions", minWidth: 170, align: "left", render: (_, hgRow) => this.renderActions(hgRow) },
@@ -145,6 +205,7 @@ export default class HGCommerceAttributesPage extends React.Component {
       {hgError && <p className={styles.error} role="alert">{hgError}</p>}
       {hgNotice && <p className={styles.notice} role="status">{hgNotice}</p>}
       {this.renderDelete()}
+      {this.renderReferences()}
       <section className={`${styles.surface} ${styles.stack}`}>{this.renderToolbar()}{this.renderTable()}</section>
     </main>;
   }

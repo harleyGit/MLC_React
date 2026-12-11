@@ -10,7 +10,7 @@
 export const hgTemplateHelp = Object.freeze({
   kind: {
     label: "属性角色",
-    description: "决定该属性在此类目的用途，不由公共字典决定。只有枚举或标准引用可设为销售规格并参与 SKU 组合。",
+    description: "决定该属性在此类目的用途。开启 SKU 能力的枚举或标准引用才能设为销售规格并参与组合。",
     example: "颜色可作为销售规格区分黑色和蓝色 SKU；电池容量作为基础属性展示 5000 mAh。",
   },
   inputType: {

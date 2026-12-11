@@ -47,13 +47,17 @@ export default class HGCommerceVM {
   }
   static validateTemplate(body) { return this.hgTemplateRequest("post", "COMMERCE_ADMIN_TEMPLATE_VALIDATE", body); }
   /** 公共属性管理只调用已签名、需 IAM 的实际接口。 */
-  static attributePage(cursor = "", keyword = "", enabled = false) {
-    return this.hgRequest("get", "COMMERCE_ATTRIBUTES", { cursor, keyword, ...(enabled ? { enabled: "true" } : {}) });
+  static attributePage(cursor = "", keyword = "", enabled = false, hgFilters = {}) {
+    return this.hgRequest("get", "COMMERCE_ATTRIBUTES", { cursor, keyword, ...hgFilters, ...(enabled ? { enabled: "true" } : {}) });
   }
   static attributeDetail(attributeId) { return this.hgRequest("get", "COMMERCE_ATTRIBUTE_DETAIL", { attributeId }); }
+  /** 用现有字典读权限按游标查看当前直接引用。 */
+  static attributeReferences(attributeId, cursor = "") {
+    return this.hgRequest("get", "COMMERCE_ATTRIBUTE_DETAIL", { attributeId, view: "references", cursor });
+  }
   static attributeGroups() { return this.hgRequest("get", "COMMERCE_ATTRIBUTE_GROUPS"); }
   static saveAttribute(body, editing) {
-    return this.hgRequest("post", editing ? "COMMERCE_ATTRIBUTE_EDIT" : "COMMERCE_ATTRIBUTES", body);
+    return this.hgTemplateRequest("post", editing ? "COMMERCE_ATTRIBUTE_EDIT" : "COMMERCE_ATTRIBUTES", body);
   }
   static deleteAttribute(attributeId, version) {
     return this.hgRequest("post", "COMMERCE_ATTRIBUTE_DELETE", { attributeId, version });

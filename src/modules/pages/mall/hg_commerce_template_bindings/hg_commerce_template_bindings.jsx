@@ -1,12 +1,12 @@
 import React from "react";
-import HGHelpPopover from "../../../components/hg_help_popover/hg_help_popover.jsx";
-import styles from "./hg_commerce_studio.module.css";
-import { hgAttributeTypeLabels, hgUnitDimensions } from "./hg_commerce_attribute_form.js";
-import { hgTemplateControls, hgTemplateFieldUse, hgTemplateNumberFields, hgTemplateUsesNumberRule } from "./hg_commerce_template_form.js";
-import { hgTemplateHelp } from "./hg_commerce_template_help.js";
-import HGCommerceVM from "./hg_commerce_vm.js";
+import HGHelpPopover from "../../../../components/hg_help_popover/hg_help_popover.jsx";
+import styles from "../hg_commerce_studio.module.css";
+import { hgAttributeTypeLabels, hgUnitDimensions } from "../hg_commerce_attribute_form.js";
+import { hgTemplateControls, hgTemplateFieldUse, hgTemplateNumberFields, hgTemplateUsesNumberRule } from "../hg_commerce_template_form.js";
+import { hgTemplateHelp } from "../hg_commerce_template_help.js";
+import HGCommerceVM from "../hg_commerce_vm.js";
 
-export { hgReadTemplateRules, hgTemplateBindingPayload } from "./hg_commerce_template_form.js";
+export { hgReadTemplateRules, hgTemplateBindingPayload } from "../hg_commerce_template_form.js";
 
 /**
  * @typedef {Object} HGTemplateKind
@@ -20,6 +20,7 @@ export { hgReadTemplateRules, hgTemplateBindingPayload } from "./hg_commerce_tem
 export const hgTemplateKinds = Object.freeze([
   { code: "basic", label: "基础属性", examples: "品牌、型号、出版社", generatesSku: false },
   { code: "sale", label: "销售规格", examples: "颜色、尺码、内存", generatesSku: true },
+  { code: "detail", label: "详情参数", examples: "屏幕尺寸、处理器", generatesSku: false },
   { code: "fulfillment", label: "履约属性", examples: "重量、安装方式", generatesSku: false },
   { code: "compliance", label: "合规属性", examples: "备案编号、安全标准", generatesSku: false },
   { code: "entitlement", label: "权益属性", examples: "折扣比例、权益范围", generatesSku: false },
@@ -51,7 +52,7 @@ function hgDictionaryError(hgError, hgFallback) {
 /** 公共属性绑定编辑器；只从真实库选择，服务端会编译与校验最终继承结果。 */
 export default class HGCommerceTemplateBindings extends React.Component {
   static defaultProps = {
-    /** 父级持有的编辑配置；默认 null 表示无需渲染。 @type {ReturnType<typeof import("./hg_commerce_template_form.js").hgReadTemplateRules>|null} */
+    /** 父级持有的编辑配置；默认 null 表示无需渲染。 @type {ReturnType<typeof import("../hg_commerce_template_form.js").hgReadTemplateRules>|null} */
     hgModel: null,
     hgCompiled: [], // 最近一次编译预览或持久化字段；空表示尚未编译，不能当成字典原始建议。
     hgOnChange: undefined, // 把更新后的绑定配置交给父级；未提供时不提交更改。
@@ -62,6 +63,7 @@ export default class HGCommerceTemplateBindings extends React.Component {
     hgResults: [], // 当前属性检索页，空表示无候选。
     hgSearch: "", // 属性名称或编码前缀。
     hgCursor: "", // 下一页起点，空为无后续。
+    hgQuery: "", // 续页绑定的搜索词，独立于正在编辑的输入。
     hgLoading: false, // 检索或选项明细请求处理中。
     hgError: "", // 字典加载失败提示。
     hgDictionary: new Map(), // 按属性 ID 缓存本页已绑定的字典摘要或主动读取的详情；空表示尚未加载。
@@ -79,15 +81,16 @@ export default class HGCommerceTemplateBindings extends React.Component {
 
   hgFind = async (hgCursor = "") => {
     const hgID = ++this.hgSeq; // 只取最近一次搜索结果。
+    const hgQuery = hgCursor ? this.state.hgQuery : this.state.hgSearch.trim();
     this.setState({ hgLoading: true, hgError: "" });
     try {
       const hgPage = await HGCommerceVM.attributePage(
         hgCursor,
-        this.state.hgSearch.trim(),
+        hgQuery,
         true
       );
       if (hgID === this.hgSeq)
-        this.setState({ hgResults: hgPage.list, hgCursor: hgPage.nextCursor });
+        this.setState({ hgResults: hgPage.list, hgCursor: hgPage.nextCursor, hgQuery });
     } catch (hgError) {
       if (hgID === this.hgSeq)
         this.setState({ hgError: hgDictionaryError(hgError, "不能读取公共属性库") });
@@ -97,7 +100,7 @@ export default class HGCommerceTemplateBindings extends React.Component {
   };
 
   /** 列表已经返回类型、单位和建议默认值，新绑定无需逐项再请求详情。 */
-  hgBind = (hgItem) => {
+  hgBind = (hgItem, hgKind) => {
     const { hgModel, hgOnChange } = this.props; // 父级仍是草稿的唯一状态所有者。
     if (
       hgModel.hgBindings.length >= 40 ||
@@ -115,9 +118,8 @@ export default class HGCommerceTemplateBindings extends React.Component {
         ...hgModel.hgBindings,
         {
           attributeId: hgItem.attributeId,
-          name: hgItem.name,
           hgDataType: hgItem.dataType,
-          kind: "basic",
+          kind: hgKind,
           inputType: "",
           optionPolicy: "all",
           hgOptionsText: "",
@@ -195,21 +197,22 @@ export default class HGCommerceTemplateBindings extends React.Component {
             {hgError}
           </p>
         )}
-        <div className={styles.row}>
-          {hgResults.map((hgItem) => (
-            <button
-              type="button"
-              className={styles.chip}
-              key={hgItem.attributeId}
-              disabled={this.props.hgModel.hgBindings.some(
-                (hgRow) => hgRow.attributeId === hgItem.attributeId
-              )}
-              onClick={() => this.hgBind(hgItem)}
-            >
-              {hgItem.name} · {hgItem.code}
-            </button>
-          ))}
-        </div>
+        <ul className={styles.stack}>
+          {hgResults.map((hgItem) => {
+            const hgBound = this.props.hgModel.hgBindings.some((hgRow) => hgRow.attributeId === hgItem.attributeId);
+            return <li className={styles.row} key={hgItem.attributeId}>
+              <strong>{hgItem.name} · <code>{hgItem.code}</code></strong>
+              {hgBound ? <small>已绑定到本层</small> : <>
+                <button type="button" className={styles.chip} onClick={() => this.hgBind(hgItem, "basic")} aria-label={`添加${hgItem.name}为基础属性`}>基础</button>
+                <button type="button" className={styles.chip} onClick={() => this.hgBind(hgItem, "sale")}
+                  disabled={hgItem.skuCapable === false || !hgTemplateControls(hgItem.dataType, "sale").length}
+                  aria-label={`添加${hgItem.name}为销售规格`}>销售规格</button>
+                <button type="button" className={styles.chip} onClick={() => this.hgBind(hgItem, "detail")} aria-label={`添加${hgItem.name}为详情参数`}>详情</button>
+              </>}
+            </li>;
+          })}
+        </ul>
+        {!hgLoading && !hgError && !hgResults.length && <p className={styles.muted}>没有符合条件的启用属性。</p>}
       </section>
     );
   }
@@ -242,9 +245,9 @@ export default class HGCommerceTemplateBindings extends React.Component {
   }
 
   /** 类目决定角色；非枚举仍可看到销售规格为何不可选。 */
-  renderKindField(hgAttributeID, hgKindCode, hgDataType, hgOnChange) {
+  renderKindField(hgAttributeID, hgKindCode, hgDataType, hgDictionary, hgOnChange) {
     const hgKind = hgTemplateKinds.find(({ code }) => code === hgKindCode); // 未识别的历史编码不展示角色说明。
-    const hgSaleAllowed = hgTemplateControls(hgDataType, "sale").length > 0; // 已知的非枚举类型不能用于 SKU。
+    const hgSaleAllowed = hgTemplateControls(hgDataType, "sale").length > 0 && hgDictionary?.skuCapable !== false;
     return this.renderField(hgAttributeID, "kind", (
       <select value={hgKindCode} onChange={hgOnChange}>
         {hgTemplateKinds.map(({ code, label }) => (
@@ -254,7 +257,7 @@ export default class HGCommerceTemplateBindings extends React.Component {
     ), {
       hgNote: hgKind && <>
         编码：<code>{hgKind.code}</code> · 示例：{hgKind.examples} · 生成 SKU：{hgKind.generatesSku ? "是" : "否"}
-        {!hgSaleAllowed && "。当前字典类型不能作为销售规格。"}
+        {!hgSaleAllowed && "。当前字典类型或能力不允许用作销售规格。"}
       </>,
     });
   }
@@ -288,7 +291,10 @@ export default class HGCommerceTemplateBindings extends React.Component {
     const hgInvalidInput = hgInput && hgChoices && !hgChoices.includes(hgInput); // 保留并标记历史不兼容值，便于管理员修正。
     return (
       <div className={styles.grid}>
-        {this.renderKindField(hgID, hgRow.kind, hgDataType, hgChange("kind"))}
+        {this.renderKindField(hgID, hgRow.kind, hgDataType, hgDictionary, hgChange("kind"))}
+        <label className={styles.field}>类目显示名称（可空）
+          <input maxLength={32} value={hgRow.name || ""} placeholder={hgDictionary?.name || "留空沿用字典"} onChange={hgChange("name")} />
+        </label>
         {this.renderField(hgID, "inputType", (
           <select value={hgInput} onChange={hgChange("inputType")} disabled={hgChoices?.length === 0}>
             <option value="">按字典类型{hgDefaultLabel ? `（${hgDefaultLabel}）` : ""}</option>
@@ -323,7 +329,6 @@ export default class HGCommerceTemplateBindings extends React.Component {
     const hgMedia = hgDataType === "media" || hgUse.hgInput === "media"; // 商品图片本身不允许预填、筛选和索引。
     const hgFlags = [
       ["required", true], ["allowCustom", hgUse.hgEnum !== false && hgDataType !== "reference"],
-      ["filterable", !hgMedia && !hgRow.hiddenInDetail], ["searchable", !hgMedia && !hgRow.hiddenInDetail],
       ["imageEnabled", hgSale], ["hiddenInDetail", !hgSale && !hgRow.filterable && !hgRow.searchable],
       ["forced", hgRow.kind === "compliance" && hgRow.required], ["hgOverrideDefaults", !hgMedia],
     ]; // 与编译约束一致，已勾选但不再适用时可取消。
@@ -335,12 +340,13 @@ export default class HGCommerceTemplateBindings extends React.Component {
   }
 
   /** 白名单与默认值覆盖独立；条件示例由问号展开，不插入实际配置。 */
-  renderBindingRules(hgRow, hgUse, hgChange) {
+  renderBindingRules(hgRow, hgUse, hgDictionary, hgChange) {
     const hgID = hgRow.attributeId; // 三个文本框各自关联本行字段说明。
     return (
       <div className={styles.grid}>
         {hgUse.hgEnum !== false && hgRow.optionPolicy === "whitelist" && this.renderField(hgID, "hgOptionsText", (
-          <textarea value={hgRow.hgOptionsText} onChange={hgChange("hgOptionsText")} />
+          hgDictionary?.options ? this.renderWhitelist(hgRow, hgDictionary.options)
+            : <textarea value={hgRow.hgOptionsText} onChange={hgChange("hgOptionsText")} placeholder="每行一个稳定选项 ID" />
         ))}
         {hgRow.hgOverrideDefaults && this.renderField(hgID, "hgDefaultsText", (
           <textarea value={hgRow.hgDefaultsText} onChange={hgChange("hgDefaultsText")} />
@@ -350,6 +356,27 @@ export default class HGCommerceTemplateBindings extends React.Component {
         ))}
       </div>
     );
+  }
+
+  /** 选项白名单编辑稳定 ID；已停用或缺失的旧值可取消，不能重新选入。 */
+  renderWhitelist(hgRow, hgOptions) {
+    const hgSelected = hgRow.hgOptionsText.split("\n").map((hgID) => hgID.trim()).filter(Boolean);
+    const hgMissing = hgSelected.filter((hgID) => !hgOptions.some(({ id }) => id === hgID));
+    const hgChoices = [
+      ...hgOptions.filter(({ id, enabled }) => enabled || hgSelected.includes(id)),
+      ...hgMissing.map((id) => ({ id, label: id, enabled: false })),
+    ];
+    return <fieldset className={`${styles.fieldset} ${styles.stack}`}>
+      <legend>允许使用的标准选项</legend>
+      {!hgChoices.length && <small>字典没有启用的标准选项。</small>}
+      {hgChoices.map(({ id, label, enabled }) => (
+        <label className={styles.checkbox} key={id}>
+          <input type="checkbox" checked={hgSelected.includes(id)} onChange={(e) => this.hgUpdate(hgRow.attributeId, {
+            hgOptionsText: (e.target.checked ? [...hgSelected, id] : hgSelected.filter((hgValue) => hgValue !== id)).join("\n"),
+          })} /> {label} · {id}{!enabled && "（不可用，请移除）"}
+        </label>
+      ))}
+    </fieldset>;
   }
 
   /** 字典建议与模板编译快照分开呈现，查看详情不写入覆盖默认值。 */
@@ -405,9 +432,36 @@ export default class HGCommerceTemplateBindings extends React.Component {
         {this.renderDictionary(hgID, hgDictionary, hgDefinition)}
         {this.renderBindingInputs(hgRow, hgDataType, hgUse, hgDictionary, hgDefinition, hgChange)}
         {this.renderBindingFlags(hgRow, hgDataType, hgUse, hgChange)}
-        {this.renderBindingRules(hgRow, hgUse, hgChange)}
+        {this.renderBindingRules(hgRow, hgUse, hgDictionary, hgChange)}
       </section>
     );
+  }
+
+  renderRoleSection(hgHeading, hgRows) {
+    return <section className={styles.stack} aria-label={hgHeading}>
+      <h3>{hgHeading} · {hgRows.length}</h3>
+      {hgRows.length ? hgRows.map((hgRow) => this.renderBinding(hgRow)) : <p className={styles.muted}>本层暂未配置。</p>}
+    </section>;
+  }
+
+  /** 筛选和搜索是独立标记，不能为隐藏值或禁止索引的字典项开启。 */
+  renderSearch(hgRows) {
+    return <section className={`${styles.box} ${styles.stack}`} aria-label="搜索筛选配置">
+      <h3>搜索筛选配置</h3>
+      {hgRows.length ? hgRows.map((hgRow) => {
+        const hgID = hgRow.attributeId;
+        const hgDictionary = this.state.hgDictionary.get(hgID);
+        const hgCompiled = this.props.hgCompiled.find((hgField) => hgField.attributeId === hgID);
+        const hgCanEnable = !hgRow.hiddenInDetail && hgDictionary?.filterCapable !== false
+          && (hgDictionary?.dataType || hgRow.hgDataType || hgCompiled?.dataType) !== "media" && hgRow.inputType !== "media";
+        return <div key={hgID} className={styles.row}>
+          <strong>{hgRow.name || hgDictionary?.name || hgCompiled?.name || hgID}</strong>
+          {["filterable", "searchable"].map((hgKey) => this.renderField(hgID, hgKey, <input type="checkbox"
+            checked={Boolean(hgRow[hgKey])} disabled={!hgCanEnable && !hgRow[hgKey]}
+            onChange={(e) => this.hgUpdate(hgID, { [hgKey]: e.target.checked })} />, { hgCheckbox: true }))}
+        </div>;
+      }) : <p className={styles.muted}>绑定属性后可单独配置筛选及搜索。</p>}
+    </section>;
   }
 
   render() {
@@ -417,6 +471,14 @@ export default class HGCommerceTemplateBindings extends React.Component {
       <div className={styles.stack}>
         {this.renderPicker()}
         <div className={styles.grid}>
+          <label className={styles.field}>最大销售维度
+            <input type="number" min="1" max="5" placeholder="平台默认 5" value={hgModel.hgMaxSaleDimensions}
+              onChange={(e) => hgOnChange?.({ ...hgModel, hgMaxSaleDimensions: e.target.value })} />
+          </label>
+          <label className={styles.field}>最大 SKU 组合
+            <input type="number" min="1" max="500" placeholder="平台默认 500" value={hgModel.hgMaxSkuCount}
+              onChange={(e) => hgOnChange?.({ ...hgModel, hgMaxSkuCount: e.target.value })} />
+          </label>
           <label className={styles.field}>
             排除继承属性（每行一个 ID）
             <textarea
@@ -442,7 +504,10 @@ export default class HGCommerceTemplateBindings extends React.Component {
             </label>
           )}
         </div>
-        {hgModel.hgBindings.map((hgRow) => this.renderBinding(hgRow))}
+        {this.renderRoleSection("基础属性", hgModel.hgBindings.filter(({ kind }) => kind === "basic"))}
+        {this.renderRoleSection("销售规格（SKU）", hgModel.hgBindings.filter(({ kind }) => kind === "sale"))}
+        {this.renderRoleSection("详情参数、履约及其它属性", hgModel.hgBindings.filter(({ kind }) => !["basic", "sale"].includes(kind)))}
+        {this.renderSearch(hgModel.hgBindings)}
       </div>
     );
   }

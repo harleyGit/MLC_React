@@ -19,7 +19,7 @@ export const hgUnitDimensions = Object.freeze({
 export function hgNewAttribute() {
   return {
     code: "", name: "", groupCode: "general", dataType: "string", unitDimension: "", defaultUnit: "",
-    description: "", enabled: true, defaultValues: [], options: [],
+    description: "", enabled: true, skuCapable: false, filterCapable: true, defaultValues: [], options: [],
   };
 }
 
@@ -34,6 +34,8 @@ export function hgAttributePayload(hgDraft) {
     code: hgDraft.code.trim(), name: hgDraft.name.trim(), groupCode: hgDraft.groupCode, dataType: hgDraft.dataType,
     unitDimension: hgMeasurement ? hgDraft.unitDimension : "", defaultUnit: hgMeasurement ? hgDraft.defaultUnit : "",
     description: hgDraft.description.trim(), enabled: hgDraft.enabled,
+    skuCapable: hgEnum && hgDraft.skuCapable === true,
+    filterCapable: hgDraft.dataType !== "media" && hgDraft.filterCapable !== false,
     defaultValues: hgDraft.defaultValues.map((hgValue) => hgValue.trim()).filter(Boolean),
     options: hgEnum ? hgDraft.options.map(({ id, label, hex, enabled }) => ({ id: id.trim(), label: label.trim(), hex: hex.trim(), enabled })) : [],
   };

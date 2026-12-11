@@ -4,7 +4,8 @@ import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx"
 import { hgBuildSubMenuUrl } from "../../../components/hg_navigation/hg_sub_nav.js";
 import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
 import styles from "./hg_commerce_studio.module.css";
-import HGCommerceTemplateBindings from "./hg_commerce_template_bindings.jsx";
+import HGCommerceTemplateBindings from "./hg_commerce_template_bindings/hg_commerce_template_bindings.jsx";
+import HGCommerceTemplatePreview from "./hg_commerce_template_bindings/hg_commerce_template_preview.jsx";
 import {
   hgReadTemplateRules,
   hgTemplateBindingPayload,
@@ -320,8 +321,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
       if (!Array.isArray(hgAttributes)) {
         throw new Error("校验结果的属性列表格式异常，当前填写内容已保留。");
       }
-      hgPreview = hgAttributes
-        .map((hgAttribute) => {
+      hgAttributes.forEach((hgAttribute) => {
           if (
             typeof hgAttribute?.attributeId !== "string" ||
             typeof hgAttribute.name !== "string" ||
@@ -330,10 +330,8 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
           ) {
             throw new Error("校验结果中的属性格式异常，当前填写内容已保留。");
           }
-          const { name, attributeId, unit, defaultValues } = hgAttribute; // 只取预览摘要需要的字段，不改变输入。
-          return `${name}（${attributeId}${unit ? `，单位 ${unit}` : ""}，有效默认值：${defaultValues?.join("、") || "无"}）`;
-        })
-        .join("；") || "无额外属性";
+      });
+      hgPreview = hgResult;
     } catch (hgError) {
       hgPreviewError = hgTemplateErrorMessage(hgError, "模板校验失败");
     }
@@ -505,7 +503,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
           disabled={hgBusy || hgValidating}
           onClick={this.hgValidatePreview}
         >
-          校验并预览继承结果
+          校验并预览商家发布表单
         </button>
         {hgValidating && (
           <p className={styles.muted} role="status">
@@ -517,11 +515,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
             {hgPreviewError}
           </p>
         )}
-        {hgPreview && (
-          <p className={styles.muted} role="status">
-            编译结果：{hgPreview}
-          </p>
-        )}
+        {hgPreview && <HGCommerceTemplatePreview hgPreview={hgPreview} />}
       </section>
     );
   }

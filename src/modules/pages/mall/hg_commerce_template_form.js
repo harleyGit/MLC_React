@@ -69,6 +69,8 @@ export function hgReadTemplateRules(hgRules, hgCompiled = []) {
   return {
     hgExcludeText: (hgRules?.excludeIds || []).join("\n"),
     hgAllowCustomDimension: Boolean(hgRules?.allowCustomDimension),
+    hgMaxSaleDimensions: hgRules?.maxSaleDimensions || "",
+    hgMaxSkuCount: hgRules?.maxSkuCount || "",
     hgBindings: (hgRules?.bindings || []).map(
       ({ rule, optionPolicy, optionIds, defaults }) => ({
         ...rule,
@@ -92,9 +94,19 @@ export function hgTemplateBindingPayload(hgModel) {
       .split("\n")
       .map((hgValue) => hgValue.trim())
       .filter(Boolean); // 行间空白不构成默认值或标准 ID。
+  const hgLimit = (hgValue, hgMax, hgLabel) => {
+    if (hgValue == null || hgValue === "") return 0;
+    const hgNumber = Number(hgValue);
+    if (!Number.isInteger(hgNumber) || hgNumber < 1 || hgNumber > hgMax) {
+      throw new Error(`${hgLabel}必须为 1–${hgMax} 的整数，或留空沿用平台上限。`);
+    }
+    return hgNumber;
+  };
   return {
     excludeIds: hgLines(hgModel.hgExcludeText),
     allowCustomDimension: hgModel.hgAllowCustomDimension,
+    maxSaleDimensions: hgLimit(hgModel.hgMaxSaleDimensions, 5, "销售维度上限"),
+    maxSkuCount: hgLimit(hgModel.hgMaxSkuCount, 500, "SKU 组合上限"),
     bindings: hgModel.hgBindings.map((hgRow) => {
       const hgName = hgRow.name || hgRow.attributeId; // 本地错误中的属性定位，名称缺失时显示稳定 ID。
       const hgUse = hgTemplateFieldUse(hgRow); // 只提交当前控件可用的约束；计量保留数值上下限。
@@ -191,6 +203,7 @@ export function hgTemplateBindingPayload(hgModel) {
       return {
         rule: {
           attributeId: hgRow.attributeId,
+          ...(hgRow.name?.trim() ? { name: hgRow.name.trim() } : {}),
           kind: hgRow.kind,
           inputType: hgRow.inputType || "",
           required: Boolean(hgRow.required),

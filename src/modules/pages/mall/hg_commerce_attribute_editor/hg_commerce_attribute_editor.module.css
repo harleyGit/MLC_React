@@ -1,0 +1,22 @@
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  align-items: start;
+  gap: 20px;
+}
+
+.preview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.preview pre {
+  margin-block: 12px 0;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 1000px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

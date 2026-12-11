@@ -6,7 +6,7 @@ const hgScales = {
 };
 
 export const hgPublishAttributeKinds = Object.freeze([
-  ["basic", "基础属性"], ["fulfillment", "履约属性"], ["compliance", "合规属性"],
+  ["basic", "基础属性"], ["detail", "详情参数"], ["fulfillment", "履约属性"], ["compliance", "合规属性"],
   ["entitlement", "权益属性"], ["customization", "定制属性"],
 ]);
 

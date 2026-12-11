@@ -1,14 +1,16 @@
 import React from "react";
-import HGCommerceVM from "./hg_commerce_vm.js";
-import { hgAttributePayload, hgAttributeTypeLabels, hgIsAttributeEnum, hgNewAttribute, hgUnitDimensions } from "./hg_commerce_attribute_form.js";
-import styles from "./hg_commerce_studio.module.css";
+import HGCommerceVM from "../hg_commerce_vm.js";
+import { hgAttributePayload, hgAttributeTypeLabels, hgIsAttributeEnum, hgNewAttribute, hgUnitDimensions } from "../hg_commerce_attribute_form.js";
+import styles from "../hg_commerce_studio.module.css";
+import HGCommerceAttributeOptions from "./hg_commerce_attribute_options.jsx";
+import editor from "./hg_commerce_attribute_editor.module.css";
 
 /** 运维新建与编辑共用表单；编辑按 URL 中的稳定属性 ID 重新读取权威数据。 */
 export default class HGCommerceAttributeEditorPage extends React.Component {
   static defaultProps = {
     selectedKey: "mall_commerce_attribute_create", // 运维壳提供当前子页，默认新建。
     location: undefined, // 路由位置；编辑必须从 search 获取 attributeId。
-    onBack: undefined, // 运维壳注入的返回父列表回调；仅新建保存成功后调用，缺省则留在当前页，不渲染返回按钮。
+    onBack: undefined, // 运维壳的返回列表入口；新建成功时自动返回，缺省则留在表单。
   };
 
   state = {
@@ -25,26 +27,33 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
 
   componentDidMount() { void this.hgLoad(); }
   componentDidUpdate(hgPrevious) {
-    if (hgPrevious.location?.search !== this.props.location?.search) void this.hgLoad();
+    if (hgPrevious.location?.search !== this.props.location?.search || hgPrevious.selectedKey !== this.props.selectedKey) void this.hgLoad();
   }
   componentWillUnmount() { this.hgSequence += 1; }
 
   hgEditing = () => this.props.selectedKey === "mall_commerce_attribute_edit";
-  hgRestore = (hgItem) => ({
+  /** 既有选项不能删除或改标识；复制生成新属性，选项 ID 只在相应属性内有意义。 */
+  hgRestore = (hgItem, hgCopy = false) => ({
     ...hgNewAttribute(), ...hgItem,
-    options: (hgItem.options || []).map((hgOption) => ({ ...hgOption, hgKey: ++this.hgOptionKey, hgPersisted: true })),
+    ...(hgCopy ? { attributeId: undefined, version: 0, name: "", code: "", enabled: true } : {}),
+    skuCapable: hgItem.skuCapable ?? hgIsAttributeEnum(hgItem.dataType),
+    filterCapable: hgItem.filterCapable ?? hgItem.dataType !== "media",
+    defaultValues: hgItem.defaultValues || [],
+    options: (hgItem.options || []).map((hgOption) => ({ ...hgOption, hgKey: ++this.hgOptionKey, hgPersisted: !hgCopy })),
   });
 
   hgLoad = async () => {
     const hgSeq = ++this.hgSequence; // 只回填当前路由的字段。
     this.setState({ hgDraft: null, hgLoading: true, hgSaving: false, hgError: "", hgMessage: "" });
     try {
-      const hgID = new URLSearchParams(this.props.location?.search).get("attributeId"); // 编辑目标来自 URL，不靠列表缓存。
-      if (this.hgEditing() && !hgID) throw new Error("缺少要编辑的属性 ID");
+      const hgQuery = new URLSearchParams(this.props.location?.search); // 编辑与复制都从权威详情回填。
+      const hgEditing = this.hgEditing();
+      const hgID = hgQuery.get(hgEditing ? "attributeId" : "copyFrom");
+      if (hgEditing && !hgID) throw new Error("缺少要编辑的属性 ID");
       const [hgGroups, hgItem] = await Promise.all([
-        HGCommerceVM.attributeGroups(), this.hgEditing() ? HGCommerceVM.attributeDetail(hgID) : null,
+        HGCommerceVM.attributeGroups(), hgID ? HGCommerceVM.attributeDetail(hgID) : null,
       ]);
-      if (hgSeq === this.hgSequence) this.setState({ hgGroups, hgDraft: hgItem ? this.hgRestore(hgItem) : hgNewAttribute() });
+      if (hgSeq === this.hgSequence) this.setState({ hgGroups, hgDraft: hgItem ? this.hgRestore(hgItem, !hgEditing) : hgNewAttribute() });
     } catch (hgError) {
       if (hgSeq === this.hgSequence) this.setState({ hgError: hgError.message || "加载属性表单失败" });
     } finally {
@@ -68,6 +77,26 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
     hgDraft: { ...hgDraft, defaultValues: hgChecked ? [...hgDraft.defaultValues, hgID] : hgDraft.defaultValues.filter((hgValue) => hgValue !== hgID) },
   }));
 
+  /** 数组顺序就是字典排序；上下移动不改变稳定选项 ID。 */
+  hgMoveOption = (hgIndex, hgOffset) => this.setState(({ hgDraft }) => {
+    const hgNext = hgIndex + hgOffset;
+    if (hgNext < 0 || hgNext >= hgDraft.options.length) return null;
+    const hgOptions = [...hgDraft.options];
+    [hgOptions[hgIndex], hgOptions[hgNext]] = [hgOptions[hgNext], hgOptions[hgIndex]];
+    return { hgDraft: { ...hgDraft, options: hgOptions } };
+  });
+
+  /** 操作员可核对并复用实际请求结构；不包含本地行 key 或选项引用统计。 */
+  hgCopyPreview = async () => {
+    const hgSeq = this.hgSequence;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(hgAttributePayload(this.state.hgDraft), null, 2));
+      if (hgSeq === this.hgSequence) this.setState({ hgMessage: "已复制属性配置 JSON。", hgError: "" });
+    } catch {
+      if (hgSeq === this.hgSequence) this.setState({ hgError: "无法访问剪贴板，可直接选择并复制预览区内容。" });
+    }
+  };
+
   /** 物理创建只发生一次；没有响应时再次提交相同编码，由服务端核对正文。 */
   hgSubmit = async (hgEvent) => {
     hgEvent.preventDefault();
@@ -83,7 +112,9 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
         else this.setState({ hgDraft: this.hgRestore(hgResult), hgMessage: "商品属性已保存。" });
       }
     } catch (hgError) {
-      if (hgSeq === this.hgSequence) this.setState({ hgError: hgError.message || "保存商品属性失败" });
+      if (hgSeq === this.hgSequence) this.setState({
+        hgError: hgError.code === 1401012 ? "当前模板仍使用此销售规格。请先调整草稿和已发布模板，再关闭 SKU 能力。" : hgError.message || "保存商品属性失败",
+      });
     } finally {
       this.hgFlight = false;
       if (hgSeq === this.hgSequence) this.setState({ hgSaving: false });
@@ -101,10 +132,11 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
           onChange={(e) => this.hgPatch({ code: e.target.value })} /><small>小写字母开头，可含数字和下划线。</small></label>
         <label className={styles.field}>分组<select required value={hgDraft.groupCode} onChange={(e) => this.hgPatch({ groupCode: e.target.value })}>
           {this.state.hgGroups.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}</select></label>
-        <label className={styles.field}>类型<select value={hgDraft.dataType} disabled={hgFixed} onChange={(e) => this.hgPatch({
-          dataType: e.target.value, unitDimension: e.target.value === "measurement" ? "length" : "",
-          defaultUnit: e.target.value === "measurement" ? "mm" : "", options: [], defaultValues: [],
-        })}>{Object.entries(hgAttributeTypeLabels).map(([hgID, hgLabel]) => <option key={hgID} value={hgID}>{hgLabel}</option>)}</select></label>
+         <label className={styles.field}>类型<select value={hgDraft.dataType} disabled={hgFixed} onChange={(e) => this.hgPatch({
+           dataType: e.target.value, unitDimension: e.target.value === "measurement" ? "length" : "",
+           defaultUnit: e.target.value === "measurement" ? "mm" : "", options: [], defaultValues: [],
+           skuCapable: hgIsAttributeEnum(e.target.value) && hgDraft.skuCapable, filterCapable: e.target.value !== "media",
+         })}>{Object.entries(hgAttributeTypeLabels).map(([hgID, hgLabel]) => <option key={hgID} value={hgID}>{hgLabel}</option>)}</select></label>
         {hgDimensions && <>
           <label className={styles.field}>量纲<select disabled={hgFixed} value={hgDraft.unitDimension} onChange={(e) => this.hgPatch({
             unitDimension: e.target.value, defaultUnit: hgUnitDimensions[e.target.value].units[0], defaultValues: [],
@@ -118,32 +150,29 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
     </section>;
   }
 
-  renderOptions(hgDraft) {
-    const hgOptions = hgDraft.options; // 只枚举/标准引用显示标准选项维护。
+  /** 这里只维护可用能力；具体角色、公开性和必填规则由类目决定。 */
+  renderCapabilities(hgDraft) {
+    const hgEnum = hgIsAttributeEnum(hgDraft.dataType);
+    const hgMedia = hgDraft.dataType === "media";
     return <section className={`${styles.box} ${styles.stack}`}>
-      <div className={`${styles.row} ${styles.split}`}><h2>标准属性值</h2>
-        <button type="button" className={styles.secondary} disabled={hgOptions.length >= 50} onClick={this.hgAddOption}>添加标准值</button></div>
-      <p className={styles.muted}>选中「默认」可预填新模板。停用会保留选项 ID，不修改已经发布的模板。</p>
-      {hgOptions.map((hgRow, hgIndex) => <div className={styles.grid} key={hgRow.hgKey} aria-label={`标准值 ${hgIndex + 1}`}>
-        <label className={styles.field}>选项 ID<input required maxLength={32} pattern={"[A-Za-z0-9_\\-]+"} readOnly={hgRow.hgPersisted} value={hgRow.id}
-          onChange={(e) => this.hgSetOption(hgRow.hgKey, { id: e.target.value })} /></label>
-        <label className={styles.field}>文案<input required maxLength={64} value={hgRow.label} onChange={(e) => this.hgSetOption(hgRow.hgKey, { label: e.target.value })} /></label>
-        <label className={styles.field}>色号（可空）<input maxLength={7} pattern="#[0-9A-Fa-f]{6}" value={hgRow.hex}
-          placeholder="#438BFA" onChange={(e) => this.hgSetOption(hgRow.hgKey, { hex: e.target.value })} /></label>
-        <div className={styles.row}>
-          <label className={styles.checkbox}><input type="checkbox" checked={hgRow.enabled} onChange={(e) => this.hgSetOption(hgRow.hgKey, { enabled: e.target.checked })} /> 启用</label>
-          <label className={styles.checkbox}><input type="checkbox" disabled={!hgRow.enabled || !hgRow.id || (!hgDraft.defaultValues.includes(hgRow.id) && hgDraft.defaultValues.length >= 20)}
-            checked={hgDraft.defaultValues.includes(hgRow.id)} onChange={(e) => this.hgSetDefaults(hgRow.id, e.target.checked)} /> 默认</label>
-          {!hgRow.hgPersisted && <button type="button" className={styles.danger} onClick={() => this.hgPatch({
-            options: hgOptions.filter((hgItem) => hgItem.hgKey !== hgRow.hgKey), defaultValues: hgDraft.defaultValues.filter((hgID) => hgID !== hgRow.id),
-          })}>移除</button>}
-        </div>
-      </div>)}
+      <h2>属性能力</h2>
+      <label className={styles.checkbox}><input type="checkbox" disabled={!hgEnum} checked={hgEnum && hgDraft.skuCapable}
+        onChange={(e) => this.hgPatch({ skuCapable: e.target.checked })} /> 允许作为 SKU 销售规格</label>
+      {!hgEnum && <small>只有枚举和标准引用可以成为 SKU 维度。</small>}
+      <label className={styles.checkbox}><input type="checkbox" disabled={hgMedia} checked={!hgMedia && hgDraft.filterCapable}
+        onChange={(e) => this.hgPatch({ filterCapable: e.target.checked })} /> 允许用于商城搜索筛选</label>
+      <small>启用能力后，可在各类目模板分别配置实际用途。停售或停用不会改写已发布商品。</small>
     </section>;
   }
 
   renderDefaults(hgDraft) {
-    if (hgIsAttributeEnum(hgDraft.dataType)) return this.renderOptions(hgDraft);
+    if (hgIsAttributeEnum(hgDraft.dataType)) return <HGCommerceAttributeOptions
+      hgOptions={hgDraft.options} hgDefaults={hgDraft.defaultValues} hgOnAdd={this.hgAddOption} hgOnEdit={this.hgSetOption}
+      hgOnDefault={this.hgSetDefaults} hgOnMove={this.hgMoveOption}
+      hgOnRemove={(hgRow) => this.hgPatch({
+        options: hgDraft.options.filter((hgItem) => hgItem.hgKey !== hgRow.hgKey),
+        defaultValues: hgDraft.defaultValues.filter((hgID) => hgID !== hgRow.id),
+      })} />;
     if (hgDraft.dataType === "media") return <p className={styles.muted}>图片由商家选择本人本商品图片，不允许平台预设跨商品媒体。</p>;
     const hgValue = hgDraft.defaultValues[0] || ""; // 空表示没有默认值，不会替商家锁定字段。
     const hgChange = (e) => this.hgPatch({ defaultValues: e.target.value ? [e.target.value] : [] });
@@ -160,21 +189,42 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
     if (!hgDraft) return null;
     return <form className={`${styles.surface} ${styles.stack}`} onSubmit={this.hgSubmit}>
       <fieldset className={`${styles.fieldset} ${styles.stack}`} disabled={hgSaving}>
-        {this.renderDefinition(hgDraft)}
-        {this.renderDefaults(hgDraft)}
-        <button type="submit" className={styles.primary}>{hgSaving ? "保存中…" : "保存属性"}</button>
+        <div className={editor.workspace}>
+          <div className={styles.stack}>
+            {this.renderDefinition(hgDraft)}
+            {this.renderCapabilities(hgDraft)}
+            {this.renderDefaults(hgDraft)}
+          </div>
+          {this.renderPreview(hgDraft)}
+        </div>
+        <div className={styles.row}>
+          <button type="submit" className={styles.primary}>{hgSaving ? "保存中…" : "保存属性"}</button>
+          {this.props.onBack && <button type="button" className={styles.secondary} onClick={() => this.props.onBack()}>返回属性库</button>}
+        </div>
       </fieldset>
     </form>;
   }
 
+  renderPreview(hgDraft) {
+    const hgPayload = hgAttributePayload(hgDraft); // 与保存的字段取舍一致，预览不会发请求。
+    return <aside className={`${styles.box} ${styles.stack} ${editor.preview}`} aria-label="属性配置预览">
+      <h2>配置预览</h2>
+      <strong>{hgDraft.name || "未命名属性"} · {hgDraft.code || "未设置编码"}</strong>
+      <p className={styles.muted}>{hgAttributeTypeLabels[hgDraft.dataType]} · SKU {hgPayload.skuCapable ? "允许" : "不允许"} · 筛选 {hgPayload.filterCapable ? "允许" : "不允许"}</p>
+      <details><summary>查看请求 JSON</summary><pre>{JSON.stringify(hgPayload, null, 2)}</pre></details>
+      <button type="button" className={styles.secondary} onClick={this.hgCopyPreview}>复制配置 JSON</button>
+    </aside>;
+  }
+
   render() {
     const { hgLoading, hgMessage, hgError } = this.state; // 页面级反馈；保存期间由表单 fieldset 禁用，不再单独禁用导航。
-    return <main className={`${styles.studio} ${styles.fitContent}`} aria-label="商品属性表单">
+    return <main className={styles.studio} aria-label="商品属性表单">
       <header className={styles.hero}>
         <div><span className={styles.eyebrow}>商品属性库</span><h1>{this.hgEditing() ? "编辑属性" : "新建属性"}</h1></div>
       </header>
       {hgLoading && <p role="status" className={styles.muted}>正在读取属性资料…</p>}
       {hgError && <p role="alert" className={styles.error}>{hgError}</p>}
+      {!hgLoading && !this.state.hgDraft && hgError && <button type="button" className={styles.secondary} onClick={this.hgLoad}>重新读取</button>}
       {hgMessage && <p role="status" className={styles.notice}>{hgMessage}</p>}
       {this.renderForm()}
     </main>;
