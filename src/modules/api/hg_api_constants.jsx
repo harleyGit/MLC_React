@@ -183,6 +183,7 @@ export const HGMANAGER_API = {
   IAM_BUSINESS_SCOPE_DETAIL: "/api/v1/iam/business-scopes/detail", // 按作用域类型和业务 ID 回填编辑数据
   IAM_BUSINESS_SCOPE_UPDATE: "/api/v1/iam/business-scopes/update", // 原子更新实体与 IAM 显示名称，不改授权
   IAM_BUSINESS_SCOPE_DISABLE: "/api/v1/iam/business-scopes/disable", // 同事务停用实体和授权候选，保留历史绑定审计
+  IAM_BUSINESS_SCOPE_DELETE: "/api/v1/iam/business-scopes/delete", // 永久删除未被引用的已停用业务资源
   IAM_SCOPE_TYPE_DETAIL: "/api/v1/iam/scope-types/detail", // 按编码读取编辑回填
   IAM_SCOPE_TYPE_CREATE: "/api/v1/iam/scope-types", // 创建默认停用的类型
   IAM_SCOPE_TYPE_UPDATE: "/api/v1/iam/scope-types/update", // 更新类型显示信息

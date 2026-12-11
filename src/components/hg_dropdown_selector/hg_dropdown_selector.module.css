@@ -5,17 +5,20 @@
 
 .selector {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
   border: 1px solid #ccd0d7;
   border-radius: 8px;
   background: #fff;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: border-color 0.2s ease;
 }
 
-.selector:hover {
+.selector:hover:not(:disabled) {
   border-color: #00aeec;
 }
 
@@ -23,7 +26,7 @@
   border-color: #00aeec;
 }
 
-.selectorDisabled {
+.selector:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -64,17 +67,28 @@
 
 .dropdownItem {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
+  border: 0;
+  background: transparent;
   color: #18191c;
+  font: inherit;
   font-size: 14px;
+  text-align: left;
   cursor: pointer;
   transition: background 0.15s ease;
 }
 
 .dropdownItem:hover {
   background: #f6f7f8;
+}
+
+.selector:focus-visible,
+.dropdownItem:focus-visible {
+  outline: 2px solid #00aeec;
+  outline-offset: -2px;
 }
 
 .dropdownItemActive {

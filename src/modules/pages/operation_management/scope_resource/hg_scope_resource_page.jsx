@@ -35,12 +35,12 @@ export default class HGScopeResourcePage extends Component {
     hgNext: "", // 为空时没有可用的续页。
     hgLoading: true, // 首次查询、切换或刷新在途。
     hgError: "", // 当前列表错误；空串不显示。
-    hgDeleteTarget: null, // 目标记录快照；关闭确认框时置空。
-    hgDeleting: false, // 停用请求在途时禁用影响当前操作的控件。
+    hgDeleteTarget: null, // 停用或永久删除的目标快照；关闭确认框时置空。
+    hgDeleting: false, // 停用或永久删除在途时禁用相关控件。
     hgDeleteError: "", // 确认框内的失败提示；失败不移除行。
   };
   hgListRequest = null; // 可取消的最新列表请求。
-  hgDeleteRequest = null; // 单次停用请求的同步防重复锁。
+  hgDeleteRequest = null; // 单次资源写操作的同步防重复锁。
 
   componentDidMount() { void this.hgLoad(hgEmptyFilters, [""], 1); }
 
@@ -93,23 +93,31 @@ export default class HGScopeResourcePage extends Component {
     if (!this.hgDeleteRequest) this.setState({ hgDeleteTarget: null, hgDeleteError: "" });
   };
 
-  /** 确认后沿用停用接口；成功重读第一页，保留当前筛选。 */
+  /** 启用项只停用，已停用项可永久删除；确认后仍由后端复核当前状态和权限。 */
   hgConfirmDelete = async () => {
-    const { hgDeleteTarget, hgFilters } = this.state; // 仅允许提交确认框里的单条有效业务资源。
-    if (hgDeleteTarget?.source !== "business" || hgDeleteTarget.status !== 1 || this.hgDeleteRequest ||
+    const {
+      hgDeleteTarget, // 仅允许提交确认框中的单条业务资源。
+      hgFilters, // 成功后在相同筛选下重新查询第一页。
+    } = this.state;
+    if (hgDeleteTarget?.source !== "business" || ![0, 1].includes(hgDeleteTarget.status) || this.hgDeleteRequest ||
         !hgCanOpenOperation(this.context?.snapshot, "role_scope_resource")) return;
+    const hgPermanent = hgDeleteTarget.status === 0; // 仅在确认的是已停用项时发起永久删除。
     const hgRequest = new AbortController(); // 停止等待不代表后端已经回滚。
     this.hgDeleteRequest = hgRequest;
     this.setState({ hgDeleting: true, hgDeleteError: "" });
     try {
-      await HGScopeResourceVM.remove(hgDeleteTarget, hgRequest.signal);
+      if (hgPermanent) {
+        await HGScopeResourceVM.purge(hgDeleteTarget, hgRequest.signal);
+      } else {
+        await HGScopeResourceVM.remove(hgDeleteTarget, hgRequest.signal);
+      }
       if (!hgRequest.signal.aborted) {
         this.setState({ hgDeleteTarget: null });
-        hgMessage.success("资源已停用，历史授权保留");
+        hgMessage.success(hgPermanent ? "资源已永久删除" : "资源已停用，历史授权保留");
         void this.hgLoad(hgFilters, [""], 1);
       }
     } catch (hgError) {
-      if (!hgRequest.signal.aborted) this.setState({ hgDeleteError: hgError?.message || "未确认停用结果，请重试或刷新列表" });
+      if (!hgRequest.signal.aborted) this.setState({ hgDeleteError: hgError?.message || "未确认操作结果，请刷新列表后重试" });
     } finally {
       if (!hgRequest.signal.aborted) {
         this.hgDeleteRequest = null;
@@ -154,18 +162,21 @@ export default class HGScopeResourcePage extends Component {
     );
   }
 
-  /** Legacy 数据的管理边界不因出现在目录中而改变。 */
+  /** 旧 IAM 和商城资源只读；业务资源按状态提供停用或永久删除入口。 */
   renderActions(hgRow) {
     if (hgRow.source !== "business") return <span className={styles.muted}>只读</span>;
-    const hgDisabled = hgRow.status !== 1 || this.state.hgDeleting; // 已停用资源不再编辑或重复操作。
+    const hgCanManage = hgCanOpenOperation(this.context?.snapshot, "role_scope_resource"); // 快照须同时具备两项全局权限。
+    const hgDisabled = this.state.hgDeleting || !hgCanManage; // 权限不足或资源写操作在途时禁用按钮。
+    const hgActive = hgRow.status === 1; // 已停用的业务资源不再编辑。
+    const hgActionLabel = hgActive ? "停用" : "永久删除"; // 两条路径明确区分，避免把停用当物理删除。
     return (
       <div className={styles.rowActions}>
         {this.props.pushPage && (
-          <HGButtonPage appearance="link" disabled={hgDisabled} aria-label={`编辑 ${hgRow.name}`}
+          <HGButtonPage appearance="link" disabled={hgDisabled || !hgActive} aria-label={`编辑 ${hgRow.name}`}
             onClick={() => this.props.pushPage("role_scope_resource_edit", { scopeType: hgRow.scopeType, scopeId: hgRow.id })}>编辑</HGButtonPage>
         )}
-        <HGButtonPage appearance="link" danger disabled={hgDisabled} aria-label={`删除 ${hgRow.name}`}
-          onClick={() => this.setState({ hgDeleteTarget: hgRow, hgDeleteError: "" })}>删除</HGButtonPage>
+        <HGButtonPage appearance="link" danger disabled={hgDisabled} aria-label={`${hgActionLabel} ${hgRow.name}`}
+          onClick={() => this.setState({ hgDeleteTarget: hgRow, hgDeleteError: "" })}>{hgActionLabel}</HGButtonPage>
       </div>
     );
   }
@@ -181,7 +192,7 @@ export default class HGScopeResourcePage extends Component {
     { title: "状态", dataIndex: "status", width: 89,
       render: (hgStatus) => <span className={hgStatus === 1 ? styles.activeTag : styles.inactiveTag}>{hgStatus === 1 ? "启用" : "已停用"}</span> },
     // 固定列宽为两个按钮、间距及表格单元格内边距留足空间。
-    { title: "操作", key: "actions", width: 168, render: (_hgValue, hgRow) => this.renderActions(hgRow) },
+    { title: "操作", key: "actions", width: 196, render: (_hgValue, hgRow) => this.renderActions(hgRow) },
   ]); // 表格列稳定；行主键另含来源，避免旧店铺与商城记录混用。
 
   renderTable() {
@@ -206,16 +217,30 @@ export default class HGScopeResourcePage extends Component {
   }
 
   renderDeleteDialog() {
-    const { hgDeleteTarget, hgDeleting, hgDeleteError } = this.state; // 对话框只操作管理员刚确认的单条记录。
+    const {
+      hgDeleteTarget, // 管理员刚选中的目标记录；关闭时为空。
+      hgDeleting, // 写操作在途时不可关闭或重复确认。
+      hgDeleteError, // 服务端拒绝时保留确认框及错误提示。
+    } = this.state;
     if (!hgDeleteTarget) return null;
+    const hgPermanent = hgDeleteTarget.status === 0; // 已停用项的确认文案须说明不可恢复。
+    const hgActionLabel = hgPermanent ? "永久删除" : "停用"; // 与表格中选中的操作保持一致。
+    const hgCanManage = hgCanOpenOperation(this.context?.snapshot, "role_scope_resource"); // 等待确认时权限可能已变化。
     return (
-      <HGModalPage visible title="删除作用域资源" closable={!hgDeleting} onClose={this.hgCloseDelete}
+      <HGModalPage visible title={`${hgActionLabel}作用域资源`} closable={!hgDeleting} onClose={this.hgCloseDelete}
         footer={<div className={styles.actions}>
           <HGButtonPage disabled={hgDeleting} onClick={this.hgCloseDelete}>取消</HGButtonPage>
-          <HGButtonPage type="primary" danger loading={hgDeleting} onClick={this.hgConfirmDelete}>确认删除</HGButtonPage>
+          <HGButtonPage type="primary" danger loading={hgDeleting} disabled={!hgCanManage} onClick={this.hgConfirmDelete}>
+            确认{hgActionLabel}
+          </HGButtonPage>
         </div>}>
-        <p>确认删除「{hgDeleteTarget.name}」？此操作会停用资源，使该资源不再可用于授权；历史记录和绑定将保留。</p>
-        {hgDeleteTarget.scopeType === "organization" && <p className={styles.muted}>仍有启用项目或频道的组织不能停用。</p>}
+        {hgPermanent ? (
+          <p>确认永久删除「{hgDeleteTarget.name}」？此操作不可恢复。仅无历史角色绑定、无业务引用的已停用资源可删除。</p>
+        ) : (
+          <p>确认停用「{hgDeleteTarget.name}」？该资源将不再可用于授权，资源记录和历史绑定将保留。</p>
+        )}
+        {!hgPermanent && hgDeleteTarget.scopeType === "organization" &&
+          <p className={styles.muted}>仍有启用项目或频道的组织不能停用。</p>}
         {hgDeleteError && <p className={styles.error} role="alert">{hgDeleteError}</p>}
       </HGModalPage>
     );

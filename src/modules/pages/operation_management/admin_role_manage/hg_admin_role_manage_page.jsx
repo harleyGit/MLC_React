@@ -1,11 +1,10 @@
 import React, { Component } from "react";
 import HGButtonPage from "../../../../components/hg_button/hg_button_page";
 import HGCardPage from "../../../../components/hg_card/hg_card_page";
-import { HGCheckboxGroup } from "../../../../components/hg_checkbox/hg_checkbox_page";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import HGInputPage from "../../../../components/hg_input/hg_input_page";
 import { hgMessage as message } from "../../../../components/hg_message/hg_message_page";
 import HGPageHeaderPage from "../../../../components/hg_page_header/hg_page_header_page";
-import HGRadioGroup from "../../../../components/hg_radio/hg_radio_page";
 import { HGAuthButton } from "../../../../modules/iam/hg_permission";
 import { HG_PERMISSIONS } from "../../../../modules/iam/hg_permission_codes";
 import styles from "./hg_admin_role_manage.module.css";
@@ -199,10 +198,10 @@ class HGAdminRoleManagePage extends Component {
     }
   };
 
-  /** 使用受控复选框组选择待申请角色；翻页及重试不清除已有选择。 */
+  /** 使用受控多选下拉选择待申请角色；翻页及重试不清除已有选择。 */
   renderRoleField() {
     const {
-      hgForm, // 按勾选顺序保存待提交的角色 ID。
+      hgForm, // 按选择顺序保存待提交的角色 ID。
       hgRoles, // 已加载的角色列表。
       hgRoleCursor, // 续页或失败重试的游标，空值时重试首页。
       hgRolesLoading, // 正在加载时禁用继续分页。
@@ -217,22 +216,19 @@ class HGAdminRoleManagePage extends Component {
       (hgRole) => hgRole.value === hgForm.roleIds[0]
     ); // 队首即下次实际提交的角色。
     return (
-      <div
-        className={styles.field}
-        role="group"
-        aria-labelledby="hg-iam-role-label"
-      >
-        <span id="hg-iam-role-label" className={styles.label}>
+      <div className={styles.field}>
+        <label htmlFor="hg-iam-role-select" className={styles.label}>
           授予角色（可多选）
-        </span>
-        {hgRoleOptions.length > 0 && (
-          <HGCheckboxGroup
-            options={hgRoleOptions}
-            value={hgForm.roleIds}
-            disabled={hgGranting}
-            onChange={(hgRoleIds) => this.hgSetField("roleIds", hgRoleIds)}
-          />
-        )}
+        </label>
+        <HGDropdownSelector
+          id="hg-iam-role-select"
+          multiple
+          options={hgRoleOptions}
+          value={hgForm.roleIds}
+          placeholder="请选择角色"
+          disabled={hgGranting || !hgRoleOptions.length}
+          onChange={(hgRoleIds) => this.hgSetField("roleIds", hgRoleIds)}
+        />
         {hgNextRole && (
           <span role="status">
             待提交 {hgForm.roleIds.length} 个角色，本次申请：{hgNextRole.label}
@@ -264,7 +260,7 @@ class HGAdminRoleManagePage extends Component {
     );
   }
 
-  /** 从接口字典渲染作用域单选；只有所选类型要求资源 ID 时才显示输入框。 */
+  /** 从接口字典渲染作用域单选下拉；只有所选类型要求资源 ID 时才显示输入框。 */
   renderScopeFields() {
     const {
       hgForm, // 当前选择及关联资源 ID。
@@ -272,6 +268,7 @@ class HGAdminRoleManagePage extends Component {
       hgScopeCursor, // 续页或重试游标，空值时重试首页。
       hgScopesLoading, // 当前作用域页是否在读取。
       hgScopeError, // 空字符串表示无加载错误。
+      hgGranting, // 申请提交中禁止切换作用域。
     } = this.state;
     const hgScopeOptions = hgScopeTypes.map((hgType) => ({
       value: hgType.code, // 授权提交时使用稳定编码。
@@ -283,20 +280,19 @@ class HGAdminRoleManagePage extends Component {
     return (
       <>
         <div className={styles.field}>
-          <span id="hg-iam-scope-label" className={styles.label}>
+          <label htmlFor="hg-iam-scope-select" className={styles.label}>
             作用域
-          </span>
-          {hgScopeOptions.length > 0 && (
-            <div role="radiogroup" aria-labelledby="hg-iam-scope-label">
-              <HGRadioGroup
-                options={hgScopeOptions}
-                value={hgScope?.code ?? ""}
-                onChange={(hgScopeType) =>
-                  this.hgSetField("scopeType", hgScopeType)
-                }
-              />
-            </div>
-          )}
+          </label>
+          <HGDropdownSelector
+            id="hg-iam-scope-select"
+            options={hgScopeOptions}
+            value={hgScope?.code ?? ""}
+            placeholder="请选择作用域"
+            disabled={hgGranting || !hgScopeOptions.length}
+            onChange={(hgScopeType) =>
+              this.hgSetField("scopeType", hgScopeType)
+            }
+          />
           {hgScopesLoading && <span role="status">作用域加载中...</span>}
           {hgScopeError && (
             <span role="alert" className={styles.errorText}>
@@ -346,7 +342,7 @@ class HGAdminRoleManagePage extends Component {
     return (
       <HGCardPage title="分配管理员角色权限">
         <p className={styles.adminPrerequisite}>
-          目标用户须是已启用的管理员。可勾选多个角色，每次提交一个角色并使用新的
+          目标用户须是已启用的管理员。可选择多个角色，每次提交一个角色并使用新的
           MFA 动态码； 审批通过后，目标管理员获得该角色在所选作用域内的权限。
         </p>
         <fieldset

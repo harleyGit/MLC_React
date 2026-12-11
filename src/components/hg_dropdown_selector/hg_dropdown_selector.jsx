@@ -4,6 +4,7 @@ import styles from "./hg_dropdown_selector.module.css";
 /**
  * 下拉选择框组件：支持单选/多选，点击展开列表，选中项显示在顶部。
  * @param {Object} props
+ * @param {string} [props.id] 触发按钮 ID，供外部 label 关联。
  * @param {Array<{value: string, label: string}>} props.options 可选项列表。
  * @param {string|string[]} props.value 当前选中值（单选为 string，多选为 string[]）。
  * @param {boolean} props.multiple 是否多选，默认 false。
@@ -14,6 +15,8 @@ import styles from "./hg_dropdown_selector.module.css";
 /** @extends {React.Component<Partial<typeof HGDropdownSelector.defaultProps>>} */
 class HGDropdownSelector extends React.Component {
   static defaultProps = {
+    /** 触发按钮 ID；未传时不与外部标签建立关联。 @type {string|undefined} */
+    id: undefined,
     /** 候选项，默认 [] 显示空选项列表；value 为稳定标识，label 为显示文字。 @type {Array<{value: string, label: string}>} */
     options: [],
     /** 受控选中值，默认 undefined 未选择；多选传数组，单选传字符串。 @type {string|Array<string>|undefined} */
@@ -35,9 +38,10 @@ class HGDropdownSelector extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
-      open: false,
+      open: false, // 初始收起；选项只在展开后进入键盘焦点顺序。
     };
-    this.containerRef = React.createRef();
+    this.containerRef = React.createRef(); // 用于判断点击和焦点是否离开下拉。
+    this.triggerRef = React.createRef(); // 键盘取消或完成单选后归还焦点。
   }
 
   /**
@@ -45,6 +49,13 @@ class HGDropdownSelector extends React.Component {
    */
   componentDidMount() {
     document.addEventListener("mousedown", this.handleOutsideClick);
+  }
+
+  /** 进入禁用状态时关闭列表，解禁后需要重新打开。 */
+  componentDidUpdate() {
+    if (this.props.disabled && this.state.open) {
+      this.setState({ open: false });
+    }
   }
 
   /**
@@ -60,11 +71,27 @@ class HGDropdownSelector extends React.Component {
    */
   handleOutsideClick = (event) => {
     if (
+      this.state.open &&
       this.containerRef.current &&
       !this.containerRef.current.contains(event.target)
     ) {
       this.setState({ open: false });
     }
+  };
+
+  /** Tab 移出组件后收起列表，组件内的焦点切换保持展开。 */
+  handleBlur = (event) => {
+    if (this.state.open && !event.currentTarget.contains(event.relatedTarget)) {
+      this.setState({ open: false });
+    }
+  };
+
+  /** Escape 关闭列表并将焦点归还给触发按钮。 */
+  handleKeyDown = (event) => {
+    if (event.key !== "Escape" || !this.state.open) return;
+    event.stopPropagation();
+    this.triggerRef.current?.focus();
+    this.setState({ open: false });
   };
 
   /**
@@ -82,19 +109,25 @@ class HGDropdownSelector extends React.Component {
    * 约束：多选模式切换选中状态，单选模式直接选中并关闭。
    */
   handleOptionClick = (optionValue) => {
-    const { value, multiple, onChange } = this.props;
-    if (!onChange) return;
+    const {
+      value, // 当前受控选择。
+      multiple, // 决定返回单个值还是按选择顺序排列的数组。
+      onChange, // 由父组件保存新的选择。
+      disabled, // 提交等禁用期间忽略选择。
+    } = this.props;
+    if (disabled || !onChange) return;
 
     if (multiple) {
-      const currentValues = Array.isArray(value) ? value : [];
+      const currentValues = Array.isArray(value) ? value : []; // 保留其他角色或选项的选择顺序。
       if (currentValues.includes(optionValue)) {
         onChange(currentValues.filter((v) => v !== optionValue));
       } else {
         onChange([...currentValues, optionValue]);
       }
     } else {
-      onChange(optionValue);
+      this.triggerRef.current?.focus();
       this.setState({ open: false });
+      onChange(optionValue);
     }
   };
 
@@ -138,22 +171,28 @@ class HGDropdownSelector extends React.Component {
    */
   renderOptions = () => {
     const { options } = this.props;
-    const { open } = this.state;
-    if (!open) return null;
 
     return (
       <div className={styles.dropdownList}>
         {options.map((option) => {
-          const selected = this.isSelected(option.value);
+          const selected = this.isSelected(option.value); // 同时驱动选中样式与读屏状态。
           return (
-            <div
+            <button
+              type="button"
               key={option.value}
               className={`${styles.dropdownItem} ${selected ? styles.dropdownItemActive : ""}`}
+              aria-pressed={selected}
+              // 点击时保留已有焦点，避免部分浏览器在选项点击前因失焦收起。
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => this.handleOptionClick(option.value)}
             >
               <span>{option.label}</span>
-              {selected ? <span className={styles.checkIcon}>✓</span> : null}
-            </div>
+              {selected && (
+                <span className={styles.checkIcon} aria-hidden="true">
+                  ✓
+                </span>
+              )}
+            </button>
           );
         })}
       </div>
@@ -165,21 +204,41 @@ class HGDropdownSelector extends React.Component {
    * @returns {React.ReactNode} 下拉选择器 JSX。
    */
   render() {
-    const { disabled } = this.props;
-    const { open } = this.state;
+    const {
+      disabled, // 禁用由原生按钮执行，也避免展示选项。
+      id, // 与外部字段标签关联；缺省时按钮使用自己的文字作为名称。
+    } = this.props;
+    const open = this.state.open && !disabled; // 禁用当次渲染即收起列表。
+    const valueId = id ? `${id}-value` : undefined; // 将当前值作为带标签按钮的读屏描述。
 
     return (
-      <div className={styles.container} ref={this.containerRef}>
-        <div
-          className={`${styles.selector} ${open ? styles.selectorOpen : ""} ${
-            disabled ? styles.selectorDisabled : ""
-          }`}
+      <div
+        className={styles.container}
+        ref={this.containerRef}
+        onBlur={this.handleBlur}
+        onKeyDown={this.handleKeyDown}
+      >
+        <button
+          type="button"
+          id={id}
+          ref={this.triggerRef}
+          className={`${styles.selector} ${open ? styles.selectorOpen : ""}`}
+          disabled={disabled}
+          aria-expanded={open}
+          aria-describedby={valueId}
           onClick={this.toggleDropdown}
         >
-          <span className={styles.displayText}>{this.getDisplayText()}</span>
-          <span className={`${styles.arrow} ${open ? styles.arrowUp : ""}`}>▾</span>
-        </div>
-        {this.renderOptions()}
+          <span id={valueId} className={styles.displayText}>
+            {this.getDisplayText()}
+          </span>
+          <span
+            className={`${styles.arrow} ${open ? styles.arrowUp : ""}`}
+            aria-hidden="true"
+          >
+            ▾
+          </span>
+        </button>
+        {open && this.renderOptions()}
       </div>
     );
   }

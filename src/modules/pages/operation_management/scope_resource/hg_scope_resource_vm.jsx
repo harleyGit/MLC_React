@@ -106,9 +106,23 @@ export default class HGScopeResourceVM {
     if (hgResult?.updated !== true) throw new Error("未确认更新结果，请重新加载详情");
   };
 
-  /** 删除沿用停用接口；授权失效，记录和绑定均保留。 */
+  /** 停用使授权失效，资源记录和绑定均保留。 */
   static remove = async (hgItem, hgSignal) => {
     const hgResult = await HGScopeTypeVM.disableResource(hgItem.scopeType, hgItem.id, hgSignal); // 拒绝把未知结果显示成已停用。
     if (hgResult?.disabled !== true) throw new Error("未确认停用结果，请刷新列表");
+  };
+
+  /**
+   * 仅从确认操作调用永久删除；服务端复核权限、停用状态与引用。
+   * @param {HGScopeResourceRow} hgItem - 已停用的业务资源快照。
+   * @param {AbortSignal} hgSignal - 离开页面时停止等待，不代表服务端回滚。
+   */
+  static purge = async (hgItem, hgSignal) => {
+    const hgResult = await HGNet.post(HGMANAGER_API.IAM_BUSINESS_SCOPE_DELETE, {
+      scopeType: hgItem.scopeType,
+      scopeId: hgItem.id,
+      confirm: true,
+    }, { signal: hgSignal }); // 必须收到服务端明确回执才刷新列表。
+    if (hgResult?.deleted !== true) throw new Error("未确认永久删除结果，请刷新列表");
   };
 }
