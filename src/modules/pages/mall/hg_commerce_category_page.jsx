@@ -4,6 +4,9 @@ import HGIconPage from "../../../components/hg_icon/hg_icon_page";
 import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
 import HGTablePage from "../../../components/hg_table/hg_table_page";
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
+import { HGIAMContext } from "../../iam/hg_iam_provider.jsx";
+import { hgEvaluateAccess } from "../../iam/hg_access_evaluator.js";
+import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
 import HGCommerceShopCategories from "./hg_commerce_shop_categories.jsx";
 import HGCommerceVM from "./hg_commerce_vm.js";
 import HGMallVM from "./hg_mall_vm.js";
@@ -42,6 +45,8 @@ class HGCategoryImage extends React.PureComponent {
  * 约束：数据来自管理员类目接口，受监管或已禁用类目不在本页；读写权限由服务端最终校验。
  */
 export default class HGCommerceCategoryPage extends React.Component {
+  static contextType = HGIAMContext;
+
   state = {
     hgCategories: [], // 服务端返回的启用普通类目平铺列表；空表示尚无类目或当前无权限。
     hgCanReview: false, // 现有商城审核权限接口结果；无权限不展示管理入口。
@@ -64,25 +69,27 @@ export default class HGCommerceCategoryPage extends React.Component {
     this.hgMounted = false;
   }
 
-  /** 先确认审核权再读取管理员类目，避免将商家类目接口当作平台入口。 */
+  hgCanReadTemplate = () => hgEvaluateAccess(this.context?.snapshot, { permission: HG_PERMISSIONS.MALL_TEMPLATE_READ }).allowed;
+
+  /** 类目运营与模板运营共用树；服务端分别核验读、类目维护和模板操作权限。 */
   hgLoad = async () => {
     this.setState({ hgLoading: true, hgError: "" });
     try {
       const hgAccess = await HGMallVM.reviewAccess(); // 平台管理入口的服务端权限结果。
-      if (!hgAccess?.canReview) {
+      if (!hgAccess?.canReview && !this.hgCanReadTemplate()) {
         if (this.hgMounted)
           this.setState({
             hgCategories: [],
             hgCanReview: false,
-            hgError: "需要商城审核权限 mall:merchant:review 才能管理平台类目",
+            hgError: "需要 mall:merchant:review 或 mall:template:read 权限才能查看平台类目",
           });
         return;
       }
-      const hgCategories = await HGCommerceVM.adminCategoryTree(); // 审核员专属列表，包含导航及受监管类目。
+      const hgCategories = await HGCommerceVM.adminCategoryTree(); // 平台目录包含导航及受监管类目。
       if (!this.hgMounted) return;
       this.setState({
         hgCategories: hgCategories || [],
-        hgCanReview: true,
+        hgCanReview: Boolean(hgAccess?.canReview),
         hgPageCurrent: 1, // 重新加载后回到第一页，避免旧页码超出新数据范围导致空页。
         hgExpandedIds: [], // 重新加载后全部收起，只展示一级类目。
       });
@@ -200,14 +207,15 @@ export default class HGCommerceCategoryPage extends React.Component {
     );
   };
 
-  /** 行内操作单行居中，三个入口只传类目 ID，各自独立加载业务数据。 */
+  /** 行内操作独立判断类目维护和模板读取权限。 */
   renderActions(hgCategory) {
-    if (!this.state.hgCanReview)
+    const hgCanReadTemplate = this.hgCanReadTemplate();
+    if (!this.state.hgCanReview && !hgCanReadTemplate)
       return <span className={styles.fieldHint}>—</span>;
     const hgCategoryID = encodeURIComponent(hgCategory.categoryId); // 路由段仅包含编码后的业务 ID。
     return (
       <div className={`${styles.actions} ${styles.categoryActions}`}>
-        <Link
+        {this.state.hgCanReview && <><Link
           className={styles.btnGhost}
           to={ROUTE_PATH.COMMERCE_CATEGORY_EDIT.replace(
             ":categoryId",
@@ -224,8 +232,8 @@ export default class HGCommerceCategoryPage extends React.Component {
           )}
         >
           删除
-        </Link>
-        <Link
+        </Link></>}
+        {hgCanReadTemplate && <Link
           className={styles.btnGhost}
           to={ROUTE_PATH.COMMERCE_CATEGORY_TEMPLATE.replace(
             ":categoryId",
@@ -233,7 +241,7 @@ export default class HGCommerceCategoryPage extends React.Component {
           )}
         >
           属性模板
-        </Link>
+        </Link>}
       </div>
     );
   }

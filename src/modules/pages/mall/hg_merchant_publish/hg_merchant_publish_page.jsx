@@ -8,23 +8,26 @@ import {
 } from "../../../../utils/hg_image_picker/hg_image_selection.js";
 import { normalizeVideoCoverUrl } from "../../bilibili/hg_bili_media_url.js";
 import { hgCentToYuan } from "../hg_commerce_amount.js";
-import { hgUnitDimensions } from "../hg_commerce_attribute_form.js";
+import HGCommerceAttributeField from "../hg_commerce_attribute_field.jsx";
 import {
   hgActivePublishAttributes,
   hgEmptyPrivateSpecs,
   hgPrivateSpecID,
+  hgMakePrivateDimension,
+  hgPublishCustomValue,
   hgPublishAttributeControls,
   hgPublishAttributeKinds,
   hgPublishingDefinitions,
+  hgTogglePublishValue,
   hgUpgradePublishSelections,
 } from "../hg_commerce_publish_attributes.js";
 import {
-  hgAttributeLabel,
   hgBuildSkuMatrix,
   hgDefaultSkuFields,
   hgMembershipType,
   hgPhysicalType,
   hgRestoreDraftMatrix,
+  hgPreviewSkuOptions,
   hgSkuFormAmounts,
   hgSkuKey,
   hgTemplateDefaults,
@@ -35,7 +38,7 @@ import { hgCommerceImageSource } from "../hg_commerce_product_content/hg_product
 import { hgSecureRequestId } from "../hg_mall_security.js";
 import HGMallVM from "../hg_mall_vm.js";
 import HGPublishBlockEditor from "./hg_publish_block_editor.jsx";
-import HGPublishLeaveGuard from "./hg_publish_leave_guard.jsx";
+import HGCommerceUnsavedGuard from "../hg_commerce_unsaved_guard.jsx";
 import HGPublishProductPreview from "./hg_publish_product_preview.jsx";
 import {
   hgMediaSections, hgNewPublishDraft, hgPreviewAttributeDisplay, hgPublishLines, hgPublishMedia,
@@ -600,53 +603,24 @@ export default class HGMerchantPublishPage extends React.Component {
   hgToggleValue = (hgDefinition, hgValue) => {
     const hgValues =
       this.state.hgDraft.selections[hgDefinition.attributeId] || []; // 此字段已选择的 ID 或自定义值。
-    if (hgValues.includes(hgValue))
-      this.hgSelectAttribute(
-        hgDefinition.attributeId,
-        hgValues.filter((hgItem) => hgItem !== hgValue)
-      );
-    else if (hgValues.length < (hgDefinition.maxValues || 1))
-      this.hgSelectAttribute(hgDefinition.attributeId, [...hgValues, hgValue]);
-    else
-      this.setState({
-        hgError: `${hgDefinition.name}最多选 ${
-          hgDefinition.maxValues || 1
-        } 项，先取消一个即可添加。`,
-      });
+    try {
+      this.hgSelectAttribute(hgDefinition.attributeId, hgTogglePublishValue(hgDefinition, hgValues, hgValue));
+    } catch (hgError) {
+      this.setState({ hgError: hgError.message });
+    }
   };
   hgAddCustom = (hgDefinition) => {
     const hgID = hgDefinition.attributeId; // 私有值仍归属当前激活的稳定属性。
-    const hgValue = (this.state.hgCustom[hgID] || "").trim(); // 商家自定义标签只接受有界纯文本。
-    if (!hgDefinition.allowCustom || !hgValue || /[<>\r\n\0]/.test(hgValue))
-      return;
     const hgCurrent = this.state.hgDraft.selections[hgID] || []; // 检查同属性下的自定义重复及标准名称重复。
-    const hgNormalized = hgValue.toLowerCase();
-    if (
-      hgCurrent.some(
-        (hgItem) => hgItem.toLowerCase() === `custom:${hgNormalized}`
-      ) ||
-      hgDefinition.options?.some(
-        (hgItem) => hgItem.label.toLowerCase() === hgNormalized
-      ) ||
-      hgDefinition.hgPrivateValues?.some(
-        (hgItem) => hgItem.label.toLowerCase() === hgNormalized
-      )
-    ) {
-      this.setState({ hgError: `「${hgValue}」已存在，请直接选择该选项。` });
+    let hgValue; // 通过共享规则的自定义纯文本。
+    try {
+      hgValue = hgPublishCustomValue(hgDefinition, hgCurrent, this.state.hgCustom[hgID] || "");
+    } catch (hgError) {
+      this.setState({ hgError: hgError.message });
       return;
     }
-    if (
-      hgCurrent.length >= (hgDefinition.maxValues || 1) &&
-      hgDefinition.inputType !== "select"
-    ) {
-      this.setState({ hgError: `${hgDefinition.name}已达选择上限。` });
-      return;
-    }
+    if (!hgValue) return;
     if (hgDefinition.kind === "sale") {
-      if ((hgDefinition.hgPrivateValues?.length || 0) >= 20) {
-        this.setState({ hgError: "每个规格最多维护 20 个商品专属值。" });
-        return;
-      }
       const hgKey = hgPrivateSpecID("cv_"); // 持久 ID 不依赖当前中文名称。
       this.setState(({ hgDraft }) => ({
         hgMatrixPage: 0,
@@ -677,22 +651,14 @@ export default class HGMerchantPublishPage extends React.Component {
 
   hgAddDimension = () => {
     const { hgDimensionName, hgTemplate } = this.state; // 模板是唯一开启私有销售维度的来源。
-    const hgName = hgDimensionName.trim(); // 纯文本、只在当前商品生效。
-    if (
-      !hgTemplate?.allowCustomDimension ||
-      !hgName ||
-      /[<>\r\n\0]/.test(hgName)
-    )
-      return;
-    if (
-      this.hgDefinitions().some(
-        (hgAttr) => hgAttr.name.toLowerCase() === hgName.toLowerCase()
-      )
-    ) {
-      this.setState({ hgError: "不能使用已有属性名称。" });
+    let hgDimension;
+    try {
+      hgDimension = hgMakePrivateDimension(hgTemplate, this.hgDefinitions(), hgDimensionName);
+    } catch (hgError) {
+      this.setState({ hgError: hgError.message });
       return;
     }
-    const hgID = hgPrivateSpecID("dim_"); // 维度标识与展示名称、排序分离。
+    if (!hgDimension) return;
     this.setState(({ hgDraft }) => ({
       hgDimensionName: "",
       hgMatrixPage: 0,
@@ -703,7 +669,7 @@ export default class HGMerchantPublishPage extends React.Component {
           ...hgDraft.customSpecs,
           dimensions: [
             ...hgDraft.customSpecs.dimensions,
-            { attributeId: hgID, name: hgName },
+            hgDimension,
           ],
         },
       },
@@ -885,6 +851,9 @@ export default class HGMerchantPublishPage extends React.Component {
       if (hgMatrix.problem) throw new Error(hgMatrix.problem);
       if (!hgMatrix.rows.some((hgRow) => !this.hgSkuFields(hgRow).excluded))
         throw new Error("至少保留一款销售规格");
+      if (hgTemplate.requireCompleteMatrix && hgMatrix.rows.some((hgRow) => this.hgSkuFields(hgRow).excluded)) {
+        throw new Error("本类目要求保留所选规格值的全部组合，请恢复已排除的组合。");
+      }
       const hgCodes = new Set(); // 自定义编码不能在多个组合间复用。
       for (const [hgIndex, hgRow] of hgMatrix.rows.entries()) {
         const hgData = this.hgSkuFields(hgRow);
@@ -1224,300 +1193,42 @@ export default class HGMerchantPublishPage extends React.Component {
       }
     });
 
-  renderAttribute(hgDefinition) {
-    const { hgDraft, hgCustom } = this.state; // 当前字段的服务端默认值和用户修改。
-    const hgID = hgDefinition.attributeId; // 稳定属性 ID，也适用于商品私有维度。
-    const hgValues = hgDraft.selections[hgID] || []; // 空数组表示未选或未填写。
-    const hgTitle = `${hgDefinition.name}${hgDefinition.required ? " *" : ""}${
-      hgDefinition.unit ? `（${hgDefinition.unit}）` : ""
-    }`;
-    const hgMulti = ["multi_select", "color_select"].includes(
-      hgDefinition.inputType
-    ); // 菜单与标签两种枚举渲染方式。
-    const hgOnChange = (hgEvent) =>
-      this.hgSelectAttribute(
-        hgID,
-        hgEvent.target.value ? [hgEvent.target.value] : []
-      );
-    if (!hgPublishAttributeControls.has(hgDefinition.inputType))
-      return (
-        <p key={hgID} role="alert" className={styles.error}>
-          不支持的控件：{hgTitle}
-        </p>
-      );
-    if (hgMulti) {
-      const hgOptions = [
-        ...(hgDefinition.options || []),
-        ...(hgDefinition.hgPrivateValues || []),
-        ...hgValues
-          .filter((hgValue) => hgValue.startsWith("custom:"))
-          .map((hgValue) => ({ id: hgValue, label: hgValue.slice(7) })),
-      ]; // 同行包含标准选项和已选自定义值。
-      return (
-        <fieldset
-          className={`${styles.fieldset} ${styles.box} ${styles.stack}`}
-          key={hgID}
-          data-hg-publish-field={`attributes.${hgID}`}
-        >
-          <legend>{hgTitle}</legend>
-          <div className={styles.row}>
-            {hgOptions.map((hgOption) => (
-              <button
-                key={hgOption.id}
-                type="button"
-                className={styles.chip}
-                aria-pressed={hgValues.includes(hgOption.id)}
-                onClick={() => this.hgToggleValue(hgDefinition, hgOption.id)}
-              >
-                {hgOption.label}
-              </button>
-            ))}
-          </div>
-          {hgDefinition.allowCustom && (
-            <div className={styles.row}>
-              <label className={styles.field}>
-                自定义{hgDefinition.name}
-                <input
-                  maxLength={Math.min(hgDefinition.maxLength || 64, 64)}
-                  value={hgCustom[hgID] || ""}
-                  onChange={(hgEvent) =>
-                    this.setState({
-                      hgCustom: { ...hgCustom, [hgID]: hgEvent.target.value },
-                    })
-                  }
-                />
-              </label>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => this.hgAddCustom(hgDefinition)}
-              >
-                添加
-              </button>
-            </div>
-          )}
-          {hgDefinition.hgPrivate && (
-            <div className={styles.row}>
-              <label className={styles.field}>
-                专属规格名称
-                <input
-                  maxLength={32}
-                  value={hgDefinition.name}
-                  onChange={(hgEvent) =>
-                    this.hgEditPrivate(
-                      hgID,
-                      { name: hgEvent.target.value },
-                      true
-                    )
-                  }
-                />
-              </label>
-              <button
-                type="button"
-                className={styles.danger}
-                onClick={() => this.hgRemovePrivate(hgID)}
-              >
-                移除此规格
-              </button>
-            </div>
-          )}
-          {hgDefinition.hgPrivateValues?.map((hgOption) => (
-            <div className={styles.row} key={hgOption.id}>
-              <label className={styles.field}>
-                自定义值文案
-                <input
-                  maxLength={Math.min(hgDefinition.maxLength || 64, 64)}
-                  value={hgOption.label}
-                  onChange={(hgEvent) =>
-                    this.hgEditPrivate(hgOption.id, {
-                      label: hgEvent.target.value,
-                    })
-                  }
-                />
-              </label>
-              {!!hgDefinition.options?.length && (
-                <label className={styles.field}>
-                  归入标准值
-                  <select
-                    value={hgOption.canonicalOptionId || ""}
-                    onChange={(hgEvent) =>
-                      this.hgEditPrivate(hgOption.id, {
-                        canonicalOptionId: hgEvent.target.value,
-                      })
-                    }
-                  >
-                    <option value="">不参与标准值匹配</option>
-                    {hgDefinition.options.map(({ id, label }) => (
-                      <option key={id} value={id}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <button
-                type="button"
-                className={styles.danger}
-                onClick={() => this.hgRemovePrivate(hgID, hgOption.id)}
-              >
-                移除此值
-              </button>
-            </div>
-          ))}
-          <small className={styles.muted}>
-            已选 {hgValues.length}/{hgDefinition.maxValues || 1}
-          </small>
-        </fieldset>
-      );
-    }
-    const hgValue = hgValues[0] || ""; // 单值控件空字符串表示未填。
-    let hgControl;
-    if (
-      hgDefinition.inputType === "select" ||
-      hgDefinition.inputType === "boolean"
-    ) {
-      const hgOptions =
-        hgDefinition.inputType === "boolean"
-          ? [
-              { id: "true", label: "是" },
-              { id: "false", label: "否" },
-            ]
-          : [
-              ...(hgDefinition.options || []),
-              ...(hgValue.startsWith("custom:")
-                ? [{ id: hgValue, label: hgValue.slice(7) }]
-                : []),
-            ];
-      hgControl = (
-        <select value={hgValue} onChange={hgOnChange}>
-          <option value="">请选择</option>
-          {hgOptions.map((hgItem) => (
-            <option key={hgItem.id} value={hgItem.id}>
-              {hgItem.label}
-            </option>
-          ))}
-        </select>
-      );
-    } else if (hgDefinition.inputType === "media") {
-      hgControl = (
-        <select value={hgValue} onChange={hgOnChange}>
-          <option value="">请选择本商品展示图片</option>
-          {hgDraft.media.map((hgItem, hgIndex) => (
-            <option key={hgItem.key} value={hgItem.key}>
-              商品图 {hgIndex + 1}
-            </option>
-          ))}
-        </select>
-      );
-    } else if (hgDefinition.inputType === "measurement") {
-      const [hgNumber, hgSavedUnit] = hgValue.split(" "); // 服务器量纲协议与表单单位分量独立维护。
-      const hgUnit =
-        hgSavedUnit || this.state.hgMeasureUnits[hgID] || hgDefinition.unit;
-      hgControl = (
-        <span className={styles.row}>
-          <input
-            aria-label={`${hgDefinition.name}数值`}
-            type="text"
-            inputMode="decimal"
-            maxLength={25}
-            value={hgNumber}
-            onChange={(hgEvent) =>
-              this.hgSelectAttribute(
-                hgID,
-                hgEvent.target.value
-                  ? [`${hgEvent.target.value} ${hgUnit}`]
-                  : []
-              )
-            }
-          />
-          <select
-            aria-label={`${hgDefinition.name}单位`}
-            value={hgUnit}
-            onChange={(hgEvent) => {
-              const hgNext = hgEvent.target.value; // 即使数值尚未填写也保留单位选择。
-              this.setState(({ hgMeasureUnits }) => ({
-                hgMeasureUnits: { ...hgMeasureUnits, [hgID]: hgNext },
-              }));
-              if (hgNumber)
-                this.hgSelectAttribute(hgID, [`${hgNumber} ${hgNext}`]);
-            }}
-          >
-            {(
-              hgUnitDimensions[hgDefinition.unitDimension]?.units || [hgUnit]
-            ).map((hgItem) => (
-              <option key={hgItem}>{hgItem}</option>
-            ))}
-          </select>
-        </span>
-      );
-    } else if (
-      hgDefinition.inputType === "textarea" ||
-      hgDefinition.inputType === "object"
-    ) {
-      hgControl = (
-        <textarea
-          rows={3}
-          maxLength={hgDefinition.maxLength || 64}
-          placeholder={
-            hgDefinition.inputType === "object" ? '{"width": 10}' : undefined
-          }
-          value={hgValue}
-          onChange={hgOnChange}
-        />
-      );
-    } else {
-      hgControl = (
-        <input
-          type={
-            hgDefinition.inputType === "number"
-              ? "number"
-              : hgDefinition.inputType === "date"
-              ? "date"
-              : "text"
-          }
-          min={hgDefinition.min}
-          max={hgDefinition.max}
-          step={hgDefinition.dataType === "integer" ? "1" : "any"}
-          maxLength={hgDefinition.maxLength || 64}
-          value={hgValue}
-          onChange={hgOnChange}
-        />
-      );
-    }
-    return (
-      <div className={styles.stack} key={hgID} data-hg-publish-field={`attributes.${hgID}`}>
-        <label className={styles.field}>
-          {hgTitle}
-          {hgControl}
-          {hgDefinition.inputType === "media" && (
-            <small>在「商品资料」添加图片后可返回选择。</small>
-          )}
+  /** 商家独有的私有维度维护通过插槽提供；普通字段与模板试填共用渲染。 */
+  renderPrivateSpecControls(hgDefinition) {
+    const hgID = hgDefinition.attributeId;
+    return <>
+      {hgDefinition.hgPrivate && <div className={styles.row}>
+        <label className={styles.field}>专属规格名称
+          <input maxLength={32} value={hgDefinition.name} onChange={(e) => this.hgEditPrivate(hgID, { name: e.target.value }, true)} />
         </label>
-        {hgDefinition.inputType === "select" && hgDefinition.allowCustom && (
-          <div className={styles.row}>
-            <label className={styles.field}>
-              自定义{hgDefinition.name}
-              <input
-                maxLength={Math.min(hgDefinition.maxLength || 64, 64)}
-                value={hgCustom[hgID] || ""}
-                onChange={(hgEvent) =>
-                  this.setState({
-                    hgCustom: { ...hgCustom, [hgID]: hgEvent.target.value },
-                  })
-                }
-              />
-            </label>
-            <button
-              type="button"
-              className={styles.secondary}
-              onClick={() => this.hgAddCustom(hgDefinition)}
-            >
-              使用自定义值
-            </button>
-          </div>
-        )}
-      </div>
-    );
+        <button type="button" className={styles.danger} onClick={() => this.hgRemovePrivate(hgID)}>移除此规格</button>
+      </div>}
+      {hgDefinition.hgPrivateValues?.map((hgOption) => <div className={styles.row} key={hgOption.id}>
+        <label className={styles.field}>自定义值文案
+          <input maxLength={Math.min(hgDefinition.maxLength || 64, 64)} value={hgOption.label}
+            onChange={(e) => this.hgEditPrivate(hgOption.id, { label: e.target.value })} />
+        </label>
+        {!!hgDefinition.options?.length && <label className={styles.field}>归入标准值
+          <select value={hgOption.canonicalOptionId || ""} onChange={(e) => this.hgEditPrivate(hgOption.id, { canonicalOptionId: e.target.value })}>
+            <option value="">不参与标准值匹配</option>
+            {hgDefinition.options.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>}
+        <button type="button" className={styles.danger} onClick={() => this.hgRemovePrivate(hgID, hgOption.id)}>移除此值</button>
+      </div>)}
+    </>;
+  }
+
+  renderAttribute(hgDefinition) {
+    const { hgDraft, hgCustom, hgMeasureUnits } = this.state;
+    const hgID = hgDefinition.attributeId;
+    return <HGCommerceAttributeField key={hgID} hgDefinition={hgDefinition} hgValues={hgDraft.selections[hgID]}
+      hgMedia={hgDraft.media} hgCustom={hgCustom[hgID]} hgPreferredUnit={hgMeasureUnits[hgID]}
+      hgOnChange={(hgValues) => this.hgSelectAttribute(hgID, hgValues)} hgOnToggle={(hgValue) => this.hgToggleValue(hgDefinition, hgValue)}
+      hgOnCustomInput={(hgValue) => this.setState(({ hgCustom }) => ({ hgCustom: { ...hgCustom, [hgID]: hgValue } }))}
+      hgOnAddCustom={() => this.hgAddCustom(hgDefinition)}
+      hgOnPreferredUnit={(hgUnit) => this.setState(({ hgMeasureUnits }) => ({ hgMeasureUnits: { ...hgMeasureUnits, [hgID]: hgUnit } }))}
+      hgPrivateControls={this.renderPrivateSpecControls(hgDefinition)} />;
   }
 
   renderCategory() {
@@ -1930,8 +1641,9 @@ export default class HGMerchantPublishPage extends React.Component {
         )}
         <td>
           <button
-            type="button"
-            className={hgData.excluded ? styles.secondary : styles.danger}
+              type="button"
+              className={hgData.excluded ? styles.secondary : styles.danger}
+              disabled={!hgData.excluded && this.state.hgTemplate?.requireCompleteMatrix}
             onClick={() =>
               this.hgUpdateSKU(hgRow.key, "excluded", !hgData.excluded)
             }
@@ -1983,7 +1695,7 @@ export default class HGMerchantPublishPage extends React.Component {
           {hgSaleFields.map((hgItem) => this.renderAttribute(hgItem))}
         </div>
         {this.renderSpecImages(hgSaleFields)}
-        {hgTemplate?.allowCustomDimension && (
+        {hgTemplate?.allowCustomDimension && !hgTemplate.disableSaleDimensions && (
           <section className={`${styles.box} ${styles.stack}`}>
             <h3>商品专属规格</h3>
             <p className={styles.muted}>
@@ -2216,26 +1928,18 @@ export default class HGMerchantPublishPage extends React.Component {
     const hgImageEnabled = new Set(hgFields.filter(({ imageEnabled }) => imageEnabled).map(({ attributeId }) => attributeId));
     const hgImages = new Map(hgDraft.specImages.filter(({ attributeId, imageURL }) => hgImageEnabled.has(attributeId) && hgAssets.has(imageURL))
       .map((hgEntry) => [hgSkuKey([hgEntry]), hgEntry.imageURL]));
-    const hgUsedValues = new Map(hgFields.filter(({ kind }) => kind === "sale").map(({ attributeId }) => [attributeId, new Set()]));
-    const hgSKUs = hgRows.map((hgRow) => {
+    const { dimensions, skus: hgSKUs } = hgPreviewSkuOptions(hgFields, hgRows, (hgRow) => {
       const hgData = this.hgSkuFields(hgRow);
       let hgPrice = {};
       try { hgPrice = hgSkuFormAmounts(hgData); } catch { /* 未完成的价格在预览期间留空。 */ }
-      for (const { attributeId, valueId } of hgRow.pairs) hgUsedValues.get(attributeId)?.add(valueId);
       return {
-        skuId: hgRow.key, values: Object.fromEntries(hgRow.pairs.map(({ attributeId, valueId }) => [attributeId, valueId])),
         available: true, disabled: false, ...hgPrice, // 所有已保留规格都可切换查看；预览不查询或承诺可售库存。
         imageURL: hgAssets.has(hgData.imageKey) ? hgData.imageKey : hgRow.pairs.map((hgPair) => hgImages.get(hgSkuKey([hgPair]))).find(Boolean),
       };
-    });
-    const hgDimensions = hgFields.filter(({ attributeId }) => hgUsedValues.get(attributeId)?.size)
-      .map((hgField) => ({
-        attributeId: hgField.attributeId, name: hgField.name,
-        values: [...hgUsedValues.get(hgField.attributeId)].map((id) => ({ id, label: hgAttributeLabel(hgField, id) })),
-      }));
+    }, (hgPair) => hgImages.get(hgSkuKey([hgPair])));
     const hgDefault = hgSKUs.find(({ skuId }) => skuId === hgDraft.defaultSkuKey) ||
       hgSKUs.reduce((hgBest, hgSKU) => (hgSKU.priceCent ?? Infinity) < (hgBest.priceCent ?? Infinity) ? hgSKU : hgBest, hgSKUs[0]);
-    const hgOptions = { dimensions: hgDimensions, skus: hgSKUs, defaultSkuId: hgDefault?.skuId };
+    const hgOptions = { dimensions, skus: hgSKUs, defaultSkuId: hgDefault?.skuId };
     const hgPrices = hgSKUs.map(({ priceCent }) => priceCent).filter(Boolean);
     const hgProduct = {
       title: hgDraft.title || "未命名商品", subtitle: hgDraft.subtitle, description: hgDraft.description, productType: hgDraft.type,
@@ -2324,7 +2028,7 @@ export default class HGMerchantPublishPage extends React.Component {
     ];
     return (
       <>
-      <HGPublishLeaveGuard hgHasUnsaved={this.hgHasUnsaved} />
+      <HGCommerceUnsavedGuard hgHasUnsaved={this.hgHasUnsaved} hgMessage="尚有未保存的工作稿输入或本地素材。是否离开？" />
       <div className={workbench.workspace}>
         {this.renderProgress()}
         <section className={`${styles.surface} ${styles.stack} ${workbench.form}`}>

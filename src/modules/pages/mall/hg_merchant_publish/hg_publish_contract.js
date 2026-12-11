@@ -162,7 +162,7 @@ export function hgPreviewAttributeDisplay(hgFields, hgSelections) {
       const hgValues = (hgSelections[hgField.attributeId] || []).filter((hgValue) => hgValue.trim());
       if (!hgValues.length) return [];
       const hgMedia = hgField.inputType === "media";
-      return [{ name: hgField.name, media: hgMedia,
+      return [{ name: hgField.name, group: hgField.displayGroup, media: hgMedia,
         values: hgMedia ? hgValues : hgValues.map((hgValue) => hgAttributeLabel(hgField, hgValue)),
         unit: hgField.inputType !== "measurement" ? hgField.unit : "",
       }];

@@ -1,4 +1,4 @@
-import { hgIsAttributeEnum } from "./hg_commerce_attribute_form.js";
+import { hgIsAttributeEnum } from "../hg_commerce_attribute_form.js";
 
 // 每一类的首项是服务端编译的默认控件；销售规格另外使用多选作为默认。
 const hgControlsByType = Object.freeze({
@@ -71,6 +71,9 @@ export function hgReadTemplateRules(hgRules, hgCompiled = []) {
     hgAllowCustomDimension: Boolean(hgRules?.allowCustomDimension),
     hgMaxSaleDimensions: hgRules?.maxSaleDimensions || "",
     hgMaxSkuCount: hgRules?.maxSkuCount || "",
+    hgMinSaleDimensions: hgRules?.minSaleDimensions || "",
+    hgDisableSaleDimensions: Boolean(hgRules?.disableSaleDimensions),
+    hgRequireCompleteMatrix: Boolean(hgRules?.requireCompleteMatrix),
     hgBindings: (hgRules?.bindings || []).map(
       ({ rule, optionPolicy, optionIds, defaults }) => ({
         ...rule,
@@ -89,33 +92,37 @@ export function hgReadTemplateRules(hgRules, hgCompiled = []) {
 
 /** 提交显式覆盖；同时供保存和只读预览使用，本地显示的字典数据不进入请求。 */
 export function hgTemplateBindingPayload(hgModel) {
-  const hgLines = (hgText) =>
-    (hgText || "")
-      .split("\n")
-      .map((hgValue) => hgValue.trim())
-      .filter(Boolean); // 行间空白不构成默认值或标准 ID。
-  const hgLimit = (hgValue, hgMax, hgLabel) => {
+  const hgLimit = (hgValue, hgMax, hgLabel, hgField) => {
     if (hgValue == null || hgValue === "") return 0;
     const hgNumber = Number(hgValue);
     if (!Number.isInteger(hgNumber) || hgNumber < 1 || hgNumber > hgMax) {
-      throw new Error(`${hgLabel}必须为 1–${hgMax} 的整数，或留空沿用平台上限。`);
+      throw hgTemplateFormIssue("", hgField, `${hgLabel}须为 1–${hgMax} 的整数，或留空使用默认值。`);
     }
     return hgNumber;
   };
+  const hgMaxDimensions = hgLimit(hgModel.hgMaxSaleDimensions, 5, "销售维度上限", "hgMaxSaleDimensions");
+  const hgMinDimensions = hgLimit(hgModel.hgMinSaleDimensions, 5, "最少销售维度", "hgMinSaleDimensions");
+  if (hgMinDimensions > (hgMaxDimensions || 5) || (hgModel.hgDisableSaleDimensions && (hgMinDimensions || hgModel.hgAllowCustomDimension))) {
+    throw hgTemplateFormIssue("", "skuPolicy", "请核对启用规格、最少及最多销售维度。");
+  }
   return {
-    excludeIds: hgLines(hgModel.hgExcludeText),
+    excludeIds: hgTemplateLines(hgModel.hgExcludeText),
     allowCustomDimension: hgModel.hgAllowCustomDimension,
-    maxSaleDimensions: hgLimit(hgModel.hgMaxSaleDimensions, 5, "销售维度上限"),
-    maxSkuCount: hgLimit(hgModel.hgMaxSkuCount, 500, "SKU 组合上限"),
+    maxSaleDimensions: hgMaxDimensions,
+    maxSkuCount: hgLimit(hgModel.hgMaxSkuCount, 500, "SKU 组合上限", "hgMaxSkuCount"),
+    minSaleDimensions: hgMinDimensions,
+    disableSaleDimensions: hgModel.hgDisableSaleDimensions,
+    requireCompleteMatrix: hgModel.hgRequireCompleteMatrix,
     bindings: hgModel.hgBindings.map((hgRow) => {
       const hgName = hgRow.name || hgRow.attributeId; // 本地错误中的属性定位，名称缺失时显示稳定 ID。
+      const hgIssue = (hgField, hgMessage) => hgTemplateFormIssue(hgRow.attributeId, hgField, hgMessage);
       const hgUse = hgTemplateFieldUse(hgRow); // 只提交当前控件可用的约束；计量保留数值上下限。
       if (
         hgUse.hgControls &&
         (!hgUse.hgControls.length ||
           (hgRow.inputType && !hgUse.hgControls.includes(hgRow.inputType)))
       ) {
-        throw new Error(
+        throw hgIssue("inputType",
           `「${hgName}」的属性角色或输入控件不兼容。销售规格仅支持枚举或标准引用的多选类控件；其它类型请核对字典后选用兼容的控件。`
         );
       }
@@ -133,7 +140,7 @@ export function hgTemplateBindingPayload(hgModel) {
           (hgMin != null &&
             (!Number.isInteger(hgValue) || hgValue < hgMin || hgValue > hgMax))
         ) {
-          throw new Error(`「${hgName}」存在无效数值约束，请核对填写内容。`);
+          throw hgIssue(hgKey, `「${hgName}」存在无效数值约束，请核对填写内容。`);
         }
         hgNumbers[hgKey] = hgValue;
       }
@@ -142,24 +149,24 @@ export function hgTemplateBindingPayload(hgModel) {
         hgNumbers.max != null &&
         hgNumbers.min > hgNumbers.max
       ) {
-        throw new Error(`「${hgName}」的数值下限不能大于上限。`);
+        throw hgIssue("min", `「${hgName}」的数值下限不能大于上限。`);
       }
       if (hgNumbers.minValues > (hgNumbers.maxValues || 1)) {
-        throw new Error(
+        throw hgIssue("minValues",
           `「${hgName}」的最少选项不能超过最多选项；上限留空或填 0 时按 1 项处理。`
         );
       }
       const hgPolicy = hgUse.hgEnum === false ? "all" : hgRow.optionPolicy; // 非枚举不发送标准值白名单。
       const hgOptionIDs =
-        hgPolicy === "whitelist" ? hgLines(hgRow.hgOptionsText) : null; // 未采用白名单不发送选项 ID。
-      if (hgOptionIDs && !hgOptionIDs.length)
-        throw new Error(`请为「${hgName}」填写至少一个启用的标准值 ID。`);
+        hgPolicy === "whitelist" ? hgTemplateLines(hgRow.hgOptionsText) : null; // 未采用白名单不发送选项 ID。
+      if (hgOptionIDs && (!hgOptionIDs.length || hgOptionIDs.length !== new Set(hgOptionIDs).size))
+        throw hgIssue("hgOptionsText", `「${hgName}」的白名单至少需要一个有效选项，且不能重复。`);
       const hgCustom =
         hgUse.hgEnum !== false &&
         hgRow.hgDataType !== "reference" &&
         Boolean(hgRow.allowCustom); // 标准引用不允许自定义。
       if (hgUse.hgEnum && hgPolicy === "none" && !hgCustom) {
-        throw new Error(
+        throw hgIssue("optionPolicy",
           `「${hgName}」需要至少一种可用选项：请启用标准值，或在允许的枚举类型上开启自定义。`
         );
       }
@@ -167,12 +174,12 @@ export function hgTemplateBindingPayload(hgModel) {
         hgRow.hiddenInDetail &&
         (hgRow.kind === "sale" || hgRow.filterable || hgRow.searchable)
       ) {
-        throw new Error(
+        throw hgIssue("hiddenInDetail",
           `「${hgName}」不公开实际值时，不能设为销售规格、可筛选或参与搜索投影。`
         );
       }
       if (hgRow.imageEnabled && hgRow.kind !== "sale")
-        throw new Error(
+        throw hgIssue("imageEnabled",
           `只有销售规格支持规格图片，请取消「${hgName}」的此选项。`
         );
       const hgConditionText = hgRow.hgConditionsText?.trim(); // 留空时不配置任何联动规则。
@@ -180,7 +187,7 @@ export function hgTemplateBindingPayload(hgModel) {
         hgRow.forced &&
         (hgRow.kind !== "compliance" || !hgRow.required || hgConditionText)
       ) {
-        throw new Error(
+        throw hgIssue("forced",
           `「${hgName}」的强制合规仅用于必填的合规属性，且不能附加条件规则。`
         );
       }
@@ -195,7 +202,7 @@ export function hgTemplateBindingPayload(hgModel) {
           )
             throw new Error();
         } catch {
-          throw new Error(
+          throw hgIssue("hgConditionsText",
             `「${hgName}」的条件规则需要填写 JSON 对象，请点击字段右侧的 ? 查看示例。`
           );
         }
@@ -213,6 +220,8 @@ export function hgTemplateBindingPayload(hgModel) {
           hiddenInDetail: Boolean(hgRow.hiddenInDetail),
           forced: Boolean(hgRow.forced),
           imageEnabled: Boolean(hgRow.imageEnabled),
+          ...(hgRow.displayGroup?.trim() ? { displayGroup: hgRow.displayGroup.trim() } : {}),
+          ...(hgRow.kind === "sale" && hgRow.skuDisplayStyle ? { skuDisplayStyle: hgRow.skuDisplayStyle } : {}),
           unit: hgUse.hgEnum ? "" : (hgRow.unit || "").trim(),
           ...hgNumbers,
           ...(hgConditions ? { conditions: hgConditions } : {}),
@@ -220,11 +229,23 @@ export function hgTemplateBindingPayload(hgModel) {
         optionPolicy: hgPolicy,
         ...(hgOptionIDs ? { optionIds: hgOptionIDs } : {}),
         ...(hgRow.hgOverrideDefaults
-          ? { defaults: hgLines(hgRow.hgDefaultsText) }
+          ? { defaults: hgTemplateLines(hgRow.hgDefaultsText) }
           : {}),
       };
     }),
   };
+}
+
+/** 输入框逐行保存草稿，序列化时忽略空行。 */
+export function hgTemplateLines(hgText) {
+  return (hgText || "").split("\n").map((hgValue) => hgValue.trim()).filter(Boolean);
+}
+
+/** 同 Go 预检返回的字段结构，供工作台定位并保留当前输入。 */
+export function hgTemplateFormIssue(hgAttributeID, hgField, hgMessage) {
+  return Object.assign(new Error(hgMessage), {
+    hgIssue: { attributeId: hgAttributeID, field: hgField, message: hgMessage },
+  });
 }
 
 /** 只用稳定业务码分支；旧后端的 100001 按 HTTP 状态兜底。 */
@@ -252,7 +273,7 @@ export function hgTemplateErrorMessage(hgError, hgFallback) {
     case 401:
       return "登录已失效，请重新登录后操作。";
     case 403:
-      return "没有权限读取或修改该模板，请确认商城审核权限。";
+      return "没有此模板操作权限，请核对已生效的角色授权。";
     case 404:
       return "类目或模板版本不存在，或类目已停用，请重新读取。";
     case 409:

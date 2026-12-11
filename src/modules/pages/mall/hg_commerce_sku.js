@@ -6,10 +6,13 @@ export const hgPhysicalType = "PHYSICAL"; // 兼容现有人民币实物类型�
 export const hgMembershipType = "MEMBERSHIP_CARD"; // 使用版本化权益方案，不等同于 M 币展示会员。
 export const hgDefaultSkuFields = Object.freeze({ price: "99.00", groupPrice: "", stock: "10" }); // 输入默认：人民币元、无拼单价、10 件初始库存。
 
+// 历史 custom: 值被服务端按小写计算哈希；字典与新私有值的 ID 保留原大小写。
+const hgSpecValueKey = (hgValue) => hgValue.startsWith("custom:") ? hgValue.toLowerCase() : hgValue;
+
 /** 规格身份与显示名称、维度选择顺序无关，避免重新生成时覆盖已编辑的价格。 */
 export function hgSkuKey(hgPairs) {
   return JSON.stringify(hgPairs.map(({ attributeId, valueId }) => [
-    attributeId, valueId.startsWith("custom:") ? valueId.toLowerCase() : valueId,
+    attributeId, hgSpecValueKey(valueId),
   ]).sort(([hgA], [hgB]) => hgA < hgB ? -1 : hgA > hgB ? 1 : 0));
 }
 
@@ -22,25 +25,51 @@ export function hgAttributeLabel(hgDefinition, hgValue) {
 
 /** 先计算组合数量再展开，超限不分配大数组；无销售规格生成一个默认 SKU。 */
 export function hgBuildSkuMatrix(hgDefinitions, hgSelections, hgLimits = {}) {
-  const hgSale = hgDefinitions.filter((hgItem) => hgItem.kind === "sale"); // 仅销售属性参与笛卡尔积。
+  const hgSale = hgLimits.disableSaleDimensions ? [] : hgDefinitions.filter((hgItem) => hgItem.kind === "sale"); // 禁用规格仍有一个默认 SKU。
   const hgMissing = hgSale.find((hgItem) => hgItem.required && !(hgSelections[hgItem.attributeId]?.length)); // 缺少必选维度时不生成空组合。
   if (hgMissing) return { rows: [], problem: `请选择${hgMissing.name}` };
   const hgDimensions = hgSale.filter((hgItem) => hgSelections[hgItem.attributeId]?.length); // 未启用的可选维度不参与。
+  if (hgDimensions.length < (hgLimits.minSaleDimensions || 0)) return { rows: [], problem: `至少启用 ${hgLimits.minSaleDimensions} 个销售规格维度` };
   const hgDimensionLimit = hgLimits.maxSaleDimensions || 5; // 已发布模板可收紧平台上限。
   const hgCombinationLimit = hgLimits.maxSkuCount || hgSkuLimit;
   if (hgDimensions.length > hgDimensionLimit) return { rows: [], problem: `最多启用 ${hgDimensionLimit} 个销售规格维度` };
-  const hgTooFew = hgDimensions.find((hgItem) => hgSelections[hgItem.attributeId].length < (hgItem.minValues || 0)); // 配置了最少项时必须达到。
+  const hgOptions = hgDimensions.map(({ attributeId }) =>
+    [...new Map(hgSelections[attributeId].map((hgValue) => [hgSpecValueKey(hgValue), hgValue])).values()]);
+  const hgTooFew = hgDimensions.find((hgItem, hgIndex) => hgOptions[hgIndex].length < (hgItem.minValues || 0));
   if (hgTooFew) return { rows: [], problem: `${hgTooFew.name}至少选择 ${hgTooFew.minValues} 项` };
-  const hgTotal = hgDimensions.reduce((hgCount, hgItem) => hgCount * hgSelections[hgItem.attributeId].length, 1); // 规模上限在展开前核对。
+  const hgTooMany = hgDimensions.find((hgItem, hgIndex) => hgItem.maxValues && hgOptions[hgIndex].length > hgItem.maxValues);
+  if (hgTooMany) return { rows: [], problem: `${hgTooMany.name}最多选择 ${hgTooMany.maxValues} 项` };
+  const hgTotal = hgOptions.reduce((hgCount, hgValues) => hgCount * hgValues.length, 1); // 规模上限在展开前核对。
   if (hgTotal > hgCombinationLimit) return { rows: [], problem: `当前会生成 ${hgTotal} 款，最多支持 ${hgCombinationLimit} 款，请精简规格。` };
-  const hgRows = hgDimensions.reduce((hgCombinations, hgItem) => hgCombinations.flatMap((hgPairs) => (
-    hgSelections[hgItem.attributeId].map((hgValue) => [...hgPairs, { attributeId: hgItem.attributeId, valueId: hgValue }])
+  const hgRows = hgDimensions.reduce((hgCombinations, hgItem, hgIndex) => hgCombinations.flatMap((hgPairs) => (
+    hgOptions[hgIndex].map((hgValue) => [...hgPairs, { attributeId: hgItem.attributeId, valueId: hgValue }])
   )), [[]]); // 保持模板显示顺序。
   return { rows: hgRows.map((hgPairs) => ({
     key: hgSkuKey(hgPairs),
     pairs: hgPairs,
     label: hgPairs.map(({ attributeId, valueId }) => hgAttributeLabel(hgSale.find((hgItem) => hgItem.attributeId === attributeId), valueId)).join(" / ") || "默认规格",
   })), problem: "" };
+}
+
+/** 商家与运营预览共用的买家规格模型；每个候选值必须实际出现在已保留组合内。 */
+export function hgPreviewSkuOptions(hgFields, hgRows, hgMakeOffer, hgSpecImage) {
+  const hgUsed = new Map(hgFields.filter(({ kind }) => kind === "sale").map(({ attributeId }) => [attributeId, new Set()]));
+  const skus = hgRows.map((hgRow) => {
+    for (const { attributeId, valueId } of hgRow.pairs) hgUsed.get(attributeId).add(valueId);
+    return {
+      ...hgMakeOffer(hgRow), skuId: hgRow.key,
+      values: Object.fromEntries(hgRow.pairs.map(({ attributeId, valueId }) => [attributeId, valueId])),
+    };
+  });
+  const dimensions = hgFields.filter(({ attributeId }) => hgUsed.get(attributeId)?.size).map((hgField) => ({
+    attributeId: hgField.attributeId, name: hgField.name, skuDisplayStyle: hgField.skuDisplayStyle,
+    values: [...hgUsed.get(hgField.attributeId)].map((id) => ({
+      id, label: hgAttributeLabel(hgField, id),
+      hex: hgField.options?.find((hgOption) => hgOption.id === id)?.hex,
+      imageURL: hgSpecImage?.({ attributeId: hgField.attributeId, valueId: id }),
+    })),
+  }));
+  return { dimensions, skus };
 }
 
 /** 仅从指定模板提取可编辑默认值，不伪造商品内容。 */

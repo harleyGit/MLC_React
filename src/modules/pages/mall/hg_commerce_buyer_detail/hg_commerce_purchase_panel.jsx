@@ -22,7 +22,7 @@ export default class HGCommercePurchasePanel extends React.PureComponent {
   }
 
   renderSKU() {
-    const { hgSKU, hgOptions, hgSelection, hgOnSelection, hgOptionsError, hgOptionsLoading, hgNotice, hgOnRetry, hgPreview } = this.props;
+    const { hgSKU, hgOptions, hgSelection, hgOnSelection, hgOptionsError, hgOptionsLoading, hgNotice, hgOnRetry, hgPreview, hgResolveSource } = this.props;
     if (hgOptionsLoading) return <p role="status" className={styles.muted}>正在读取规格与库存…</p>;
     if (hgOptionsError) return <div className={styles.stack}>
       <p className={styles.error} role="alert">{hgOptionsError}</p>
@@ -35,7 +35,7 @@ export default class HGCommercePurchasePanel extends React.PureComponent {
     else if (hgSKU) hgStatus = hgSKU.available ? "有货" : "此规格已售罄";
     return <>
       {hgNotice && <p role="status" className={styles.muted}>{hgNotice}</p>}
-      <HGCommerceSKUSelector hgOptions={hgOptions} hgSelection={hgSelection} hgOnChange={hgOnSelection} />
+      <HGCommerceSKUSelector hgOptions={hgOptions} hgSelection={hgSelection} hgOnChange={hgOnSelection} hgResolveSource={hgResolveSource} />
       <p role="status" className={styles.muted}>{hgLabel ? `已选：${hgLabel} · ` : ""}{hgStatus}</p>
     </>;
   }

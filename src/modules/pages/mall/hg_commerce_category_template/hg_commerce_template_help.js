@@ -34,7 +34,7 @@ export const hgTemplateHelp = Object.freeze({
     example: "颜色最少选 2 时，一个商品一旦使用该规格，就至少需要两种颜色。",
   },
   maxValues: {
-    label: "最多选项",
+    label: "商家最多选择候选值",
     description: "多选属性或一个商品的销售维度最多可选多少个值，最大 20。留空或 0 按 1 项处理。",
     example: "设为 3 时，一个商品最多使用 3 种颜色；不能在电池容量等单值计量属性上选择多个值。",
   },
@@ -57,6 +57,11 @@ export const hgTemplateHelp = Object.freeze({
     label: "排序",
     description: "决定编译后属性的显示顺序。数字越小越靠前，留空按 0，同值按属性 ID 排序。",
     example: "品牌设 0、电池容量设 10，品牌会显示在电池容量之前。",
+  },
+  displayGroup: {
+    label: "买家详情分组",
+    description: "同名参数放入同一组，组顺序由最靠前的属性决定。",
+    example: "屏幕尺寸和刷新率都填写「屏幕」，买家将看到一组屏幕参数。",
   },
   required: {
     label: "必填",

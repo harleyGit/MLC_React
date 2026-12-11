@@ -20,7 +20,7 @@ export default class HGPublishProductPreview extends React.Component {
     const hgOpenImage = (hgSource, hgAlt, hgTrigger) => this.setState({ hgImagePreview: { hgSource, hgAlt, hgTrigger } });
     return <HGProductDetailFrame>
       <HGProductOverview hgProduct={hgProduct} hgSKU={hgSKU} hgResolveSource={hgResolveSource} hgOnPlay={hgOnPlay}>
-        <HGCommercePurchasePanel hgProduct={hgProduct} hgOptions={hgOptions} hgSelection={hgSelection} hgPreview
+        <HGCommercePurchasePanel hgProduct={hgProduct} hgOptions={hgOptions} hgSelection={hgSelection} hgPreview hgResolveSource={hgResolveSource}
           hgOnSelection={(hgValues) => this.setState({ hgSelection: hgValues })} hgSKU={hgSKU}
           hgActions={<p className={styles.muted}>商家预览，不创建订单、不预占库存。</p>} />
       </HGProductOverview>

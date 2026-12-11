@@ -24,7 +24,7 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
   bilibili_douga_tags: HG_PERMISSIONS.OPS_TAG_READ,
   coin_operations: HG_PERMISSIONS.ASSET_BALANCE_READ,
   hg_recharge_sku: HG_PERMISSIONS.RECHARGE_READ,
-  mall_commerce_categories: HG_PERMISSIONS.MALL_REVIEW,
+  mall_commerce_categories: [HG_PERMISSIONS.MALL_REVIEW, HG_PERMISSIONS.MALL_TEMPLATE_READ],
   mall_commerce_attributes: HG_PERMISSIONS.MALL_ATTRIBUTE_READ,
   mall_pending_merchants: HG_PERMISSIONS.MALL_REVIEW,
   mall_pending_products: HG_PERMISSIONS.MALL_REVIEW,

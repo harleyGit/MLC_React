@@ -519,7 +519,7 @@ export default class HGCommerceCatalogPage extends React.Component {
               </select>
             </label>
           )}
-          {hgSet.fields.map(({ attributeId, name, options, kind }) => (
+          {hgSet.fields.map(({ attributeId, name, options, kind, style }) => (
             <fieldset
               className={`${hgStudio.fieldset} ${hgStudio.box}`}
               key={attributeId}
@@ -531,7 +531,7 @@ export default class HGCommerceCatalogPage extends React.Component {
                 </small>
               </legend>
               <div className={hgStudio.row}>
-                {options.map(({ id, label }) => (
+                {options.map(({ id, label, hex }) => (
                   <button
                     className={hgStudio.chip}
                     type="button"
@@ -541,6 +541,8 @@ export default class HGCommerceCatalogPage extends React.Component {
                     }
                     onClick={() => this.hgToggleFilter(attributeId, id)}
                   >
+                    {style === "color_swatch" && /^#[0-9a-f]{6}$/i.test(hex) &&
+                      <span aria-hidden="true" className={hgStudio.skuSwatch} style={{ backgroundColor: hex }} />}
                     {label}
                   </button>
                 ))}

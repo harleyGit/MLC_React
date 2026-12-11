@@ -49,11 +49,22 @@ export function HGProductSpecifications({ hgProduct, hgResolveSource, hgOnOpen }
   const hgFields = (hgProduct.attributeDisplay || []).filter((hgField) => !hgField.hidden); // 预览与线上遵循同一可见性。
   const hgSource = hgResolveSource || ((hgURL) => hgCommerceImageSource(hgURL, hgProduct.presentation?.media));
   if (!hgFields.length) return <p className={styles.text}>暂无商品规格参数。</p>;
-  return <dl className={styles.parameters}>{hgFields.map((hgAttr) => <div key={hgAttr.name}>
+  const hgGroups = new Map(); // 组和组内参数沿用商品快照中的顺序。
+  for (const hgAttr of hgFields) {
+    const hgGroup = hgAttr.group || "";
+    if (!hgGroups.has(hgGroup)) hgGroups.set(hgGroup, []);
+    hgGroups.get(hgGroup).push(hgAttr);
+  }
+  const hgRenderFields = (hgRows) => <dl className={styles.parameters}>{hgRows.map((hgAttr) => <div key={hgAttr.name}>
     <dt>{hgAttr.name}</dt>
     <dd>{hgAttr.media ? hgAttr.values.map((hgURL) => <HGDetailContentImage key={hgURL} hgSource={hgSource(hgURL)}
       hgAlt={hgAttr.name} hgOnOpen={hgOnOpen} />) : <>{hgAttr.values.join("、")}{hgAttr.unit ? ` ${hgAttr.unit}` : ""}</>}</dd>
   </div>)}</dl>;
+  if (hgGroups.size === 1 && hgGroups.has("")) return hgRenderFields(hgFields);
+  return <div className={styles.specGroups}>{[...hgGroups].map(([hgGroup, hgRows]) => <section key={hgGroup}>
+    <h3>{hgGroup || "其他商品参数"}</h3>
+    {hgRenderFields(hgRows)}
+  </section>)}</div>;
 }
 
 /** 安全渲染版本化 JSON 块；从不接受 HTML、内联样式字符串、外部 iframe 或事件处理器。 */

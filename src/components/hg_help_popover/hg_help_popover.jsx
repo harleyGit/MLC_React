@@ -180,11 +180,12 @@ export default class HGHelpPopover extends React.Component {
     }
   };
 
-  /** 挂到 body，避免内容区的滚动裁切；正文可以包含可选的可复制示例。 */
+  /** 挂到所在模态层或 body；原生 dialog 外的节点在模态期间不可交互。 */
   renderPopover() {
     const { title, description, example, copyText, copyLabel } = this.props;
     const { hgCopyNotice } = this.state;
     const hgHasDescription = description != null && description !== ""; // 没有正文时不生成无效 ARIA 引用。
+    const hgPortalRoot = this.hgTriggerRef.current?.closest("dialog[open]") || document.body;
     return createPortal(
       <div
         id={this.hgPanelID}
@@ -214,7 +215,7 @@ export default class HGHelpPopover extends React.Component {
           )}
         </div>
       </div>,
-      document.body,
+      hgPortalRoot,
     );
   }
 

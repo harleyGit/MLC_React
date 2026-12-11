@@ -66,3 +66,7 @@
   border: 1px dashed var(--hg-color-border);
   border-radius: 8px;
 }
+.specGroups {
+  display: grid;
+  gap: 1rem;
+}

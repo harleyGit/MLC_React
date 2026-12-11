@@ -15,10 +15,46 @@ export const hgPublishAttributeControls = new Set(["text", "textarea", "number",
 
 export function hgEmptyPrivateSpecs() { return { dimensions: [], values: [] }; }
 
+/** 多选候选值的增删共用上限；达到上限仍可取消已选值。 */
+export function hgTogglePublishValue(hgDefinition, hgValues, hgValue) {
+  if (hgValues.includes(hgValue)) return hgValues.filter((hgItem) => hgItem !== hgValue);
+  const hgLimit = hgDefinition.maxValues || 1;
+  if (hgValues.length >= hgLimit) throw new Error(`${hgDefinition.name}最多选 ${hgLimit} 项，先取消一个即可添加。`);
+  return [...hgValues, hgValue];
+}
+
+/** 新建自定义值的规则与真实商品相同；调用方决定是否写入商品稿或试填状态。 */
+export function hgPublishCustomValue(hgDefinition, hgCurrent, hgRaw) {
+  const hgValue = hgRaw.trim();
+  if (!hgDefinition.allowCustom || !hgValue || /[<>\r\n\0]/.test(hgValue)) return "";
+  const hgNormalized = hgValue.toLowerCase();
+  if (hgCurrent.some((hgItem) => hgItem.toLowerCase() === `custom:${hgNormalized}`) ||
+    [...(hgDefinition.options || []), ...(hgDefinition.hgPrivateValues || [])].some(({ label }) => label.toLowerCase() === hgNormalized)) {
+    throw new Error(`「${hgValue}」已存在，请直接选择该选项。`);
+  }
+  if (hgCurrent.length >= (hgDefinition.maxValues || 1) && hgDefinition.inputType !== "select") {
+    throw new Error(`${hgDefinition.name}已达选择上限。`);
+  }
+  if (hgDefinition.kind === "sale" && (hgDefinition.hgPrivateValues?.length || 0) >= 20) {
+    throw new Error("每个规格最多维护 20 个商品专属值。");
+  }
+  return hgValue;
+}
+
 /** 私有 ID 只在本 SPU 版本保存；同一编辑会话与重新载入使用同一个值，不从显示文案派生。 */
 export function hgPrivateSpecID(hgPrefix) {
   const hgBytes = globalThis.crypto.getRandomValues(new Uint8Array(12)); // 浏览器安全随机数生成 96 位局部身份。
   return `${hgPrefix}${Array.from(hgBytes, (hgByte) => hgByte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** 新维度只在本商品生效；额度计算包含尚未启用的模板销售规格。 */
+export function hgMakePrivateDimension(hgTemplate, hgDefinitions, hgRaw) {
+  const name = hgRaw.trim();
+  if (!hgTemplate?.allowCustomDimension || hgTemplate.disableSaleDimensions || !name || /[<>\r\n\0]/.test(name)) return null;
+  if (hgDefinitions.some((hgField) => hgField.name.toLowerCase() === name.toLowerCase())) throw new Error("不能使用已有属性名称。");
+  const hgLimit = hgTemplate.maxSaleDimensions || 5;
+  if (hgDefinitions.filter(({ kind }) => kind === "sale").length >= hgLimit) throw new Error(`销售规格合计最多 ${hgLimit} 维。`);
+  return { attributeId: hgPrivateSpecID("dim_"), name };
 }
 
 export function hgPublishingDefinitions(hgTemplate, hgPrivate = hgEmptyPrivateSpecs()) {

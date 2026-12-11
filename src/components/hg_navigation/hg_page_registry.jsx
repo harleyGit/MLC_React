@@ -28,7 +28,7 @@ const components = {
   COMMERCE_CATEGORY_CREATE: lazy(() => import("../../modules/pages/mall/hg_commerce_category_create_page.jsx")), // 平台普通类目新建页。
   COMMERCE_CATEGORY_EDIT: lazy(() => import("../../modules/pages/mall/hg_commerce_category_edit_page.jsx")), // 平台普通类目编辑页。
   COMMERCE_CATEGORY_DELETE: lazy(() => import("../../modules/pages/mall/hg_commerce_category_delete_page.jsx")), // 平台普通类目删除确认页。
-  COMMERCE_CATEGORY_TEMPLATE: lazy(() => import("../../modules/pages/mall/hg_commerce_category_template_page.jsx")), // 平台类目属性模板及版本管理页。
+  COMMERCE_CATEGORY_TEMPLATE: lazy(() => import("../../modules/pages/mall/hg_commerce_category_template/hg_commerce_category_template_page.jsx")), // 平台类目属性模板及版本管理页。
   DEFAULT: HGHomePage,
   HOME: HGHomePage,
   USER_PROFILE: lazy(() => import("../../modules/pages/user/hg_user_profile_page")),

@@ -5,6 +5,8 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import React from "react";
 import * as hgImageSelection from "../../../utils/hg_image_picker/hg_image_selection.js";
+import { hgEvaluateAccess } from "../../iam/hg_access_evaluator.js";
+import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
 
 // Link 与 HGTable 的测试替身：只承载 props 断言，不渲染真实 DOM。
 const HGTestLink = () => null;
@@ -68,6 +70,9 @@ function hgPage(hgSourceName, hgCommerce, hgLegacy = {}) {
         return { default: hgCommerce, __esModule: true };
       if (hgDependency.endsWith("hg_mall_vm.js"))
         return { default: hgLegacy, __esModule: true };
+      if (hgDependency.endsWith("hg_iam_provider.jsx")) return { HGIAMContext: React.createContext(null) };
+      if (hgDependency.endsWith("hg_access_evaluator.js")) return { hgEvaluateAccess };
+      if (hgDependency.endsWith("hg_permission_codes.js")) return { HG_PERMISSIONS };
       if (hgDependency.endsWith("hg_commerce_amount.js"))
         return {
           hgYuanToCent: (hgText) => Number(hgText) * 100,
@@ -191,14 +196,18 @@ test("类目图片为空时显示可访问的图片占位图标，有图时仍�
   const hgImageColumn = hgInstance
     .hgColumns()
     .find((hgColumn) => hgColumn.dataIndex === "imageURL");
-  const hgEmpty = hgImageColumn.render(null);
+  const hgRenderImage = (hgURL) => {
+    const hgComponent = hgImageColumn.render(hgURL);
+    return new hgComponent.type(hgComponent.props).render();
+  };
+  const hgEmpty = hgRenderImage(null);
   assert.equal(hgEmpty.type, "span");
   assert.equal(hgEmpty.props.role, "img");
-  assert.equal(hgEmpty.props["aria-label"], "暂无类目图片");
+  assert.equal(hgEmpty.props["aria-label"], "类目图片不可用");
   assert.equal(hgFindElement(hgEmpty, HGTestIcon)?.props.type, "image-broken");
   assert.deepEqual(hgCollectText(hgEmpty), [], "空态不再显示文字");
 
-  const hgImage = hgImageColumn.render("/old.png");
+  const hgImage = hgRenderImage("/old.png");
   assert.equal(hgImage.type, "img");
   assert.equal(hgImage.props.src, "/old.png");
   assert.equal(hgImage.props.alt, "类目图片");
@@ -252,6 +261,7 @@ test("类目列表加载服务端数据并按审核权渲染管理入口", async
   const hgInstance = hgPage("hg_commerce_category_page.jsx", hgCommerce, {
     reviewAccess: async () => ({ canReview: true }),
   });
+  hgInstance.context = { snapshot: hgCategoryTemplateAccess() };
   await hgInstance.hgLoad();
   assert.equal(hgInstance.state.hgError, "");
   assert.equal(hgInstance.state.hgCategories.length, 2);
@@ -519,6 +529,25 @@ test("无审核权时不读取平台类目并给出缺失权限说明", async ()
   await hgFallback.hgLoad();
   assert.equal(hgFallback.state.hgCanReview, false);
   assert.match(hgFallback.state.hgError, /无权限/);
+});
+
+function hgCategoryTemplateAccess() {
+  return { expires_at: new Date(Date.now() + 60_000).toISOString(),
+    grants: [{ permission: HG_PERMISSIONS.MALL_TEMPLATE_READ, scope_type: "global" }] };
+}
+
+test("模板读取权限可从类目列表进入工作台，但不授予类目维护", async () => {
+  const hgInstance = hgPage("hg_commerce_category_page.jsx", { adminCategoryTree: async () => HG_CATEGORIES }, {
+    reviewAccess: async () => ({ canReview: false }),
+  });
+  hgInstance.context = { snapshot: hgCategoryTemplateAccess() };
+  await hgInstance.hgLoad();
+  assert.equal(hgInstance.state.hgError, "");
+  assert.equal(hgInstance.state.hgCategories.length, 2);
+  assert.equal(hgInstance.renderToolbar(), null);
+  assert.deepEqual(hgCollectLinks(hgInstance.renderActions(HG_CATEGORIES[0])), [
+    { text: "属性模板", to: ROUTE_PATH.COMMERCE_CATEGORY_TEMPLATE.replace(":categoryId", "11") },
+  ]);
 });
 
 test("新建类目页提交名称与上级并以普通类目创建", async () => {
