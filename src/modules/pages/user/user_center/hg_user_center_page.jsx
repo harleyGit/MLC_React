@@ -11,7 +11,7 @@ import HGMallPendingOrdersPage from "../../mall/hg_mall_pending_orders_page";
 import HGMerchantApplyPage from "./hg_merchant_apply/hg_merchant_apply_page";
 import HGMerchantProductsPage from "../../mall/hg_merchant_products_page";
 import HGMerchantProductEditPage from "../../mall/hg_merchant_product_edit_page";
-import HGMerchantPublishPage from "../../mall/hg_merchant_publish_page";
+import HGMerchantPublishPage from "../../mall/hg_merchant_publish/hg_merchant_publish_page.jsx";
 import HGMerchantCoinPublishPage from "../../mall/hg_merchant_coin_publish_page";
 import HGMerchantOrdersPage from "../../mall/hg_merchant_orders_page";
 import HGMerchantCommercePage from "../../mall/hg_merchant_commerce_page";

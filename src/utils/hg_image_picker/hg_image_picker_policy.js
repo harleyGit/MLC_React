@@ -27,6 +27,9 @@ const hgProfiles = {
   product_white: { scene: "product_main", fitModes: ["contain"], safeArea: true },
   product_sku: { outputMiB: 2, allowBackground: true, safeArea: true },
   product_detail: { fitModes: ["original"], count: 30, outputMiB: 5, sortable: true, split: true, background: null },
+  commerce_gallery: { scene: "product_main", fitModes: ["original", "cover", "contain"], count: 10, sortable: true, cover: true, allowBackground: true, safeArea: true },
+  commerce_specs: { scene: "product_sku", fitModes: ["original", "cover", "contain"], count: 40, sortable: true, allowBackground: true, safeArea: true },
+  commerce_detail: { scene: "product_detail", fitModes: ["original", "cover"], count: 50, outputMiB: 8, sortable: true, split: true, background: null },
   category_image: { scene: "product_main", outputMiB: 5 },
 };
 

@@ -1,7 +1,7 @@
 import React from "react";
 import HGMallVM from "../../../mall/hg_mall_vm.js";
 import HGMerchantProductsPage from "../../../mall/hg_merchant_products_page";
-import HGMerchantPublishPage from "../../../mall/hg_merchant_publish_page";
+import HGMerchantPublishPage from "../../../mall/hg_merchant_publish/hg_merchant_publish_page.jsx";
 import HGMerchantOrdersPage from "../../../mall/hg_merchant_orders_page";
 import styles from "./hg_merchant_apply_page.module.css";
 

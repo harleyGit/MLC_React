@@ -21,16 +21,18 @@ export function hgAttributeLabel(hgDefinition, hgValue) {
 }
 
 /** 先计算组合数量再展开，超限不分配大数组；无销售规格生成一个默认 SKU。 */
-export function hgBuildSkuMatrix(hgDefinitions, hgSelections) {
+export function hgBuildSkuMatrix(hgDefinitions, hgSelections, hgLimits = {}) {
   const hgSale = hgDefinitions.filter((hgItem) => hgItem.kind === "sale"); // 仅销售属性参与笛卡尔积。
   const hgMissing = hgSale.find((hgItem) => hgItem.required && !(hgSelections[hgItem.attributeId]?.length)); // 缺少必选维度时不生成空组合。
   if (hgMissing) return { rows: [], problem: `请选择${hgMissing.name}` };
   const hgDimensions = hgSale.filter((hgItem) => hgSelections[hgItem.attributeId]?.length); // 未启用的可选维度不参与。
-  if (hgDimensions.length > 5) return { rows: [], problem: "最多启用 5 个销售规格维度" };
+  const hgDimensionLimit = hgLimits.maxSaleDimensions || 5; // 已发布模板可收紧平台上限。
+  const hgCombinationLimit = hgLimits.maxSkuCount || hgSkuLimit;
+  if (hgDimensions.length > hgDimensionLimit) return { rows: [], problem: `最多启用 ${hgDimensionLimit} 个销售规格维度` };
   const hgTooFew = hgDimensions.find((hgItem) => hgSelections[hgItem.attributeId].length < (hgItem.minValues || 0)); // 配置了最少项时必须达到。
   if (hgTooFew) return { rows: [], problem: `${hgTooFew.name}至少选择 ${hgTooFew.minValues} 项` };
   const hgTotal = hgDimensions.reduce((hgCount, hgItem) => hgCount * hgSelections[hgItem.attributeId].length, 1); // 规模上限在展开前核对。
-  if (hgTotal > hgSkuLimit) return { rows: [], problem: `当前会生成 ${hgTotal} 款，最多支持 ${hgSkuLimit} 款，请精简规格。` };
+  if (hgTotal > hgCombinationLimit) return { rows: [], problem: `当前会生成 ${hgTotal} 款，最多支持 ${hgCombinationLimit} 款，请精简规格。` };
   const hgRows = hgDimensions.reduce((hgCombinations, hgItem) => hgCombinations.flatMap((hgPairs) => (
     hgSelections[hgItem.attributeId].map((hgValue) => [...hgPairs, { attributeId: hgItem.attributeId, valueId: hgValue }])
   )), [[]]); // 保持模板显示顺序。
@@ -66,7 +68,7 @@ export function hgRestoreDraftMatrix(hgProduct, hgTemplate) {
       imageKey: hgSKU.imageURL || "", plan: hgSKU.membershipPlanId ? `${hgSKU.membershipPlanId}:${hgSKU.membershipPlanVersion}` : "",
     };
   }
-  for (const hgRow of hgBuildSkuMatrix(hgActivePublishAttributes(hgDefinitions, hgSelected), hgSelected).rows) {
+  for (const hgRow of hgBuildSkuMatrix(hgActivePublishAttributes(hgDefinitions, hgSelected), hgSelected, hgTemplate).rows) {
     if (!hgEdits[hgRow.key]) hgEdits[hgRow.key] = { excluded: true };
   }
   return { selections: hgSelected, edits: hgEdits, customSpecs: hgPrivateSpecs };

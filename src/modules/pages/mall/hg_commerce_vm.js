@@ -168,6 +168,13 @@ export default class HGCommerceVM {
   static summary(productId) {
     return this.hgRequest("get", "COMMERCE_DETAIL", { productId, view: "summary" });
   }
+  /** 只读取版本仍公开时的详情装修，不误取路由切换期间的新版本。 */
+  static presentation(productId, publishedVersion) {
+    return this.hgRequest("get", "COMMERCE_DETAIL", { productId, publishedVersion, view: "content" });
+  }
+  static productVideo(productId, publishedVersion) {
+    return this.hgRequest("get", "COMMERCE_DETAIL", { productId, publishedVersion, view: "video" });
+  }
   static skuOptions(productId) {
     return this.hgRequest("get", "COMMERCE_SKU_OPTIONS", { productId });
   }
@@ -183,15 +190,21 @@ export default class HGCommerceVM {
     });
   }
   static submit(productId, expectedVersion) {
-    return this.hgRequest("post", "COMMERCE_SUBMIT", {
+    return this.hgPublicationCommand("COMMERCE_SUBMIT", {
       productId,
       expectedVersion,
     });
   }
   static publish(productId, expectedVersion) {
-    return this.hgRequest("post", "COMMERCE_PUBLISH", {
+    return this.hgPublicationCommand("COMMERCE_PUBLISH", {
       productId,
       expectedVersion,
+    });
+  }
+  static hgPublicationCommand(hgKey, hgBody) {
+    return HGMallVM.request("post", hgKey, hgBody, {
+      businessEnvelope: true,
+      headers: { "Idempotency-Key": `v-${hgBody.expectedVersion}` },
     });
   }
   static unpublish(productId, expectedVersion) {
@@ -217,8 +230,8 @@ export default class HGCommerceVM {
   static ban(productId, reason) {
     return this.hgRequest("post", "COMMERCE_BAN", { productId, reason });
   }
-  static unusedImages() {
-    return this.hgRequest("get", "COMMERCE_IMAGES_UNUSED");
+  static unusedImages(hgWorkspace = false) {
+    return this.hgRequest("get", "COMMERCE_IMAGES_UNUSED", hgWorkspace ? { view: "workspace" } : undefined);
   }
   static deleteImage(imageURL) {
     return this.hgRequest("post", "COMMERCE_IMAGE_DELETE", { imageURL });
@@ -295,8 +308,24 @@ export default class HGCommerceVM {
     );
   }
 
+  /** 不完整数据与已保存待审快照分离；编辑入口始终签名商品 ID。 */
+  static publishWorkspace(hgProductID = "") {
+    return this.hgTemplateRequest("get", hgProductID ? "COMMERCE_EDIT_WORKSPACE" : "COMMERCE_COMPOSE_WORKSPACE",
+      hgProductID ? { productId: hgProductID } : undefined);
+  }
+
+  static async savePublishWorkspace(hgProductID, hgBody) {
+    const [{ default: hgNet }, { HGMANAGER_API }] = await Promise.all([
+      import("../../net_handle/hg_net_manager_vm.jsx"),
+      import("../../api/hg_api_constants.jsx"),
+    ]);
+    const hgPath = hgProductID ? `${HGMANAGER_API.COMMERCE_EDIT_WORKSPACE}?productId=${encodeURIComponent(hgProductID)}`
+      : HGMANAGER_API.COMMERCE_COMPOSE_WORKSPACE;
+    return hgNet.put(hgPath, hgBody, { businessEnvelope: true });
+  }
+
   /** 原始二进制复用 JWT 与签名上传链；后端验证扩展名和图片内容。 */
-  static async uploadImage(file, signal) {
+  static async uploadImage(file, signal, purpose = "") {
     const [{ default: hgNet }, { HGMANAGER_API }] = await Promise.all([
       import("../../net_handle/hg_net_manager_vm.jsx"),
       import("../../api/hg_api_constants.jsx"),
@@ -309,7 +338,8 @@ export default class HGCommerceVM {
       "image/avif": "avif",
     }[file.type];
     if (!hgExt) throw new Error("只支持 JPG、PNG、WebP 和 AVIF 图片");
-    return hgNet.post(`${HGMANAGER_API.COMMERCE_IMAGE}?ext=${hgExt}`, file, {
+    const hgQuery = new URLSearchParams({ ext: hgExt, ...(purpose ? { purpose } : {}) });
+    return hgNet.post(`${HGMANAGER_API.COMMERCE_IMAGE}?${hgQuery}`, file, {
       headers: { "Content-Type": "application/octet-stream" },
       timeout: 60000,
       signal,
