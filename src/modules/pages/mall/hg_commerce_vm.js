@@ -327,6 +327,14 @@ export default class HGCommerceVM {
     return hgNet.put(hgPath, hgBody, { businessEnvelope: true });
   }
 
+  /** 预检使用独立的只读入口；旧服务返回未注册，不会把预检误作保存。 */
+  static validatePublish(hgProductID, hgBody) {
+    const hgOptions = { businessEnvelope: true }; // 字段问题在成功 Envelope 的 data 中，权限和依赖错误仍走业务码。
+    return hgProductID
+      ? this.hgPostWithQuery("COMMERCE_VALIDATE_WORKSPACE", hgProductID, hgBody, "productId", hgOptions)
+      : HGMallVM.request("post", "COMMERCE_VALIDATE_COMPOSE", hgBody, hgOptions);
+  }
+
   /** 原始二进制复用 JWT 与签名上传链；后端验证扩展名和图片内容。 */
   static async uploadImage(file, signal, purpose = "") {
     const [{ default: hgNet }, { HGMANAGER_API }] = await Promise.all([

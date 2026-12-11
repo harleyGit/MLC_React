@@ -8,6 +8,16 @@ export const hgMediaSections = [
   { field: "detailMedia", purpose: "product_detail", editor: "commerce_detail", limit: 50, label: "详情长图", note: "详情长图保持原比例，可在装修块里引用。超长图片可分段。" },
 ];
 
+const hgDraftSections = Object.freeze({
+  category: ["type", "category"],
+  basic: ["title", "subtitle", "merchantCode", "sellingPointsText", "keywordsText"],
+  media: ["media", "skuMedia", "detailMedia", "galleryAlt", "videoSubmissionId"],
+  attributes: ["selections"],
+  skus: ["edits", "customSpecs", "defaultSkuKey", "specImages"],
+  description: ["description", "document"],
+  delivery: ["dispatchRegion", "dispatchDays", "weightGram", "afterSales"],
+});
+
 /** 新工作稿只在一个地方初始化；保留商家对已填不完整内容的控制。 */
 export function hgNewPublishDraft() {
   return {
@@ -28,14 +38,55 @@ export function hgPublishLines(hgValue) {
 }
 
 /** 将暂存、商品草稿和本地预览隔离，服务端工作稿只保留已上传资产。 */
-export function hgPublishWorkspaceSnapshot(hgState) {
-  const { hgDraft, hgTemplate, hgBatch } = hgState;
+export function hgPublishWorkspaceSnapshot(hgState, hgUploaded = []) {
+  const { hgDraft, hgTemplate, hgBatch, hgWorkspaceTemplate } = hgState; // 恢复旧规则时，显式接受新规则前继续保存原版本标识。
+  const hgReady = new Map(hgUploaded.map(({ key, url }) => [key, url]));
   const hgAssets = Object.fromEntries(hgMediaSections.map(({ field }) => [
-    field, hgDraft[field].filter(({ url }) => url).map(({ key, url, name }) => ({ key, url, name })),
+    field, hgDraft[field].map(({ key, url, name }) => ({ key, url: hgReady.get(key) || url, name })).filter(({ url }) => url),
   ]));
   return {
     schemaVersion: 1, draft: { ...hgDraft, ...hgAssets }, batch: hgBatch,
-    templateVersion: hgTemplate?.templateVersion || 0, templateFingerprint: hgTemplate?.templateFingerprint || "",
+    templateVersion: hgWorkspaceTemplate?.templateVersion ?? hgTemplate?.templateVersion ?? 0,
+    templateFingerprint: hgWorkspaceTemplate?.templateFingerprint ?? hgTemplate?.templateFingerprint ?? "",
+  };
+}
+
+/** 将快照拆为有界业务段；Go 分段保存时整体覆盖同名的段。 */
+export function hgWorkspaceSections(hgSnapshot) {
+  const { draft, batch, schemaVersion, templateVersion, templateFingerprint } = hgSnapshot;
+  return Object.fromEntries(Object.entries(hgDraftSections).map(([hgSection, hgFields]) => [
+    hgSection,
+    {
+      ...Object.fromEntries(hgFields.map((hgKey) => [hgKey, draft[hgKey]])),
+      ...(hgSection === "category" ? { schemaVersion, templateVersion, templateFingerprint } : {}),
+      ...(hgSection === "skus" ? { batch } : {}),
+    },
+  ]));
+}
+
+/** MySQL JSON 可能重排对象键；仅属性值和数组顺序变化才算编辑。 */
+export function hgWorkspaceSectionDigest(hgSection) {
+  return JSON.stringify(hgSection, (_hgKey, hgValue) => {
+    if (!hgValue || typeof hgValue !== "object" || Array.isArray(hgValue)) return hgValue;
+    return Object.fromEntries(Object.keys(hgValue).sort().map((hgField) => [hgField, hgValue[hgField]]));
+  });
+}
+
+/** 兼容已保存的一整份旧表单，增量段只覆盖自己负责的白名单字段。 */
+export function hgReadWorkspaceForm(hgSections) {
+  const hgCategory = hgSections?.category; // 新格式用类目段标识工作稿协议；旧格式用整个表单。
+  const hgLegacy = hgSections?.form;
+  if (hgCategory?.schemaVersion !== 1 && hgLegacy?.schemaVersion !== 1) return null;
+  const hgDraft = { ...hgNewPublishDraft(), ...hgLegacy?.draft };
+  for (const [hgSection, hgFields] of Object.entries(hgDraftSections)) {
+    for (const hgKey of hgFields) {
+      if (Object.hasOwn(hgSections[hgSection] || {}, hgKey)) hgDraft[hgKey] = hgSections[hgSection][hgKey];
+    }
+  }
+  return {
+    draft: hgDraft, schemaVersion: 1, batch: hgSections.skus?.batch || hgLegacy?.batch,
+    templateVersion: hgCategory?.templateVersion ?? hgLegacy?.templateVersion,
+    templateFingerprint: hgCategory?.templateFingerprint ?? hgLegacy?.templateFingerprint ?? "",
   };
 }
 

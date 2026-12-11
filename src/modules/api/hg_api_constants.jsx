@@ -70,6 +70,8 @@ export const HGMANAGER_API = {
   COMMERCE_MINE_DETAIL: "/api/v1/commerce/merchant/products/detail", // 本人草稿详情
   COMMERCE_COMPOSE_WORKSPACE: "/api/v1/commerce/merchant/products/compose", // 本店新商品编辑工作稿
   COMMERCE_EDIT_WORKSPACE: "/api/v1/commerce/merchant/products/workspace", // 本店已有商品编辑工作稿
+  COMMERCE_VALIDATE_COMPOSE: "/api/v1/commerce/merchant/products/compose/validate", // 只读预检新商品
+  COMMERCE_VALIDATE_WORKSPACE: "/api/v1/commerce/merchant/products/workspace/validate", // 只读预检已有商品
   COMMERCE_OFFERS: "/api/v1/commerce/merchant/products/offers", // 已审核 SKU 的独立价格、库存和停售管理
   COMMERCE_MEMBERSHIP_PLANS: "/api/v1/commerce/merchant/membership-plans", // 本店方案的有界列表及新增版本
   COMMERCE_CART_ITEMS: "/api/v1/commerce/cart/items", // 本人购物车，数量 0 移除
