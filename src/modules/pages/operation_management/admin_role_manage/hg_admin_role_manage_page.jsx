@@ -1,6 +1,7 @@
 import React, { Component } from "react";
 import HGButtonPage from "../../../../components/hg_button/hg_button_page";
 import HGCardPage from "../../../../components/hg_card/hg_card_page";
+import { HGCheckboxGroup } from "../../../../components/hg_checkbox/hg_checkbox_page";
 import HGInputPage from "../../../../components/hg_input/hg_input_page";
 import { hgMessage as message } from "../../../../components/hg_message/hg_message_page";
 import HGPageHeaderPage from "../../../../components/hg_page_header/hg_page_header_page";
@@ -28,21 +29,16 @@ class HGAdminRoleManagePage extends Component {
   };
 
   state = {
-    hgForm: { ...HG_INITIAL_GRANT_FORM }, // 当前未提交的角色、作用域、有效期及动态码。
+    hgForm: { ...HG_INITIAL_GRANT_FORM }, // 当前待提交的角色队列、作用域、有效期及动态码。
     hgRoles: [], // 已加载的角色选项；空数组表示尚无可选择项。
     hgRoleCursor: "", // 下一页角色游标；空字符串表示没有续页。
     hgRolesLoading: false, // 角色选项正在加载，包含首页与续页。
     hgRoleError: "", // 角色页读取失败提示；空字符串表示无错误。
-    hgRolePermissions: [], // 当前所选角色已生效的业务权限；不参与表单提交。
-    hgSelectedPermission: "", // 当前预览的权限编码；空字符串表示未选。
-    hgPermissionLoading: false, // 所选角色的权限目录正在加载。
-    hgPermissionError: "", // 权限预览加载失败提示；空字符串表示无错误。
     hgGranting: false, // 提交在途时暂时禁用表单。
   };
 
   hgMounted = false; // 页面生命周期标记；离页后忽略写入回执。
   hgRoleRequest = null; // 当前角色分页请求；为 null 时才允许发起下一次查询。
-  hgPermissionRequest = null; // 当前角色权限请求；切换角色时取消旧请求。
   hgGranting = false; // 同步提交锁；防止 React 更新按钮之前重复使用同一动态码。
 
   /** 只有管理员列表提供了目标 ID，才读取授权表单所需的角色目录。 */
@@ -51,20 +47,11 @@ class HGAdminRoleManagePage extends Component {
     if (this.props.hgUserId) void this.hgLoadRoles();
   }
 
-  /** 授予角色变化时刷新权限预览；角色权限不参与授权申请。 */
-  componentDidUpdate(_hgPreviousProps, hgPreviousState) {
-    if (hgPreviousState.hgForm.roleId !== this.state.hgForm.roleId) {
-      void this.hgLoadRolePermissions(this.state.hgForm.roleId);
-    }
-  }
-
-  /** 离开或切换目标时取消两类只读请求；不假设已提交的授权申请会被撤回。 */
+  /** 离开或切换目标时取消角色目录查询；不假设已提交的授权申请会被撤回。 */
   componentWillUnmount() {
     this.hgMounted = false;
     this.hgRoleRequest?.abort();
-    this.hgPermissionRequest?.abort();
     this.hgRoleRequest = null;
-    this.hgPermissionRequest = null;
   }
 
   /** 更新可编辑字段；从非全局切回全局时清除资源 ID。 */
@@ -109,38 +96,7 @@ class HGAdminRoleManagePage extends Component {
     }
   };
 
-  /** 只预览服务端标记为已生效的权限；晚到的旧角色响应不可覆盖。 */
-  hgLoadRolePermissions = async (hgRoleId) => {
-    this.hgPermissionRequest?.abort();
-    this.hgPermissionRequest = null;
-    this.setState({
-      hgRolePermissions: [],
-      hgSelectedPermission: "",
-      hgPermissionLoading: Boolean(hgRoleId),
-      hgPermissionError: "",
-    });
-    if (!hgRoleId) return;
-    const hgRequest = new AbortController(); // 当前角色及重试请求独立于上一条查询。
-    this.hgPermissionRequest = hgRequest;
-    try {
-      const hgResult = await HGAdminRoleManageVM.fetchRolePermissions(hgRoleId, hgRequest.signal); // 权限目录及已生效编码。
-      if (hgRequest.signal.aborted) return;
-      if (!Array.isArray(hgResult?.list) || !Array.isArray(hgResult?.selected)) {
-        throw new Error("角色权限响应格式无效");
-      }
-      const hgSelected = new Set(hgResult.selected); // 目录中未登记的编码不展示为可选预览项。
-      this.setState({ hgRolePermissions: hgResult.list.filter((hgItem) => hgSelected.has(hgItem.code)) });
-    } catch {
-      if (!hgRequest.signal.aborted) this.setState({ hgPermissionError: "业务权限加载失败，请重试" });
-    } finally {
-      if (!hgRequest.signal.aborted) {
-        this.hgPermissionRequest = null;
-        this.setState({ hgPermissionLoading: false });
-      }
-    }
-  };
-
-  /** 为路由指定的管理员提交申请；提交时清除一次性码，失败保留其他输入。 */
+  /** 每次用一个新动态码申请首个待提交角色；收到回执后才移除该角色。 */
   hgGrantRole = async () => {
     const { hgUserId } = this.props; // 目标始终来自当前列表项，不从表单取值。
     if (!this.hgMounted || !hgUserId || this.hgGranting) return;
@@ -150,15 +106,19 @@ class HGAdminRoleManagePage extends Component {
       message.error(hgValidationError);
       return;
     }
+    const [hgRoleId, ...hgRemainingRoleIds] = hgForm.roleIds; // 本次申请队首；其他角色等待后续动态码。
+    const hgClearedForm = { ...hgForm, mfaCode: "" }; // 提交后立即清空动态码，失败也不能自动重放。
     this.hgGranting = true;
-    this.setState({ hgGranting: true, hgForm: { ...hgForm, mfaCode: "" } });
+    this.setState({ hgGranting: true, hgForm: hgClearedForm });
     try {
-      const hgApproval = await HGAdminRoleManageVM.grant(hgForm, hgUserId); // 回执编号不是角色绑定 ID。
+      const { approvalId } = await HGAdminRoleManageVM.grant(hgForm, hgUserId, hgRoleId); // 待审批申请编号，不是角色绑定 ID。
       if (!this.hgMounted) return;
-      this.setState({ hgForm: { ...HG_INITIAL_GRANT_FORM } });
-      message.success(
-        `授权申请${hgApproval?.approvalId ? ` #${hgApproval.approvalId}` : ""}已提交，等待另一名管理员审批`
-      );
+      this.setState({
+        hgForm: hgRemainingRoleIds.length
+          ? { ...hgClearedForm, roleIds: hgRemainingRoleIds }
+          : { ...HG_INITIAL_GRANT_FORM },
+      });
+      message.success(`授权申请 #${approvalId} 已提交，等待审批`);
     } catch (hgError) {
       if (this.hgMounted) {
         message.error(HG_GRANT_ERROR_TOAST[hgError?.code] || hgError?.message || "授权申请失败");
@@ -169,81 +129,42 @@ class HGAdminRoleManagePage extends Component {
     }
   };
 
-  /** 渲染角色选择与手动续页；当前页失败时保留已加载的角色。 */
+  /** 使用受控复选框组选择待申请角色；翻页及重试不清除已有选择。 */
   renderRoleField() {
     const {
-      hgForm, // 当前申请草稿中的角色 ID 用于选中下拉项。
+      hgForm, // 按勾选顺序保存待提交的角色 ID。
       hgRoles, // 已加载的角色列表。
       hgRoleCursor, // 续页或失败重试的游标，空值时重试首页。
       hgRolesLoading, // 正在加载时禁用继续分页。
       hgRoleError, // 空值表示无加载错误。
+      hgGranting, // 申请提交中禁止切换角色。
     } = this.state;
+    const hgRoleOptions = hgRoles.map((hgRole) => ({
+      value: String(hgRole.id), // 保留 IAM 字符串 ID 的完整精度。
+      label: `${hgRole.name}（${hgRole.code}）`, // 同名角色可用编码区分。
+    }));
+    const hgNextRole = hgRoleOptions.find((hgRole) => hgRole.value === hgForm.roleIds[0]); // 队首即下次实际提交的角色。
     return (
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="hg-iam-role-id">授予角色</label>
-        <select
-          id="hg-iam-role-id"
-          className={styles.control}
-          value={hgForm.roleId}
-          disabled={!hgRoles.length}
-          onChange={(hgEvent) => this.hgSetField("roleId", hgEvent.target.value)}
-        >
-          <option value="">
-            {hgRolesLoading && !hgRoles.length ? "角色加载中..." : "请选择角色"}
-          </option>
-          {hgRoles.map((hgRole) => (
-            <option key={hgRole.id} value={String(hgRole.id)}>
-              {hgRole.name}（{hgRole.code}）
-            </option>
-          ))}
-        </select>
+      <div className={styles.field} role="group" aria-labelledby="hg-iam-role-label">
+        <span id="hg-iam-role-label" className={styles.label}>授予角色（可多选）</span>
+        {hgRoleOptions.length > 0 && (
+          <HGCheckboxGroup
+            options={hgRoleOptions}
+            value={hgForm.roleIds}
+            disabled={hgGranting}
+            onChange={(hgRoleIds) => this.hgSetField("roleIds", hgRoleIds)}
+          />
+        )}
+        {hgNextRole && (
+          <span role="status">待提交 {hgForm.roleIds.length} 个角色，本次申请：{hgNextRole.label}</span>
+        )}
+        {hgRolesLoading && !hgRoles.length && <span role="status">角色加载中...</span>}
         {hgRoleError && <span role="alert" className={styles.errorText}>{hgRoleError}</span>}
         {!hgRolesLoading && !hgRoleError && !hgRoles.length && <span>暂无可分配的角色</span>}
         {(hgRoleCursor || hgRoleError) && (
           <div>
             <HGButtonPage size="small" loading={hgRolesLoading} onClick={() => this.hgLoadRoles(hgRoleCursor || 0)}>
               {hgRoleError ? "重试" : "加载更多角色"}
-            </HGButtonPage>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  /** 渲染与当前角色一致的权限预览，选择权限不会改变申请内容。 */
-  renderRolePermissions() {
-    const {
-      hgForm, // 当前所选的角色是权限查询对象。
-      hgRolePermissions, // 仅服务端标记为已生效的权限。
-      hgSelectedPermission, // 当前预览项编码。
-      hgPermissionLoading, // 查询未完成时禁用权限预览。
-      hgPermissionError, // 空值表示无错误。
-    } = this.state;
-    const hgPlaceholder = !hgForm.roleId ? "请先选择角色" :
-      hgPermissionLoading ? "业务权限加载中" :
-      hgPermissionError || (hgRolePermissions.length ? "查看该角色的业务权限" : "该角色暂无业务权限");
-    return (
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="hg-iam-role-permission">业务权限（随角色授予，仅查看）</label>
-        <select
-          id="hg-iam-role-permission"
-          className={styles.control}
-          value={hgSelectedPermission}
-          onChange={(hgEvent) => this.setState({ hgSelectedPermission: hgEvent.target.value })}
-          disabled={!hgForm.roleId || hgPermissionLoading || Boolean(hgPermissionError) || !hgRolePermissions.length}
-        >
-          <option value="">{hgPlaceholder}</option>
-          {hgRolePermissions.map((hgPermission) => (
-            <option key={hgPermission.code} value={hgPermission.code}>
-              {hgPermission.description || hgPermission.code}（{hgPermission.code}）
-            </option>
-          ))}
-        </select>
-        {hgPermissionError && (
-          <div>
-            <span role="alert" className={styles.errorText}>{hgPermissionError}</span>
-            <HGButtonPage type="link" size="small" onClick={() => this.hgLoadRolePermissions(hgForm.roleId)}>
-              重试
             </HGButtonPage>
           </div>
         )}
@@ -283,7 +204,7 @@ class HGAdminRoleManagePage extends Component {
     );
   }
 
-  /** 保留原授权申请表单，目标 ID 只读，提交仍使用 IAM 授权按钮。 */
+  /** 目标 ID 只读；授予完整角色权限仍须经 IAM 审批，不在前端修改权限。 */
   renderGrantForm() {
     const { hgUserId } = this.props; // 列表传入的目标管理员业务 ID。
     const {
@@ -293,7 +214,8 @@ class HGAdminRoleManagePage extends Component {
     return (
       <HGCardPage title="分配管理员角色权限">
         <p className={styles.adminPrerequisite}>
-          目标用户必须是已启用的管理员，才能提交授权申请。申请审批通过后角色才会生效。
+          目标用户须是已启用的管理员。可勾选多个角色，每次提交一个角色并使用新的 MFA 动态码；
+          审批通过后，目标管理员获得该角色在所选作用域内的权限。
         </p>
         <fieldset className={styles.formGrid} disabled={hgGranting} aria-label="授权申请表单">
           <label className={styles.field}>
@@ -301,7 +223,6 @@ class HGAdminRoleManagePage extends Component {
             <input id="hg-iam-user-id" className={styles.control} value={hgUserId} readOnly />
           </label>
           {this.renderRoleField()}
-          {this.renderRolePermissions()}
           {this.renderScopeFields()}
           <label className={styles.field}>
             <span className={styles.label}>失效时间（可选）</span>
