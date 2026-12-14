@@ -62,6 +62,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
   hgCommandActive = false; // React 提交禁用状态前也拒绝重复启动发布。
   hgMayEdit = false; // 跟踪实时授权变化，失权停止自动保存。
   hgActor = ""; // 只在同一 IAM 账号保留未保存输入。
+  hgReadAccessRefreshActor = ""; // 每次进入工作台同账号只自动复核一次缺失的模板读权限。
   hgPauseRebasedDraft = false; // 冲突后保留本页内容，必须显式保存才能覆盖服务器草稿。
   hgStage = React.createRef();
   hgAside = React.createRef();
@@ -74,6 +75,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
     this.hgActor = this.context?.snapshot?.user_id || "";
     this.hgMayEdit = this.hgCan(HG_PERMISSIONS.MALL_TEMPLATE_UPDATE);
     if (this.hgCan(HG_PERMISSIONS.MALL_TEMPLATE_READ)) void this.hgLoad(this.state.hgType);
+    else this.hgRefreshMissingReadAccess();
   }
 
   componentDidUpdate(hgPrevious) {
@@ -83,6 +85,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
     this.hgMayEdit = hgCanEdit;
     const hgActor = this.context?.snapshot?.user_id;
     if (!hgCanRead || !hgCanEdit) this.hgClearTimer();
+    if (!hgCanRead) this.hgRefreshMissingReadAccess();
     if (hgActor && hgActor !== this.hgActor) {
       this.hgActor = hgActor;
       if (hgCanRead) void this.hgLoad(this.state.hgType);
@@ -110,6 +113,16 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
   }
 
   hgCan = (hgPermission) => hgEvaluateAccess(this.context?.snapshot, { permission: hgPermission }).allowed;
+
+  /** 本地快照可能早于权限迁移或角色调整；通过现有 IAM 接口重新读取一次。 */
+  hgRefreshMissingReadAccess = () => {
+    const { status, snapshot, refresh } = this.context || {};
+    const hgActor = snapshot?.user_id;
+    if (status !== "ready" || !hgActor || hgActor === this.hgReadAccessRefreshActor || !refresh) return;
+    this.hgReadAccessRefreshActor = hgActor;
+    void refresh({ sync: false });
+  };
+
   hgDirty = () => hgTemplateDirty(this.state.hgEditor);
   hgHasUnsaved = () => this.hgDirty() || !!this.hgSaveFlight || this.state.hgCommand === "publish";
   hgBeforeLeave = (hgEvent) => {
@@ -489,10 +502,27 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
             <option value="PHYSICAL">实物商品</option><option value="MEMBERSHIP_CARD">会员卡</option>
           </select>
         </label>}
-        <Link className={styles.secondary} to={hgCategoryListURL}
-          onClick={(e) => this.props.pageNavigator?.backFromLink(e, hgCategoryListURL)}>返回商品类目</Link>
+        {this.renderBackLink()}
       </div>
     </header>;
+  }
+
+  /** 读权限尚未取得时，也能返回来时的商品类目列表。 */
+  renderBackLink() {
+    return <Link className={styles.secondary} to={hgCategoryListURL}
+      onClick={(hgEvent) => this.props.pageNavigator?.backFromLink(hgEvent, hgCategoryListURL)}>返回商品类目</Link>;
+  }
+
+  renderReadAccess() {
+    const { status, refresh } = this.context || {};
+    return <>
+      <header className={editor.header}><h1>类目属性模板</h1>{this.renderBackLink()}</header>
+      <p role="status">{status === "loading" ? "正在读取运营权限…" :
+        status === "error" ? "运营权限读取失败，请重试。" : "读取模板需要 mall:template:read 权限。"}</p>
+      {refresh && status !== "loading" && <div className={styles.row}>
+        <button type="button" className={styles.secondary} onClick={() => void refresh({ sync: false })}>重新检查权限</button>
+      </div>}
+    </>;
   }
 
   renderTable(hgAll, hgDisabled) {
@@ -711,8 +741,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
       hgEditor.latest.categoryId === this.props.params?.categoryId && hgEditor.latest.productType === this.state.hgType;
     return <main className={`${styles.studio} ${editor.page}`} aria-label="类目属性模板编辑器">
       <HGCommerceUnsavedGuard hgHasUnsaved={this.hgHasUnsaved} hgMessage={hgLeaveMessage} />
-      {hgCanRead && (!this.hgActor || hgActor === this.hgActor) ? this.renderHeader() : <h1>类目属性模板</h1>}
-      {!hgCanRead && <p role="status">{this.context?.status === "loading" ? "正在读取运营权限…" : "读取模板需要 mall:template:read 权限。"}</p>}
+      {hgCanRead && (!this.hgActor || hgActor === this.hgActor) ? this.renderHeader() : this.renderReadAccess()}
       {hgCanRead && hgLoading && <p role="status">正在读取类目模板…</p>}
       {hgCanRead && hgError && <p role="alert" className={styles.error}>{hgError}</p>}
       {hgReady && <>{this.renderWorkspace()}{this.renderFooter()}{this.renderPublishDialog()}</>}

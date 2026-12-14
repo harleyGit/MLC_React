@@ -251,7 +251,7 @@ test("类目图片以 API Guard 约定的原始二进制类型上传", async () 
   );
 });
 
-test("类目列表加载服务端数据并按审核权渲染管理入口", async () => {
+test("类目审核员的权限快照尚无模板权限时，操作列仍保留模板入口", async () => {
   const hgCommerce = {
     adminCategoryTree: async () => HG_CATEGORIES,
     categories: async () => {
@@ -261,7 +261,10 @@ test("类目列表加载服务端数据并按审核权渲染管理入口", async
   const hgInstance = hgPage("hg_commerce_category_page.jsx", hgCommerce, {
     reviewAccess: async () => ({ canReview: true }),
   });
-  hgInstance.context = { snapshot: hgCategoryTemplateAccess() };
+  hgInstance.context = { snapshot: {
+    ...hgCategoryTemplateAccess(),
+    grants: [{ permission: HG_PERMISSIONS.MALL_REVIEW, scope_type: "global" }],
+  } };
   await hgInstance.hgLoad();
   assert.equal(hgInstance.state.hgError, "");
   assert.equal(hgInstance.state.hgCategories.length, 2);

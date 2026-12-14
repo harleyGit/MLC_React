@@ -196,11 +196,12 @@ export default class HGCommerceAttributesPage extends React.Component {
 
   render() {
     const { hgNotice, hgError } = this.state; // 权威状态提示。
-    return <main className={styles.studio} aria-label="商品属性库">
-      <header className={styles.hero}>
-        <div><span className={styles.eyebrow}>商城运维 · 公共字典</span><h1>商品属性</h1><p className={styles.muted}>集中维护可复用的属性与标准值；属性在商品里的用途由类目模板决定。</p></div>
+    return <main className={`${styles.studio} ${styles.fitContent}`} aria-label="商品属性库">
+      <header className={`${styles.hero} ${styles.attributeLibraryHeader}`}>
+        <h1>商品属性</h1>
         {this.props.pushPage && this.hgCan("mall_commerce_attribute_create") && <button type="button" className={styles.primary}
           onClick={() => this.props.pushPage("mall_commerce_attribute_create")}>新建属性</button>}
+        <p className={styles.muted}>维护公共属性和标准值，类目模板决定具体用途。</p>
       </header>
       {hgError && <p className={styles.error} role="alert">{hgError}</p>}
       {hgNotice && <p className={styles.notice} role="status">{hgNotice}</p>}

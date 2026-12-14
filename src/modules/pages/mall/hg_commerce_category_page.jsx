@@ -207,15 +207,15 @@ export default class HGCommerceCategoryPage extends React.Component {
     );
   };
 
-  /** 行内操作独立判断类目维护和模板读取权限。 */
+  /** 审核员保留属性模板入口；工作台进入后复核独立的模板权限。 */
   renderActions(hgCategory) {
-    const hgCanReadTemplate = this.hgCanReadTemplate();
-    if (!this.state.hgCanReview && !hgCanReadTemplate)
+    const { hgCanReview } = this.state;
+    if (!hgCanReview && !this.hgCanReadTemplate())
       return <span className={styles.fieldHint}>—</span>;
     const hgCategoryID = encodeURIComponent(hgCategory.categoryId); // 路由段仅包含编码后的业务 ID。
     return (
       <div className={`${styles.actions} ${styles.categoryActions}`}>
-        {this.state.hgCanReview && <><Link
+        {hgCanReview && <><Link
           className={styles.btnGhost}
           to={ROUTE_PATH.COMMERCE_CATEGORY_EDIT.replace(
             ":categoryId",
@@ -233,7 +233,7 @@ export default class HGCommerceCategoryPage extends React.Component {
         >
           删除
         </Link></>}
-        {hgCanReadTemplate && <Link
+        <Link
           className={styles.btnGhost}
           to={ROUTE_PATH.COMMERCE_CATEGORY_TEMPLATE.replace(
             ":categoryId",
@@ -241,7 +241,7 @@ export default class HGCommerceCategoryPage extends React.Component {
           )}
         >
           属性模板
-        </Link>}
+        </Link>
       </div>
     );
   }
