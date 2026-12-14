@@ -545,6 +545,7 @@ class HGOperationManagementPage extends Component {
         <HGSideMenuPage
           menuItems={menuItems}
           selectedKey={highlightKey}
+          defaultOpenKeys={[]}
           onSelect={this.handleMenuSelect}
         />
         <div className={styles.operationContent}>

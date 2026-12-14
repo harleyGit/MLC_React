@@ -14,7 +14,7 @@ import styles from "./hg_side_menu.module.css";
 /**
  * 侧边栏多级菜单组件
  * 职责：渲染可展开/折叠的多级菜单，点击叶子节点触发 onSelect 回调
- * 输入：menuItems（菜单数据）、selectedKey（当前选中叶子节点 key）、onSelect（选中回调）
+ * 输入：menuItems（菜单数据）、selectedKey（当前选中叶子节点 key）、defaultOpenKeys（初始展开分组）、onSelect（选中回调）
  * 约束：菜单数据格式为 [{key, label, children?}]，支持无限层级嵌套
  * 实现：使用 antd v6 items 属性传递菜单数据，无需手动递归渲染
  */
@@ -25,15 +25,17 @@ class HGSideMenuPage extends Component {
     menuItems: [],
     /** 受控当前菜单 key，默认 undefined 不高亮叶子项。 @type {string|undefined} */
     selectedKey: undefined,
+    /** 初始展开的分组 key；省略时全部展开，空数组表示全部收起。 @type {string[]|undefined} */
+    defaultOpenKeys: undefined,
     /** 选中菜单通知，默认 undefined 不执行页面切换。 @type {Function|undefined} */
     onSelect: undefined,
   };
 
   constructor(props) {
     super(props);
-    const { menuItems = [] } = props;
+    const { menuItems = [], defaultOpenKeys } = props;
     this.state = {
-      openKeys: HGSideMenuVM.collectParentKeys(menuItems),
+      openKeys: defaultOpenKeys ?? HGSideMenuVM.collectParentKeys(menuItems), // 初始值只在挂载时读取，之后由点击事件维护。
     };
   }
 

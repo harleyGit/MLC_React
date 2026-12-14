@@ -60,6 +60,21 @@
 .split { justify-content: space-between; }
 .grid { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .field { display: grid; gap: .32rem; align-content: start; min-width: 0; font-size: .88rem; font-weight: 600; }
+/* 筛选控件等高、底部对齐，内容宽度不足时沿用 .row 换行。 */
+.attributeToolbar { align-items: flex-end; }
+.attributeToolbar > .field { flex: 1 1 8rem; }
+.attributeToolbar > .attributeKeyword { flex-basis: 13rem; }
+.attributeToolbar :is(button[aria-expanded], button[type="submit"]) {
+  min-height: 2.55rem;
+  padding-block: .45rem;
+}
+/* 以整组按钮宽度参与 HGTablePage 测量，让窄屏使用表格滚动。 */
+.attributeActions {
+  width: max-content;
+  flex: none;
+  flex-wrap: nowrap;
+}
+.attributeActions > button { white-space: nowrap; }
 .field input:not([type="checkbox"]), .field select, .field textarea {
   width: 100%;
   min-width: 0;
