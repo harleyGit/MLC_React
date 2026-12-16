@@ -1,19 +1,36 @@
 import React from "react";
 import HGImageCrop from "../../components/hg_image_crop/hg_image_crop.jsx";
-import { HG_IMAGE_MAX_EDGE, hgReadImageSize } from "../../components/hg_image_crop/hg_image_processing.js";
+import {
+  HG_IMAGE_MAX_EDGE,
+  hgReadImageSize,
+} from "../../components/hg_image_crop/hg_image_processing.js";
 import { hgPrepareSVGImage } from "../../components/hg_image_crop/hg_image_source_formats.js";
 import HGUpload from "../../components/hg_upload/hg_upload.jsx";
 import { hgGetMediaSceneOptions } from "../../modules/net_handle/hg_media_scene_options.jsx";
 import { hgCreateImageBatch } from "./hg_image_batch.js";
-import { HG_IMAGE_MIB, hgFindImageScene, hgImagePickerPolicy, hgValidateImageFile } from "./hg_image_picker_policy.js";
 import styles from "./hg_image_picker.module.css";
+import {
+  HG_IMAGE_MIB,
+  hgFindImageScene,
+  hgImagePickerPolicy,
+  hgValidateImageFile,
+} from "./hg_image_picker_policy.js";
 
 /** @typedef {import("./hg_image_selection.js").HGSelectedImage} HGSelectedImage */
 const hgEmptyImages = []; // 缺省空选择，组件不会修改调用方的值。
-const hgMIMENames = { "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP", "image/avif": "AVIF", "image/svg+xml": "SVG" }; // 本地输入类型名，不作为请求参数。
+const hgMIMENames = {
+  "image/jpeg": "JPEG",
+  "image/png": "PNG",
+  "image/webp": "WebP",
+  "image/avif": "AVIF",
+  "image/svg+xml": "SVG",
+}; // 本地输入类型名，不作为请求参数。
 const hgImageSession = Date.now().toString(36); // 避免刷新后新图片复用工作稿里已保存的选择键。
 let hgImagePickerKey = 0; // 当前页面内单调递增，重排不改变选择键。
-const hgSizeLabel = (hgBytes) => hgBytes < 10240 ? `${hgBytes} B` : `${Number((hgBytes / HG_IMAGE_MIB).toFixed(2))} MiB`;
+const hgSizeLabel = (hgBytes) =>
+  hgBytes < 10240
+    ? `${hgBytes} B`
+    : `${Number((hgBytes / HG_IMAGE_MIB).toFixed(2))} MiB`;
 
 /** 以已启用的文件场景限制选择和输出，用通用照片墙与裁切器处理本地图片。上传及业务绑定由调用方负责。 */
 /** @extends {React.Component<Partial<typeof HGImagePicker.defaultProps>>} */
@@ -68,17 +85,31 @@ export default class HGImagePicker extends React.Component {
 
   componentDidUpdate(hgPreviousProps) {
     if (hgPreviousProps.value !== this.props.value) this.hgSyncPreviews();
-    if (this.state.hgSelection && (!this.hgCanChange() ||
-        hgPreviousProps.value !== this.props.value || hgPreviousProps.purpose !== this.props.purpose ||
+    if (
+      this.state.hgSelection &&
+      (!this.hgCanChange() ||
+        hgPreviousProps.value !== this.props.value ||
+        hgPreviousProps.purpose !== this.props.purpose ||
         hgPreviousProps.maxCount !== this.props.maxCount ||
-        hgPreviousProps.localSourceConversion !== this.props.localSourceConversion)) {
+        hgPreviousProps.localSourceConversion !==
+          this.props.localSourceConversion)
+    ) {
       this.hgCloseSelection();
     }
-    if (hgPreviousProps.purpose !== this.props.purpose || hgPreviousProps.readOnly !== this.props.readOnly) {
+    if (
+      hgPreviousProps.purpose !== this.props.purpose ||
+      hgPreviousProps.readOnly !== this.props.readOnly
+    ) {
       this.hgCancelWork();
       this.hgRequest?.abort();
       if (!this.props.readOnly) this.hgLoadScene();
-      else this.setState({ hgScene: null, hgScenePurpose: "", hgSceneLoading: false, hgSceneError: "" });
+      else
+        this.setState({
+          hgScene: null,
+          hgScenePurpose: "",
+          hgSceneLoading: false,
+          hgSceneError: "",
+        });
     }
   }
 
@@ -87,13 +118,17 @@ export default class HGImagePicker extends React.Component {
     this.hgWork?.abort();
     this.hgWork = null;
     this.hgReleaseCandidateURLs();
-    for (const hgEntry of this.hgFallbackURLs.values()) URL.revokeObjectURL(hgEntry.url);
+    for (const hgEntry of this.hgFallbackURLs.values())
+      URL.revokeObjectURL(hgEntry.url);
     this.hgFallbackURLs.clear();
   }
 
   hgSyncPreviews() {
-    const hgNeeded = new Map(this.props.value
-      .filter((hgItem) => hgItem.file && !hgItem.preview && !hgItem.url).map((hgItem) => [hgItem.key, hgItem.file]));
+    const hgNeeded = new Map(
+      this.props.value
+        .filter((hgItem) => hgItem.file && !hgItem.preview && !hgItem.url)
+        .map((hgItem) => [hgItem.key, hgItem.file])
+    );
     let hgChanged = false;
     for (const [hgKey, hgEntry] of this.hgFallbackURLs) {
       if (hgNeeded.get(hgKey) === hgEntry.file) continue;
@@ -103,10 +138,14 @@ export default class HGImagePicker extends React.Component {
     }
     for (const [hgKey, hgFile] of hgNeeded) {
       if (this.hgFallbackURLs.has(hgKey)) continue;
-      this.hgFallbackURLs.set(hgKey, { file: hgFile, url: URL.createObjectURL(hgFile) });
+      this.hgFallbackURLs.set(hgKey, {
+        file: hgFile,
+        url: URL.createObjectURL(hgFile),
+      });
       hgChanged = true;
     }
-    if (hgChanged) this.setState({ hgPreviewURLs: new Map(this.hgFallbackURLs) });
+    if (hgChanged)
+      this.setState({ hgPreviewURLs: new Map(this.hgFallbackURLs) });
   }
 
   hgLoadScene = async () => {
@@ -114,14 +153,31 @@ export default class HGImagePicker extends React.Component {
     const hgRequest = new AbortController();
     const { purpose, maxCount, localSourceConversion } = this.props; // 场景、业务张数上限及本地源图转码开关。
     this.hgRequest = hgRequest;
-    this.setState({ hgScene: null, hgScenePurpose: "", hgSceneLoading: true, hgSceneError: "" });
+    this.setState({
+      hgScene: null,
+      hgScenePurpose: "",
+      hgSceneLoading: true,
+      hgSceneError: "",
+    });
     try {
-      const hgScene = await hgFindImageScene(purpose, hgGetMediaSceneOptions, hgRequest.signal);
+      const hgScene = await hgFindImageScene(
+        purpose,
+        hgGetMediaSceneOptions,
+        hgRequest.signal
+      );
       hgImagePickerPolicy(purpose, hgScene, maxCount, localSourceConversion); // 未找到可上传的成品格式时不启用选择。
-      if (!hgRequest.signal.aborted) this.setState({ hgScene, hgScenePurpose: purpose, hgSceneLoading: false });
+      if (!hgRequest.signal.aborted)
+        this.setState({
+          hgScene,
+          hgScenePurpose: purpose,
+          hgSceneLoading: false,
+        });
     } catch (hgError) {
       if (!hgRequest.signal.aborted) {
-        this.setState({ hgSceneLoading: false, hgSceneError: hgError?.message || "图片场景加载失败，请重试。" });
+        this.setState({
+          hgSceneLoading: false,
+          hgSceneError: hgError?.message || "图片场景加载失败，请重试。",
+        });
       }
     }
   };
@@ -132,32 +188,57 @@ export default class HGImagePicker extends React.Component {
     // 用途切换的 render 可能先于 componentDidUpdate；旧配置不能用于新的业务用途。
     if (readOnly || !hgScene || purpose !== hgScenePurpose) return null;
     try {
-      return hgImagePickerPolicy(purpose, hgScene, maxCount, localSourceConversion);
+      return hgImagePickerPolicy(
+        purpose,
+        hgScene,
+        maxCount,
+        localSourceConversion
+      );
     } catch {
       return null;
     }
   }
 
-  hgCanChange = () => !this.hgWork && !this.props.disabled && !this.props.readOnly && Boolean(this.props.onChange);
+  hgCanChange = () =>
+    !this.hgWork &&
+    !this.props.disabled &&
+    !this.props.readOnly &&
+    Boolean(this.props.onChange);
 
   /** 系统只返回文件列表，批量导入时在页面内记录真实点选顺序。单张与替换继续直接处理。 */
   hgOpenSelection = (hgFiles, hgReplaceKey) => {
-    if (!this.hgCanChange() || this.state.hgSelection || !hgFiles.length) return;
+    if (!this.hgCanChange() || this.state.hgSelection || !hgFiles.length)
+      return;
     const hgPolicy = this.hgGetPolicy(); // 当前场景的候选及成品限制。
     const hgSlots = (hgPolicy?.count ?? 0) - this.props.value.length; // 已选图片继续占用名额。
-    if (hgReplaceKey || hgFiles.length === 1 || hgSlots <= 0 || hgPolicy?.count === 1) {
+    if (
+      hgReplaceKey ||
+      hgFiles.length === 1 ||
+      hgSlots <= 0 ||
+      hgPolicy?.count === 1
+    ) {
       void this.hgSelect(hgFiles, hgReplaceKey);
       return;
     }
 
-    const hgItems = hgFiles.slice(0, hgPolicy.count).map((hgFile) => ({ file: hgFile, preview: "" }));
-    this.setState({
-      hgSelection: { items: hgItems, order: [], slots: hgSlots, skipped: hgFiles.length - hgItems.length },
-    }, () => {
-      if (this.state.hgSelection?.items !== hgItems) return;
-      this.hgSelectionDialog.current?.showModal();
-      void this.hgLoadCandidatePreviews(hgItems, hgPolicy);
-    });
+    const hgItems = hgFiles
+      .slice(0, hgPolicy.count)
+      .map((hgFile) => ({ file: hgFile, preview: "" }));
+    this.setState(
+      {
+        hgSelection: {
+          items: hgItems,
+          order: [],
+          slots: hgSlots,
+          skipped: hgFiles.length - hgItems.length,
+        },
+      },
+      () => {
+        if (this.state.hgSelection?.items !== hgItems) return;
+        this.hgSelectionDialog.current?.showModal();
+        void this.hgLoadCandidatePreviews(hgItems, hgPolicy);
+      }
+    );
   };
 
   /** 先检查位图头或校验 SVG 视口，再让浏览器加载候选缩略图；无效项仍可按文件名定位。 */
@@ -169,7 +250,11 @@ export default class HGImagePicker extends React.Component {
       try {
         const hgSource = hgValidateImageFile(file, hgPolicy);
         let hgPreviewSource = hgSource; // 位图复用已校验的 Blob；SVG 使用已确认的视口尺寸。
-        if (hgSource.type === "image/svg+xml") hgPreviewSource = await hgPrepareSVGImage(hgSource, HG_IMAGE_MAX_EDGE);
+        if (hgSource.type === "image/svg+xml")
+          hgPreviewSource = await hgPrepareSVGImage(
+            hgSource,
+            HG_IMAGE_MAX_EDGE
+          );
         else await hgReadImageSize(hgSource);
         if (this.hgCandidateURLs !== hgURLs) return;
         hgPreview = URL.createObjectURL(hgPreviewSource);
@@ -192,10 +277,23 @@ export default class HGImagePicker extends React.Component {
       if (!hgSelection) return null;
       const { order, items, slots } = hgSelection; // 已选下标、有界候选和本次可追加数量。
       if (order.includes(hgIndex)) {
-        return { hgSelection: { ...hgSelection, order: order.filter((hgEntry) => hgEntry !== hgIndex) } };
+        return {
+          hgSelection: {
+            ...hgSelection,
+            order: order.filter((hgEntry) => hgEntry !== hgIndex),
+          },
+        };
       }
-      const hgAdded = hgIndex === undefined ? [...items.keys()].filter((hgEntry) => !order.includes(hgEntry)) : [hgIndex];
-      return { hgSelection: { ...hgSelection, order: [...order, ...hgAdded].slice(0, slots) } };
+      const hgAdded =
+        hgIndex === undefined
+          ? [...items.keys()].filter((hgEntry) => !order.includes(hgEntry))
+          : [hgIndex];
+      return {
+        hgSelection: {
+          ...hgSelection,
+          order: [...order, ...hgAdded].slice(0, slots),
+        },
+      };
     });
   };
 
@@ -215,7 +313,9 @@ export default class HGImagePicker extends React.Component {
   hgConfirmSelection = () => {
     const hgSelection = this.state.hgSelection; // 对话框中的点选顺序是本批唯一的输入顺序。
     if (!hgSelection?.order.length || !this.hgCanChange()) return;
-    const hgFiles = hgSelection.order.map((hgIndex) => hgSelection.items[hgIndex].file);
+    const hgFiles = hgSelection.order.map(
+      (hgIndex) => hgSelection.items[hgIndex].file
+    );
     this.hgCloseSelection();
     void this.hgSelect(hgFiles, "");
   };
@@ -230,7 +330,10 @@ export default class HGImagePicker extends React.Component {
     try {
       await hgAction(hgWork.signal);
     } catch (hgError) {
-      if (!hgWork.signal.aborted) this.setState({ hgError: hgError?.message || "图片处理失败，请重试。" });
+      if (!hgWork.signal.aborted)
+        this.setState({
+          hgError: hgError?.message || "图片处理失败，请重试。",
+        });
     } finally {
       if (this.hgWork === hgWork) {
         this.hgWork = null;
@@ -248,7 +351,10 @@ export default class HGImagePicker extends React.Component {
   hgMakeItems(hgFile, hgResult, hgReplaceKey) {
     return hgResult.outputs.map((hgOutput, hgIndex) => ({
       ...hgOutput,
-      key: hgIndex === 0 && hgReplaceKey ? hgReplaceKey : `hg-local-image-${hgImageSession}-${++hgImagePickerKey}`,
+      key:
+        hgIndex === 0 && hgReplaceKey
+          ? hgReplaceKey
+          : `hg-local-image-${hgImageSession}-${++hgImagePickerKey}`,
       originalFile: hgFile,
       transform: hgResult.transform,
       ...(hgResult.outputs.length > 1 ? { part: hgIndex + 1 } : {}),
@@ -256,91 +362,145 @@ export default class HGImagePicker extends React.Component {
   }
 
   /** 单项用途立即打开裁切；商品选择默认批量标准化，之后仍可从原图重新编辑。 */
-  hgSelect = (hgFiles, hgReplaceKey) => this.hgRun(async (hgSignal) => {
-    const hgPolicy = this.hgGetPolicy();
-    if (!hgPolicy || !hgFiles.length) return;
-    const hgCurrent = this.props.value;
-    const hgReplace = hgReplaceKey ? hgCurrent.findIndex((hgItem) => hgItem.key === hgReplaceKey) : -1;
-    if (hgReplaceKey && hgReplace < 0) return;
-    const hgSlots = hgPolicy.count - hgCurrent.length + (hgReplace >= 0 ? 1 : 0); // 旧图和本地稿占同一业务名额。
-    if (hgSlots <= 0) throw new Error(`最多选择 ${hgPolicy.count} 张图片。`);
-    const hgSingle = hgPolicy.count === 1 || hgReplace >= 0;
-    const hgCandidates = hgFiles.slice(0, hgSingle ? 1 : hgSlots); // 以确认后的点选顺序处理并追加。
-    const hgAdded = [];
-    const hgErrors = []; // 每批最多与名额同数的文件；UI 仅显示首个失败和总数。
-    let hgLow = 0;
-    let hgSkipped = hgFiles.length - hgCandidates.length; // 初始超出名额；切片也可能占用后续名额。
-    const hgInteractive = hgSingle || (hgPolicy.split && hgCandidates.length === 1);
-    const hgBatch = hgInteractive ? null : hgCreateImageBatch(hgSignal);
-    try {
-      for (const [hgIndex, hgCandidate] of hgCandidates.entries()) { // 位置用于剩余名额统计，候选可能缺少浏览器 MIME。
-        const hgRemaining = hgSlots - hgAdded.length;
-        if (hgRemaining <= 0) {
-          hgSkipped += hgCandidates.length - hgIndex;
-          break;
+  hgSelect = (hgFiles, hgReplaceKey) =>
+    this.hgRun(async (hgSignal) => {
+      const hgPolicy = this.hgGetPolicy();
+      if (!hgPolicy || !hgFiles.length) return;
+      const hgCurrent = this.props.value;
+      const hgReplace = hgReplaceKey
+        ? hgCurrent.findIndex((hgItem) => hgItem.key === hgReplaceKey)
+        : -1;
+      if (hgReplaceKey && hgReplace < 0) return;
+      const hgSlots =
+        hgPolicy.count - hgCurrent.length + (hgReplace >= 0 ? 1 : 0); // 旧图和本地稿占同一业务名额。
+      if (hgSlots <= 0) throw new Error(`最多选择 ${hgPolicy.count} 张图片。`);
+      const hgSingle = hgPolicy.count === 1 || hgReplace >= 0;
+      const hgCandidates = hgFiles.slice(0, hgSingle ? 1 : hgSlots); // 以确认后的点选顺序处理并追加。
+      const hgAdded = [];
+      const hgErrors = []; // 每批最多与名额同数的文件；UI 仅显示首个失败和总数。
+      let hgLow = 0;
+      let hgSkipped = hgFiles.length - hgCandidates.length; // 初始超出名额；切片也可能占用后续名额。
+      const hgInteractive =
+        hgSingle || (hgPolicy.split && hgCandidates.length === 1);
+      const hgBatch = hgInteractive ? null : hgCreateImageBatch(hgSignal);
+      try {
+        for (const [hgIndex, hgCandidate] of hgCandidates.entries()) {
+          // 位置用于剩余名额统计，候选可能缺少浏览器 MIME。
+          const hgRemaining = hgSlots - hgAdded.length;
+          if (hgRemaining <= 0) {
+            hgSkipped += hgCandidates.length - hgIndex;
+            break;
+          }
+          try {
+            const hgFile = hgValidateImageFile(hgCandidate, hgPolicy); // 使用兼容 MIME 缺失后的原图继续去重、解码和编辑。
+            // 用文件元数据识别常见重复选择，不把它当成内容哈希或服务端去重凭证。
+            const hgDuplicate = [
+              ...hgCurrent.filter((_, hgIndex) => hgIndex !== hgReplace),
+              ...hgAdded,
+            ].some(
+              ({ originalFile }) =>
+                originalFile &&
+                originalFile.name === hgFile.name &&
+                originalFile.size === hgFile.size &&
+                originalFile.type === hgFile.type &&
+                originalFile.lastModified === hgFile.lastModified
+            );
+            if (hgDuplicate) throw new Error("这张图片已选过。");
+            const hgResult = hgInteractive
+              ? await this.hgEditor.current.hgEdit(
+                  hgFile,
+                  hgPolicy,
+                  undefined,
+                  hgSingle ? 1 : hgRemaining
+                )
+              : await hgBatch.process(hgFile, hgPolicy, hgRemaining);
+            if (!hgResult) return; // 用户取消保留原选择，不生成空图片项。
+            hgSignal.throwIfAborted();
+            hgAdded.push(...this.hgMakeItems(hgFile, hgResult, hgReplaceKey));
+            if (hgResult.lowResolution) hgLow += 1;
+          } catch (hgError) {
+            hgSignal.throwIfAborted();
+            hgErrors.push(hgError?.message || "该图片处理失败。");
+          }
         }
-        try {
-          const hgFile = hgValidateImageFile(hgCandidate, hgPolicy); // 使用兼容 MIME 缺失后的原图继续去重、解码和编辑。
-          // 用文件元数据识别常见重复选择，不把它当成内容哈希或服务端去重凭证。
-          const hgDuplicate = [...hgCurrent.filter((_, hgIndex) => hgIndex !== hgReplace), ...hgAdded].some(({ originalFile }) =>
-            originalFile && originalFile.name === hgFile.name && originalFile.size === hgFile.size &&
-            originalFile.type === hgFile.type && originalFile.lastModified === hgFile.lastModified);
-          if (hgDuplicate) throw new Error("这张图片已选过。");
-          const hgResult = hgInteractive
-            ? await this.hgEditor.current.hgEdit(hgFile, hgPolicy, undefined, hgSingle ? 1 : hgRemaining)
-            : await hgBatch.process(hgFile, hgPolicy, hgRemaining);
-          if (!hgResult) return; // 用户取消保留原选择，不生成空图片项。
-          hgSignal.throwIfAborted();
-          hgAdded.push(...this.hgMakeItems(hgFile, hgResult, hgReplaceKey));
-          if (hgResult.lowResolution) hgLow += 1;
-        } catch (hgError) {
-          hgSignal.throwIfAborted();
-          hgErrors.push(hgError?.message || "该图片处理失败。");
-        }
+      } finally {
+        hgBatch?.close();
       }
-    } finally {
-      hgBatch?.close();
-    }
-    hgSignal.throwIfAborted();
-    if (this.props.value !== hgCurrent && (this.props.value.length !== hgCurrent.length ||
-        hgCurrent.some((hgItem, hgIndex) => this.props.value[hgIndex] !== hgItem))) {
-      throw new Error("图片集合已变化，请重新选择。"); // 不以批处理前的快照覆盖业务方更新。
-    }
-    if (hgAdded.length) {
-      const hgNext = [...hgCurrent]; // 替换不改变对应 SKU 或首图顺序。
-      if (hgReplace >= 0) hgNext.splice(hgReplace, 1, ...hgAdded);
-      else hgNext.push(...hgAdded);
-      this.props.onChange(hgNext);
-    }
-    this.setState({
-      hgError: hgErrors.length ? `${hgErrors.length} 张未加入：${hgErrors[0]}` : "",
-      hgNotice: [
-        hgSkipped ? `本次选择超出名额，${hgSkipped} 张未加入。` : "",
-        hgLow ? `${hgLow} 张图片放大了原图，建议核对清晰度。` : "",
-      ].filter(Boolean).join(" "),
+      hgSignal.throwIfAborted();
+      if (
+        this.props.value !== hgCurrent &&
+        (this.props.value.length !== hgCurrent.length ||
+          hgCurrent.some(
+            (hgItem, hgIndex) => this.props.value[hgIndex] !== hgItem
+          ))
+      ) {
+        throw new Error("图片集合已变化，请重新选择。"); // 不以批处理前的快照覆盖业务方更新。
+      }
+      if (hgAdded.length) {
+        const hgNext = [...hgCurrent]; // 替换不改变对应 SKU 或首图顺序。
+        if (hgReplace >= 0) hgNext.splice(hgReplace, 1, ...hgAdded);
+        else hgNext.push(...hgAdded);
+        this.props.onChange(hgNext);
+      }
+      this.setState({
+        hgError: hgErrors.length
+          ? `${hgErrors.length} 张未加入：${hgErrors[0]}`
+          : "",
+        hgNotice: [
+          hgSkipped ? `本次选择超出名额，${hgSkipped} 张未加入。` : "",
+          hgLow ? `${hgLow} 张图片放大了原图，建议核对清晰度。` : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      });
     });
-  });
 
-  hgEditItem = (hgItem) => this.hgRun(async (hgSignal) => {
-    const hgPolicy = this.hgGetPolicy();
-    if (!hgPolicy || !hgItem.originalFile || hgItem.url || hgItem.part) return;
-    const hgOutput = await this.hgEditor.current.hgEdit(hgItem.originalFile, hgPolicy, hgItem.transform);
-    if (!hgOutput || hgSignal.aborted) return;
-    const [hgEdited] = this.hgMakeItems(hgItem.originalFile, hgOutput, hgItem.key);
-    this.props.onChange(this.props.value.map((hgEntry) => hgEntry.key === hgItem.key ? hgEdited : hgEntry));
-  });
+  hgEditItem = (hgItem) =>
+    this.hgRun(async (hgSignal) => {
+      const hgPolicy = this.hgGetPolicy();
+      if (!hgPolicy || !hgItem.originalFile || hgItem.url || hgItem.part)
+        return;
+      const hgOutput = await this.hgEditor.current.hgEdit(
+        hgItem.originalFile,
+        hgPolicy,
+        hgItem.transform
+      );
+      if (!hgOutput || hgSignal.aborted) return;
+      const [hgEdited] = this.hgMakeItems(
+        hgItem.originalFile,
+        hgOutput,
+        hgItem.key
+      );
+      this.props.onChange(
+        this.props.value.map((hgEntry) =>
+          hgEntry.key === hgItem.key ? hgEdited : hgEntry
+        )
+      );
+    });
 
   hgRemove = async (hgItem) => {
     await this.hgRun(async (hgSignal) => {
       const hgImage = this.props.value.find(({ key }) => hgItem.uid === key);
-      if (!hgImage || await this.props.onRemove?.(hgImage) === false || hgSignal.aborted) return;
-      this.props.onChange(this.props.value.filter(({ key }) => key !== hgImage.key));
+      if (
+        !hgImage ||
+        (await this.props.onRemove?.(hgImage)) === false ||
+        hgSignal.aborted
+      )
+        return;
+      this.props.onChange(
+        this.props.value.filter(({ key }) => key !== hgImage.key)
+      );
     });
     return false; // value 由业务回填；不允许 HGUpload 再移除一次。
   };
 
   hgMove = (hgSource, hgTarget) => {
-    if (!this.hgCanChange() || !this.hgGetPolicy()?.sortable || hgSource === hgTarget) return;
+    if (
+      !this.hgCanChange() ||
+      !this.hgGetPolicy()?.sortable ||
+      hgSource === hgTarget
+    )
+      return;
     const hgNext = [...this.props.value];
     const hgFrom = hgNext.findIndex(({ key }) => key === hgSource);
     const hgTo = hgNext.findIndex(({ key }) => key === hgTarget);
@@ -356,14 +516,46 @@ export default class HGImagePicker extends React.Component {
     return (
       <div className={styles.itemFooter}>
         {hgPolicy?.count > 1 && (
-          <span className={styles.badge}>第 {hgIndex + 1} 张{hgPolicy.cover && hgIndex === 0 && " · 商品主图"}</span>
+          <span className={styles.badge}>
+            第 {hgIndex + 1} 张
+            {hgPolicy.cover && hgIndex === 0 && " · 商品主图"}
+          </span>
         )}
         {!hgDisabled && hgPolicy && (
           <div className={styles.actions}>
-            {hgItem.originalFile && !hgItem.url && !hgItem.part && <button type="button" onClick={() => this.hgEditItem(hgItem)}>编辑</button>}
-            {hgPolicy.sortable && hgIndex > 0 && <button type="button" onClick={() => this.hgMove(hgItem.key, hgImages[hgIndex - 1].key)}>前移</button>}
-            {hgPolicy.sortable && hgIndex + 1 < hgImages.length && <button type="button" onClick={() => this.hgMove(hgItem.key, hgImages[hgIndex + 1].key)}>后移</button>}
-            {hgPolicy.cover && hgIndex > 0 && <button type="button" onClick={() => this.hgMove(hgItem.key, hgImages[0].key)}>设为主图</button>}
+            {hgItem.originalFile && !hgItem.url && !hgItem.part && (
+              <button type="button" onClick={() => this.hgEditItem(hgItem)}>
+                编辑
+              </button>
+            )}
+            {hgPolicy.sortable && hgIndex > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  this.hgMove(hgItem.key, hgImages[hgIndex - 1].key)
+                }
+              >
+                前移
+              </button>
+            )}
+            {hgPolicy.sortable && hgIndex + 1 < hgImages.length && (
+              <button
+                type="button"
+                onClick={() =>
+                  this.hgMove(hgItem.key, hgImages[hgIndex + 1].key)
+                }
+              >
+                后移
+              </button>
+            )}
+            {hgPolicy.cover && hgIndex > 0 && (
+              <button
+                type="button"
+                onClick={() => this.hgMove(hgItem.key, hgImages[0].key)}
+              >
+                设为主图
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -374,13 +566,27 @@ export default class HGImagePicker extends React.Component {
     const { hgSceneLoading, hgSceneError } = this.state;
     if (this.props.readOnly) return null;
     if (hgSceneLoading) return <p role="status">正在读取图片上传场景…</p>;
-    if (hgSceneError) return <p role="alert" className={styles.error}>{hgSceneError} <button type="button" onClick={this.hgLoadScene}>重试读取</button></p>;
+    if (hgSceneError)
+      return (
+        <p role="alert" className={styles.error}>
+          {hgSceneError}{" "}
+          <button type="button" onClick={this.hgLoadScene}>
+            重试读取
+          </button>
+        </p>
+      );
     if (!hgPolicy) return null;
-    const hgSize = hgPolicy.split ? "每张或每片不超过 800×800 px" : `输出 ${hgPolicy.width}×${hgPolicy.height} px`;
+    const hgSize = hgPolicy.split
+      ? "每张或每片不超过 800×800 px"
+      : `输出 ${hgPolicy.width}×${hgPolicy.height} px`;
     return (
-      <p className={styles.hint}>文件场景：{hgPolicy.label} · {hgPolicy.sourceMimes.map((hgMime) => hgMIMENames[hgMime]).join(" / ")}
-        {" · "}原图 ≤ {hgSizeLabel(hgPolicy.sourceMax)} · {hgSize} · {this.props.value.length}/{hgPolicy.count} 张
-        {hgPolicy.sortable && " · 支持拖入文件，批量导入可按顺序点选，已选图片可拖拽排序"}
+      <p className={styles.hint}>
+        文件场景：{hgPolicy.label} ·{" "}
+        {hgPolicy.sourceMimes.map((hgMime) => hgMIMENames[hgMime]).join(" / ")}
+        {" · "}原图 ≤ {hgSizeLabel(hgPolicy.sourceMax)} · {hgSize} ·{" "}
+        {this.props.value.length}/{hgPolicy.count} 张
+        {hgPolicy.sortable &&
+          " · 支持拖入文件，批量导入可按顺序点选，已选图片可拖拽排序"}
       </p>
     );
   }
@@ -391,28 +597,63 @@ export default class HGImagePicker extends React.Component {
     const { items, order, slots, skipped } = hgSelection; // 候选、点击顺序、本批名额与超出候选上限的数量。
     const hgStart = this.props.value.length; // 新图追加后的位置，从已有图片之后开始。
     return (
-      <dialog ref={this.hgSelectionDialog} className={styles.selectionDialog} aria-label="按顺序选择图片"
-        onCancel={this.hgCloseSelection}>
+      <dialog
+        ref={this.hgSelectionDialog}
+        className={styles.selectionDialog}
+        aria-label="按顺序选择图片"
+        onCancel={this.hgCloseSelection}
+      >
         <div className={styles.selectionContent}>
-          <p>按预览和上传的顺序点选图片，序号随点选更新。{hgPolicy?.cover && hgStart === 0 && "第 1 张为商品主图。"}</p>
-          {skipped > 0 && <p className={styles.hint}>本次有 {skipped} 张超出候选上限，可取消后重新选择。</p>}
+          <p>
+            按预览和上传的顺序点选图片，序号随点选更新。
+            {hgPolicy?.cover && hgStart === 0 && "第 1 张为商品主图。"}
+          </p>
+          {skipped > 0 && (
+            <p className={styles.hint}>
+              本次有 {skipped} 张超出候选上限，可取消后重新选择。
+            </p>
+          )}
           <div className={styles.candidates}>
             {items.map(({ file, preview }, hgIndex) => {
               const hgPosition = order.indexOf(hgIndex); // -1 表示尚未选择，否则为本批次从 0 开始的顺序。
               return (
-                <button key={hgIndex} type="button" className={styles.candidate} aria-pressed={hgPosition >= 0}
-                  disabled={hgPosition < 0 && order.length >= slots} onClick={() => this.hgChooseCandidate(hgIndex)}>
-                  {preview && <img src={preview} alt="" loading="lazy" decoding="async" />}
+                <button
+                  key={hgIndex}
+                  type="button"
+                  className={styles.candidate}
+                  aria-pressed={hgPosition >= 0}
+                  disabled={hgPosition < 0 && order.length >= slots}
+                  onClick={() => this.hgChooseCandidate(hgIndex)}
+                >
+                  {preview && (
+                    <img src={preview} alt="" loading="lazy" decoding="async" />
+                  )}
                   <span>{file.name}</span>
-                  {hgPosition >= 0 && <strong>第 {hgStart + hgPosition + 1} 张</strong>}
+                  {hgPosition >= 0 && (
+                    <strong>第 {hgStart + hgPosition + 1} 张</strong>
+                  )}
                 </button>
               );
             })}
           </div>
           <div className={styles.actions}>
-            <button type="button" onClick={this.hgCloseSelection}>取消</button>
-            <button type="button" disabled={order.length >= Math.min(slots, items.length)} onClick={() => this.hgChooseCandidate()}>按列表顺序补选</button>
-            <button type="button" disabled={!order.length} onClick={this.hgConfirmSelection}>加入选中的 {order.length} 张</button>
+            <button type="button" onClick={this.hgCloseSelection}>
+              取消
+            </button>
+            <button
+              type="button"
+              disabled={order.length >= Math.min(slots, items.length)}
+              onClick={() => this.hgChooseCandidate()}
+            >
+              按列表顺序补选
+            </button>
+            <button
+              type="button"
+              disabled={!order.length}
+              onClick={this.hgConfirmSelection}
+            >
+              加入选中的 {order.length} 张
+            </button>
           </div>
         </div>
       </dialog>
@@ -421,27 +662,70 @@ export default class HGImagePicker extends React.Component {
 
   render() {
     const hgPolicy = this.hgGetPolicy();
-    const { id, value, disabled, readOnly, allowReplace, getPreviewURL, uploadText, title, onChange } = this.props;
+    const {
+      id,
+      value,
+      disabled,
+      readOnly,
+      allowReplace,
+      getPreviewURL,
+      uploadText,
+      title,
+      onChange,
+    } = this.props;
     const { hgBusy, hgError, hgNotice, hgPreviewURLs } = this.state;
     const hgDisabled = disabled || readOnly || hgBusy || !onChange || !hgPolicy; // 未取得启用场景的规则时只保留现有预览。
     const hgFiles = value.map((hgItem, hgIndex) => ({
-      uid: hgItem.key, type: hgItem.file?.type, name: hgItem.name || hgItem.file?.name || `图片 ${hgIndex + 1}`,
-      url: hgItem.preview || (hgItem.url && (getPreviewURL?.(hgItem.url) ?? hgItem.url)) || hgPreviewURLs.get(hgItem.key)?.url,
+      uid: hgItem.key,
+      type: hgItem.file?.type,
+      name: hgItem.name || hgItem.file?.name || `图片 ${hgIndex + 1}`,
+      url:
+        hgItem.preview ||
+        (hgItem.url && (getPreviewURL?.(hgItem.url) ?? hgItem.url)) ||
+        hgPreviewURLs.get(hgItem.key)?.url,
     }));
     return (
-      <div className={styles.picker} aria-busy={this.state.hgSceneLoading || hgBusy}>
+      <div
+        className={styles.picker}
+        aria-busy={this.state.hgSceneLoading || hgBusy}
+      >
         {this.renderScene(hgPolicy)}
         <HGUpload
-          id={id} fileList={hgFiles} imageFit="contain" uploadText={uploadText}
-          maxCount={hgPolicy?.count ?? 0} multiple={hgPolicy?.count > 1}
-          accept={hgPolicy?.accept ?? ""} disabled={hgDisabled}
-          allowDrop={Boolean(hgPolicy) && !readOnly} allowReplace={Boolean(hgPolicy) && allowReplace}
-          onFilesSelected={this.hgOpenSelection} onRemove={this.hgRemove} onSort={hgPolicy?.sortable ? this.hgMove : undefined}
-          renderItemFooter={(_, hgIndex) => this.renderItemFooter(hgIndex, hgPolicy, hgDisabled)}
+          id={id}
+          fileList={hgFiles}
+          imageFit="contain"
+          uploadText={uploadText}
+          maxCount={hgPolicy?.count ?? 0}
+          multiple={hgPolicy?.count > 1}
+          accept={hgPolicy?.accept ?? ""}
+          disabled={hgDisabled}
+          allowDrop={Boolean(hgPolicy) && !readOnly}
+          allowReplace={Boolean(hgPolicy) && allowReplace}
+          onFilesSelected={this.hgOpenSelection}
+          onRemove={this.hgRemove}
+          onSort={hgPolicy?.sortable ? this.hgMove : undefined}
+          renderItemFooter={(_, hgIndex) =>
+            this.renderItemFooter(hgIndex, hgPolicy, hgDisabled)
+          }
         />
-        {hgBusy && <p role="status">正在处理图片… <button type="button" onClick={this.hgCancelWork}>取消处理</button></p>}
-        {hgError && <p role="alert" className={styles.error}>{hgError}</p>}
-        {hgNotice && <p role="status" className={styles.hint}>{hgNotice}</p>}
+        {hgBusy && (
+          <p role="status">
+            正在处理图片…{" "}
+            <button type="button" onClick={this.hgCancelWork}>
+              取消处理
+            </button>
+          </p>
+        )}
+        {hgError && (
+          <p role="alert" className={styles.error}>
+            {hgError}
+          </p>
+        )}
+        {hgNotice && (
+          <p role="status" className={styles.hint}>
+            {hgNotice}
+          </p>
+        )}
         {this.renderSelection(hgPolicy)}
         <HGImageCrop ref={this.hgEditor} title={title} />
       </div>

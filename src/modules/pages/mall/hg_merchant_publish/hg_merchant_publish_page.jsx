@@ -44,7 +44,6 @@ import { hgSecureRequestId } from "../hg_mall_security.js";
 import HGMallVM from "../hg_mall_vm.js";
 import workbench from "./hg_merchant_publish.module.css";
 import HGPublishBlockEditor from "./hg_publish_block_editor.jsx";
-import HGPublishImageChoice, { HGPublishImageThumbnail } from "./hg_publish_image_choice.jsx";
 import {
   hgMediaSections,
   hgNewPublishDraft,
@@ -60,6 +59,9 @@ import {
   hgWorkspaceSectionDigest,
   hgWorkspaceSections,
 } from "./hg_publish_contract.js";
+import HGPublishImageChoice, {
+  HGPublishImageThumbnail,
+} from "./hg_publish_image_choice.jsx";
 import HGPublishProductPreview from "./hg_publish_product_preview.jsx";
 import HGPublishVideoChoice from "./hg_publish_video_choice.jsx";
 
@@ -300,17 +302,37 @@ export default class HGMerchantPublishPage extends React.Component {
           )
         );
       }
-      const hgSavedSKUs = new Map((hgProduct?.skus || []).map((hgSKU) => [hgSkuKey(hgSKU.specPairs || []), hgSKU]));
-      const hgEdits = Object.fromEntries(Object.entries(hgDraft.edits).map(([hgKey, hgEdit]) => {
-        const hgSKU = hgSavedSKUs.get(hgKey); // 已持久化编码和实时售价优先于旧工作稿。
-        return [hgKey, !hgSKU ? hgEdit : {
-          ...hgEdit, id: hgSKU.skuId, code: hgSKU.skuCode, stockInitialized: Boolean(hgSKU.stockInitialized),
-          ...(hgSKU.stockInitialized ? {
-            price: (hgSKU.priceCent / 100).toFixed(2),
-            groupPrice: hgSKU.groupPriceCent == null ? "" : (hgSKU.groupPriceCent / 100).toFixed(2),
-          } : {}),
-        }];
-      }));
+      const hgSavedSKUs = new Map(
+        (hgProduct?.skus || []).map((hgSKU) => [
+          hgSkuKey(hgSKU.specPairs || []),
+          hgSKU,
+        ])
+      );
+      const hgEdits = Object.fromEntries(
+        Object.entries(hgDraft.edits).map(([hgKey, hgEdit]) => {
+          const hgSKU = hgSavedSKUs.get(hgKey); // 已持久化编码和实时售价优先于旧工作稿。
+          return [
+            hgKey,
+            !hgSKU
+              ? hgEdit
+              : {
+                  ...hgEdit,
+                  id: hgSKU.skuId,
+                  code: hgSKU.skuCode,
+                  stockInitialized: Boolean(hgSKU.stockInitialized),
+                  ...(hgSKU.stockInitialized
+                    ? {
+                        price: (hgSKU.priceCent / 100).toFixed(2),
+                        groupPrice:
+                          hgSKU.groupPriceCent == null
+                            ? ""
+                            : (hgSKU.groupPriceCent / 100).toFixed(2),
+                      }
+                    : {}),
+                },
+          ];
+        })
+      );
       this.hgReleaseMedia();
       this.setState({
         hgDraft: { ...hgNewPublishDraft(), ...hgDraft, edits: hgEdits },
@@ -788,11 +810,24 @@ export default class HGMerchantPublishPage extends React.Component {
     this.setState({ hgUnusedStatus: "正在读取已上传图片…" });
     try {
       const hgResult = await HGCommerceVM.unusedImages(true);
-      if (this.hgMounted && hgReadID === this.hgReadID && hgRequest === this.hgUnusedRequest)
-        this.setState({ hgUnused: hgResult.imageURLs || [], hgUnusedStatus: "" });
+      if (
+        this.hgMounted &&
+        hgReadID === this.hgReadID &&
+        hgRequest === this.hgUnusedRequest
+      )
+        this.setState({
+          hgUnused: hgResult.imageURLs || [],
+          hgUnusedStatus: "",
+        });
     } catch {
-      if (this.hgMounted && hgReadID === this.hgReadID && hgRequest === this.hgUnusedRequest)
-        this.setState({ hgUnusedStatus: "已上传图片读取失败，可点击刷新重试。" });
+      if (
+        this.hgMounted &&
+        hgReadID === this.hgReadID &&
+        hgRequest === this.hgUnusedRequest
+      )
+        this.setState({
+          hgUnusedStatus: "已上传图片读取失败，可点击刷新重试。",
+        });
     }
   };
 
@@ -1018,18 +1053,32 @@ export default class HGMerchantPublishPage extends React.Component {
     const { sku, detail } = hgPublishImageReferences(hgDraft);
     const hgKeys = new Set(hgImages.map(({ key }) => key));
     const hgRemoved = hgDraft.media.filter(({ key }) => !hgKeys.has(key));
-    const hgRetained = hgRemoved.filter(({ key }) => sku.has(key) || detail.has(key));
+    const hgRetained = hgRemoved.filter(
+      ({ key }) => sku.has(key) || detail.has(key)
+    );
     const hgRetainedKeys = new Set(hgRetained.map(({ key }) => key));
-    this.setState({ hgDraft: {
-      ...hgDraft,
-      media: hgApplyImagePreviews(hgDraft.media.filter(({ key }) => !hgRetainedKeys.has(key)), hgImages),
-      skuMedia: [...hgDraft.skuMedia, ...hgRetained.filter(({ key }) => sku.has(key) && !detail.has(key))],
-      detailMedia: [...hgDraft.detailMedia, ...hgRetained.filter(({ key }) => detail.has(key))],
-    } });
+    this.setState({
+      hgDraft: {
+        ...hgDraft,
+        media: hgApplyImagePreviews(
+          hgDraft.media.filter(({ key }) => !hgRetainedKeys.has(key)),
+          hgImages
+        ),
+        skuMedia: [
+          ...hgDraft.skuMedia,
+          ...hgRetained.filter(({ key }) => sku.has(key) && !detail.has(key)),
+        ],
+        detailMedia: [
+          ...hgDraft.detailMedia,
+          ...hgRetained.filter(({ key }) => detail.has(key)),
+        ],
+      },
+    });
   };
   /** 打开当前 SKU、参数或装修区块的选图；请求只在使用时读取。 */
   hgOpenImageChoice = (hgEvent, hgChoice) => {
-    if (this.hgFlight || this.state.hgPending || this.state.hgImageProcessing) return;
+    if (this.hgFlight || this.state.hgPending || this.state.hgImageProcessing)
+      return;
     this.hgImageTrigger = hgEvent.currentTarget;
     this.setState({ hgImageChoice: hgChoice });
     void this.hgLoadUnused();
@@ -1044,8 +1093,12 @@ export default class HGMerchantPublishPage extends React.Component {
   /** 新图和它的业务引用一起加入工作稿；同一资源在各处只上传一次。 */
   hgConfirmImageChoice = (hgImages) => {
     const { hgDraft, hgImageChoice } = this.state;
-    if (!hgImageChoice || this.hgFlight || this.state.hgPending) return "当前无法修改图片。";
-    const { hgMediaSection: { field, limit }, hgApply } = hgImageChoice;
+    if (!hgImageChoice || this.hgFlight || this.state.hgPending)
+      return "当前无法修改图片。";
+    const {
+      hgMediaSection: { field, limit },
+      hgApply,
+    } = hgImageChoice;
     const hgAssets = hgPublishMedia(hgDraft);
     const hgKeys = new Set(hgAssets.map(({ key }) => key));
     const hgAdded = hgImages.filter(({ key }) => !hgKeys.has(key));
@@ -1055,13 +1108,24 @@ export default class HGMerchantPublishPage extends React.Component {
       return "同一个商品最多保留 100 张素材，请改用已有图片。";
     let hgNext;
     try {
-      hgNext = hgApply ? hgApply(hgDraft, hgImages.map(({ key }) => key)) : hgDraft;
+      hgNext = hgApply
+        ? hgApply(
+            hgDraft,
+            hgImages.map(({ key }) => key)
+          )
+        : hgDraft;
     } catch (hgError) {
       return hgError.message || "无法保存本次选图。";
     }
-    this.setState({
-      hgDraft: { ...hgNext, [field]: [...hgDraft[field], ...hgApplyImagePreviews([], hgAdded)] },
-    }, this.hgCloseImageChoice);
+    this.setState(
+      {
+        hgDraft: {
+          ...hgNext,
+          [field]: [...hgDraft[field], ...hgApplyImagePreviews([], hgAdded)],
+        },
+      },
+      this.hgCloseImageChoice
+    );
     return "";
   };
 
@@ -1078,26 +1142,34 @@ export default class HGMerchantPublishPage extends React.Component {
     this.setState({ hgOfferSkuId: "" }, () => hgTrigger?.focus());
   };
 
-  hgOfferSaved = (hgItems, hgPreviousVersion) => this.setState(({ hgDraft, hgVersion }) => {
-    const [hgPatch] = hgItems; // 单款弹窗只写目标行的单买价和拼单价。
-    const hgEntry = Object.entries(hgDraft.edits).find(([, { id }]) => id === hgPatch.skuId);
-    if (!hgEntry) return null;
-    const [hgKey, hgEdit] = hgEntry;
-    return {
-      hgDraft: {
-        ...hgDraft,
-        edits: {
-          ...hgDraft.edits,
-          [hgKey]: {
-            ...hgEdit, price: (hgPatch.priceCent / 100).toFixed(2),
-            groupPrice: hgPatch.groupPriceCent == null ? "" : (hgPatch.groupPriceCent / 100).toFixed(2),
+  hgOfferSaved = (hgItems, hgPreviousVersion) =>
+    this.setState(({ hgDraft, hgVersion }) => {
+      const [hgPatch] = hgItems; // 单款弹窗只写目标行的单买价和拼单价。
+      const hgEntry = Object.entries(hgDraft.edits).find(
+        ([, { id }]) => id === hgPatch.skuId
+      );
+      if (!hgEntry) return null;
+      const [hgKey, hgEdit] = hgEntry;
+      return {
+        hgDraft: {
+          ...hgDraft,
+          edits: {
+            ...hgDraft.edits,
+            [hgKey]: {
+              ...hgEdit,
+              price: (hgPatch.priceCent / 100).toFixed(2),
+              groupPrice:
+                hgPatch.groupPriceCent == null
+                  ? ""
+                  : (hgPatch.groupPriceCent / 100).toFixed(2),
+            },
           },
         },
-      },
-      // 只推进本页明确知道的一次版本变化；并发修改继续由原乐观锁检测。
-      hgVersion: hgVersion === hgPreviousVersion ? hgPreviousVersion + 1 : hgVersion,
-    };
-  });
+        // 只推进本页明确知道的一次版本变化；并发修改继续由原乐观锁检测。
+        hgVersion:
+          hgVersion === hgPreviousVersion ? hgPreviousVersion + 1 : hgVersion,
+      };
+    });
 
   hgValidateStep = (hgStep) => {
     const { hgTemplate, hgDraft, hgWorkspaceTemplate } = this.state; // 当前步骤的受控表单和待确认模板。
@@ -1208,9 +1280,14 @@ export default class HGMerchantPublishPage extends React.Component {
     } else if (hgStep === 5) {
       const hgBlocks = hgDraft.document.blocks;
       const hgVideo = hgDraft.videoSubmissionId.trim();
-      if ((hgVideo && !/^[A-Za-z0-9_-]{1,64}$/.test(hgVideo)) ||
-          (!hgVideo && hgBlocks.some(({ type }) => type === "video"))) {
-        throw hgFieldIssue(hgVideoField, "商品视频请填本站公开稿件编号，不使用外部视频地址");
+      if (
+        (hgVideo && !/^[A-Za-z0-9_-]{1,64}$/.test(hgVideo)) ||
+        (!hgVideo && hgBlocks.some(({ type }) => type === "video"))
+      ) {
+        throw hgFieldIssue(
+          hgVideoField,
+          "商品视频请填本站公开稿件编号，不使用外部视频地址"
+        );
       }
       if (!hgBlocks.length && !hgDraft.description.trim())
         throw hgFieldIssue("description", "请添加装修区块或填写纯文本商品介绍");
@@ -1274,7 +1351,12 @@ export default class HGMerchantPublishPage extends React.Component {
   };
 
   hgGoTo = (hgStep) => {
-    if (this.state.hgImageProcessing || this.state.hgPending || this.state.hgOfferSkuId) return;
+    if (
+      this.state.hgImageProcessing ||
+      this.state.hgPending ||
+      this.state.hgOfferSkuId
+    )
+      return;
     if (hgStep > 0 && !this.state.hgTemplate) {
       this.setState({ hgError: "请先选择经营类目并载入模板。" });
       return;
@@ -1738,14 +1820,17 @@ export default class HGMerchantPublishPage extends React.Component {
         key={hgID}
         hgDefinition={hgDefinition}
         hgValues={hgDraft.selections[hgID]}
-        hgRenderMedia={(hgValue) => this.renderImageChoiceButton({
-          hgLabel: `选择${hgDefinition.name}图片`,
-          hgMediaSection: hgDetailImages,
-          hgImageKeys: hgValue ? [hgValue] : [],
-          hgApply: (hgCurrent, hgKeys) => ({
-            ...hgCurrent, selections: { ...hgCurrent.selections, [hgID]: hgKeys },
-          }),
-        })}
+        hgRenderMedia={(hgValue) =>
+          this.renderImageChoiceButton({
+            hgLabel: `选择${hgDefinition.name}图片`,
+            hgMediaSection: hgDetailImages,
+            hgImageKeys: hgValue ? [hgValue] : [],
+            hgApply: (hgCurrent, hgKeys) => ({
+              ...hgCurrent,
+              selections: { ...hgCurrent.selections, [hgID]: hgKeys },
+            }),
+          })
+        }
         hgCustom={hgCustom[hgID]}
         hgPreferredUnit={hgMeasureUnits[hgID]}
         hgOnChange={(hgValues) => this.hgSelectAttribute(hgID, hgValues)}
@@ -1942,7 +2027,9 @@ export default class HGMerchantPublishPage extends React.Component {
             value={hgDraft.merchantCode}
             onChange={(e) => this.hgDraftField("merchantCode", e.target.value)}
           />
-          <small>用于标记整个商品；每款规格的 SKU 编码在「SKU、价格和库存」设置。</small>
+          <small>
+            用于标记整个商品；每款规格的 SKU 编码在「SKU、价格和库存」设置。
+          </small>
         </label>
         <label className={styles.field}>
           商品卖点（每行一条）
@@ -1976,26 +2063,57 @@ export default class HGMerchantPublishPage extends React.Component {
     const { hgDraft, hgImageProcessing } = this.state;
     return (
       <>
-        <section className={`${styles.box} ${styles.stack}`} data-hg-publish-field="imageURLs">
+        <section
+          className={`${styles.box} ${styles.stack}`}
+          data-hg-publish-field="imageURLs"
+        >
           <p className={styles.muted}>{hgMainImages.note}</p>
-          <HGImagePicker purpose={hgMainImages.editor} title="编辑轮播主图"
-            maxCount={hgMainImages.limit} localSourceConversion value={hgDraft.media}
-            getPreviewURL={normalizeVideoCoverUrl} disabled={this.state.hgBusy || hgImageProcessing}
-            onBusyChange={(hgBusy) => this.setState({ hgImageProcessing: hgBusy })}
-            onChange={this.hgChooseMainImages} />
+          <HGImagePicker
+            purpose={hgMainImages.editor}
+            title="编辑轮播主图"
+            maxCount={hgMainImages.limit}
+            localSourceConversion
+            value={hgDraft.media}
+            getPreviewURL={normalizeVideoCoverUrl}
+            disabled={this.state.hgBusy || hgImageProcessing}
+            onBusyChange={(hgBusy) =>
+              this.setState({ hgImageProcessing: hgBusy })
+            }
+            onChange={this.hgChooseMainImages}
+          />
           <div className={styles.row}>
-            <button type="button" className={styles.secondary}
-              disabled={hgImageProcessing || hgDraft.media.length >= hgMainImages.limit}
-              onClick={(hgEvent) => this.hgOpenImageChoice(hgEvent, {
-                hgLabel: "为轮播主图选用已上传图片", hgMediaSection: hgMainImages, hgImageKeys: [],
-                hgMax: hgMainImages.limit - hgDraft.media.length,
-              })}>选用已上传图片</button>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={
+                hgImageProcessing || hgDraft.media.length >= hgMainImages.limit
+              }
+              onClick={(hgEvent) =>
+                this.hgOpenImageChoice(hgEvent, {
+                  hgLabel: "为轮播主图选用已上传图片",
+                  hgMediaSection: hgMainImages,
+                  hgImageKeys: [],
+                  hgMax: hgMainImages.limit - hgDraft.media.length,
+                })
+              }
+            >
+              选用已上传图片
+            </button>
           </div>
           {hgDraft.media.map(({ key, name }, hgIndex) => (
             <label key={key} className={styles.field}>
               {name || `主图 ${hgIndex + 1}`} · 图片说明
-              <input maxLength={120} value={hgDraft.galleryAlt[key] || ""} placeholder="留空时使用商品名称"
-                onChange={(e) => this.hgDraftField("galleryAlt", { ...hgDraft.galleryAlt, [key]: e.target.value })} />
+              <input
+                maxLength={120}
+                value={hgDraft.galleryAlt[key] || ""}
+                placeholder="留空时使用商品名称"
+                onChange={(e) =>
+                  this.hgDraftField("galleryAlt", {
+                    ...hgDraft.galleryAlt,
+                    [key]: e.target.value,
+                  })
+                }
+              />
             </label>
           ))}
         </section>
@@ -2005,18 +2123,36 @@ export default class HGMerchantPublishPage extends React.Component {
 
   /** 同一个使用点显示实际缩略图，并在点选时打开本地和复用入口。 */
   renderImageChoiceButton(hgChoice) {
-    const { hgLabel, hgPath, hgImageKeys, hgEmptyLabel = "选择图片" } = hgChoice;
+    const {
+      hgLabel,
+      hgPath,
+      hgImageKeys,
+      hgEmptyLabel = "选择图片",
+    } = hgChoice;
     const hgAssets = hgPublishMedia(this.state.hgDraft); // 没有可预览的旧引用按未选处理。
-    const hgSelected = hgImageKeys.map((hgKey) => hgAssets.find(({ key }) => key === hgKey)).filter(Boolean);
-    return <div className={styles.stack}>
-      {hgSelected.length > 0 && <div className={styles.row}>
-        {hgSelected.map((hgImage) => <HGPublishImageThumbnail key={hgImage.key} hgImage={hgImage} />)}
-      </div>}
-      <button type="button" className={styles.secondary} aria-label={hgLabel} data-hg-publish-field={hgPath}
-        onClick={(hgEvent) => this.hgOpenImageChoice(hgEvent, hgChoice)}>
-        {hgSelected.length ? "更换图片" : hgEmptyLabel}
-      </button>
-    </div>;
+    const hgSelected = hgImageKeys
+      .map((hgKey) => hgAssets.find(({ key }) => key === hgKey))
+      .filter(Boolean);
+    return (
+      <div className={styles.stack}>
+        {hgSelected.length > 0 && (
+          <div className={styles.row}>
+            {hgSelected.map((hgImage) => (
+              <HGPublishImageThumbnail key={hgImage.key} hgImage={hgImage} />
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          className={styles.secondary}
+          aria-label={hgLabel}
+          data-hg-publish-field={hgPath}
+          onClick={(hgEvent) => this.hgOpenImageChoice(hgEvent, hgChoice)}
+        >
+          {hgSelected.length ? "更换图片" : hgEmptyLabel}
+        </button>
+      </div>
+    );
   }
 
   renderImageChoice() {
@@ -2024,33 +2160,69 @@ export default class HGMerchantPublishPage extends React.Component {
     if (!hgImageChoice) return null;
     const hgAssets = hgPublishMedia(hgDraft);
     const hgUsedURLs = new Set(hgAssets.map(({ url }) => url));
-    const hgRemote = [...new Set(hgUnused)].filter((hgURL) => !hgUsedURLs.has(hgURL))
+    const hgRemote = [...new Set(hgUnused)]
+      .filter((hgURL) => !hgUsedURLs.has(hgURL))
       .map((url) => ({ key: url, url }));
-    return <HGPublishImageChoice hgLabel={hgImageChoice.hgLabel}
-      hgEditor={hgImageChoice.hgApply ? hgImageChoice.hgMediaSection.editor : undefined}
-      hgMax={hgImageChoice.hgMax || 1} hgMin={hgImageChoice.hgMin}
-      hgItems={hgImageChoice.hgApply ? [...hgAssets, ...hgRemote] : hgRemote}
-      hgSelected={hgImageChoice.hgImageKeys.map((hgKey) => hgAssets.find(({ key }) => key === hgKey)).filter(Boolean)}
-      hgLibraryStatus={hgUnusedStatus}
-      hgOnClose={this.hgCloseImageChoice} hgOnConfirm={this.hgConfirmImageChoice}
-      hgOnRefresh={this.hgLoadUnused} />;
+    return (
+      <HGPublishImageChoice
+        hgLabel={hgImageChoice.hgLabel}
+        hgEditor={
+          hgImageChoice.hgApply
+            ? hgImageChoice.hgMediaSection.editor
+            : undefined
+        }
+        hgMax={hgImageChoice.hgMax || 1}
+        hgMin={hgImageChoice.hgMin}
+        hgItems={hgImageChoice.hgApply ? [...hgAssets, ...hgRemote] : hgRemote}
+        hgSelected={hgImageChoice.hgImageKeys
+          .map((hgKey) => hgAssets.find(({ key }) => key === hgKey))
+          .filter(Boolean)}
+        hgLibraryStatus={hgUnusedStatus}
+        hgOnClose={this.hgCloseImageChoice}
+        hgOnConfirm={this.hgConfirmImageChoice}
+        hgOnRefresh={this.hgLoadUnused}
+      />
+    );
   }
 
   renderVideoBinding() {
     const { hgDraft } = this.state; // 装修区块和相册共用同一公开稿件。
-    return <details className={`${styles.box} ${styles.stack}`}
-      open={hgDraft.videoSubmissionId || hgDraft.document.blocks.some(({ type }) => type === "video") ? true : undefined}>
-      <summary>关联商品视频（可选）</summary>
-      <label className={styles.field}>
-        本人已发布的短视频稿件编号
-        <input data-hg-publish-field={hgVideoField} maxLength={64} value={hgDraft.videoSubmissionId}
-          onChange={(e) => this.hgDraftField("videoSubmissionId", e.target.value)} />
-      </label>
-      <HGPublishVideoChoice hgValue={hgDraft.videoSubmissionId}
-        hgOnSelect={(hgSubmissionId) => this.hgDraftField("videoSubmissionId", hgSubmissionId)} />
-      <p className={styles.muted}>关联已审核公开的 MP4（5–60 秒，最多 100 MiB），买家点击后播放。</p>
-      <Link className={styles.secondary} to="/personal/center">前往内容中心上传或查阅稿件</Link>
-    </details>;
+    return (
+      <details
+        className={`${styles.box} ${styles.stack}`}
+        open={
+          hgDraft.videoSubmissionId ||
+          hgDraft.document.blocks.some(({ type }) => type === "video")
+            ? true
+            : undefined
+        }
+      >
+        <summary>关联商品视频（可选）</summary>
+        <label className={styles.field}>
+          本人已发布的短视频稿件编号
+          <input
+            data-hg-publish-field={hgVideoField}
+            maxLength={64}
+            value={hgDraft.videoSubmissionId}
+            onChange={(e) =>
+              this.hgDraftField("videoSubmissionId", e.target.value)
+            }
+          />
+        </label>
+        <HGPublishVideoChoice
+          hgValue={hgDraft.videoSubmissionId}
+          hgOnSelect={(hgSubmissionId) =>
+            this.hgDraftField("videoSubmissionId", hgSubmissionId)
+          }
+        />
+        <p className={styles.muted}>
+          关联已审核公开的 MP4（5–60 秒，最多 100 MiB），买家点击后播放。
+        </p>
+        <Link className={styles.secondary} to="/personal/center">
+          前往内容中心上传或查阅稿件
+        </Link>
+      </details>
+    );
   }
 
   renderDescription() {
@@ -2059,10 +2231,12 @@ export default class HGMerchantPublishPage extends React.Component {
       <>
         <HGPublishBlockEditor
           hgDocument={hgDraft.document}
-          hgRenderImageChoice={(hgChoice) => this.renderImageChoiceButton({
-            ...hgChoice,
-            hgMediaSection: hgDetailImages,
-          })}
+          hgRenderImageChoice={(hgChoice) =>
+            this.renderImageChoiceButton({
+              ...hgChoice,
+              hgMediaSection: hgDetailImages,
+            })
+          }
           hgOnChange={(hgDocument) => this.hgDraftField("document", hgDocument)}
         />
         {this.renderVideoBinding()}
@@ -2149,36 +2323,61 @@ export default class HGMerchantPublishPage extends React.Component {
         {!hgData.excluded ? (
           <>
             <td>
-              <HGSKUCodeInput hgPairs={hgRow.pairs} hgHash={hgHashSkuCode} hgCode={hgData.code}
-                hgLocked={Boolean(hgData.id)} hgLabel={`${hgRow.label} SKU 商家编码`} hgPath={`${hgPath}.skuCode`}
-                hgOnChange={(hgCode) => this.hgUpdateSKU(hgRow.key, "code", hgCode)} />
+              <HGSKUCodeInput
+                hgPairs={hgRow.pairs}
+                hgHash={hgHashSkuCode}
+                hgCode={hgData.code}
+                hgLocked={Boolean(hgData.id)}
+                hgLabel={`${hgRow.label} SKU 商家编码`}
+                hgPath={`${hgPath}.skuCode`}
+                hgOnChange={(hgCode) =>
+                  this.hgUpdateSKU(hgRow.key, "code", hgCode)
+                }
+              />
             </td>
             <td>
-              {hgData.stockInitialized ? <button type="button" className={styles.secondary}
-                aria-label={`修改 ${hgRow.label} 单买价`} data-hg-publish-field={`${hgPath}.priceCent`}
-                onClick={(hgEvent) => this.hgOpenOffer(hgEvent, hgData.id)}>
-                ¥{hgData.price} · 修改
-              </button> : <input
-                data-hg-publish-field={`${hgPath}.priceCent`}
-                aria-label={`${hgRow.label} 单买价（元）`}
-                inputMode="decimal"
-                value={hgData.price}
-                onChange={hgChange("price")}
-              />}
+              {hgData.stockInitialized ? (
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  aria-label={`修改 ${hgRow.label} 单买价`}
+                  data-hg-publish-field={`${hgPath}.priceCent`}
+                  onClick={(hgEvent) => this.hgOpenOffer(hgEvent, hgData.id)}
+                >
+                  ¥{hgData.price} · 修改
+                </button>
+              ) : (
+                <input
+                  data-hg-publish-field={`${hgPath}.priceCent`}
+                  aria-label={`${hgRow.label} 单买价（元）`}
+                  inputMode="decimal"
+                  value={hgData.price}
+                  onChange={hgChange("price")}
+                />
+              )}
             </td>
             {!hgMember && (
               <td>
-                {hgData.stockInitialized ? <button type="button" className={styles.secondary}
-                  aria-label={`修改 ${hgRow.label} 拼单价`} data-hg-publish-field={`${hgPath}.groupPriceCent`}
-                  onClick={(hgEvent) => this.hgOpenOffer(hgEvent, hgData.id)}>
-                  {hgData.groupPrice ? `¥${hgData.groupPrice}` : "未设置"} · 修改
-                </button> : <input
-                  data-hg-publish-field={`${hgPath}.groupPriceCent`}
-                  aria-label={`${hgRow.label} 拼单价（元）`}
-                  inputMode="decimal"
-                  value={hgData.groupPrice}
-                  onChange={hgChange("groupPrice")}
-                />}
+                {hgData.stockInitialized ? (
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    aria-label={`修改 ${hgRow.label} 拼单价`}
+                    data-hg-publish-field={`${hgPath}.groupPriceCent`}
+                    onClick={(hgEvent) => this.hgOpenOffer(hgEvent, hgData.id)}
+                  >
+                    {hgData.groupPrice ? `¥${hgData.groupPrice}` : "未设置"} ·
+                    修改
+                  </button>
+                ) : (
+                  <input
+                    data-hg-publish-field={`${hgPath}.groupPriceCent`}
+                    aria-label={`${hgRow.label} 拼单价（元）`}
+                    inputMode="decimal"
+                    value={hgData.groupPrice}
+                    onChange={hgChange("groupPrice")}
+                  />
+                )}
               </td>
             )}
             <td>
@@ -2205,7 +2404,10 @@ export default class HGMerchantPublishPage extends React.Component {
                   ...hgDraft,
                   edits: {
                     ...hgDraft.edits,
-                    [hgRow.key]: { ...hgDraft.edits[hgRow.key], imageKey: hgKeys[0] || "" },
+                    [hgRow.key]: {
+                      ...hgDraft.edits[hgRow.key],
+                      imageKey: hgKeys[0] || "",
+                    },
                   },
                 }),
               })}
@@ -2273,7 +2475,10 @@ export default class HGMerchantPublishPage extends React.Component {
         {hgImageFields.flatMap(
           ({ attributeId, name, options, hgPrivateValues }) =>
             (hgDraft.selections[attributeId] || []).map((valueId) => {
-              const hgLabel = hgAttributeLabel({ options, hgPrivateValues }, valueId);
+              const hgLabel = hgAttributeLabel(
+                { options, hgPrivateValues },
+                valueId
+              );
               const hgSame = (hgEntry) =>
                 hgEntry.attributeId === attributeId &&
                 hgEntry.valueId === valueId;
@@ -2286,12 +2491,20 @@ export default class HGMerchantPublishPage extends React.Component {
                   {this.renderImageChoiceButton({
                     hgLabel: `选择 ${name}：${hgLabel} 的规格值图`,
                     hgMediaSection: hgSkuImages,
-                    hgImageKeys: hgDraft.specImages.filter(hgSame).map(({ imageURL }) => imageURL),
+                    hgImageKeys: hgDraft.specImages
+                      .filter(hgSame)
+                      .map(({ imageURL }) => imageURL),
                     hgApply: (hgCurrent, hgKeys) => ({
                       ...hgCurrent,
                       specImages: [
-                        ...hgCurrent.specImages.filter((hgEntry) => !hgSame(hgEntry)),
-                        ...hgKeys.map((imageURL) => ({ attributeId, valueId, imageURL })),
+                        ...hgCurrent.specImages.filter(
+                          (hgEntry) => !hgSame(hgEntry)
+                        ),
+                        ...hgKeys.map((imageURL) => ({
+                          attributeId,
+                          valueId,
+                          imageURL,
+                        })),
                       ],
                     }),
                   })}
@@ -2757,7 +2970,11 @@ export default class HGMerchantPublishPage extends React.Component {
       hgOfferSkuId,
     } = this.state;
     const hgDisabled =
-      hgBusy || hgImageProcessing || hgTemplateLoading || hgWorkspaceBlocked || !!hgOfferSkuId;
+      hgBusy ||
+      hgImageProcessing ||
+      hgTemplateLoading ||
+      hgWorkspaceBlocked ||
+      !!hgOfferSkuId;
     return (
       <footer className={workbench.footer} aria-label="保存与审核操作">
         <p className={styles.muted} role="status">
@@ -2822,8 +3039,15 @@ export default class HGMerchantPublishPage extends React.Component {
   }
 
   renderWorkspace() {
-    const { hgStep, hgBusy, hgPending, hgImageProgress, hgPreviewOpen, hgOfferSkuId, hgDraft } =
-      this.state;
+    const {
+      hgStep,
+      hgBusy,
+      hgPending,
+      hgImageProgress,
+      hgPreviewOpen,
+      hgOfferSkuId,
+      hgDraft,
+    } = this.state;
     const hgIssue = this.hgCurrentCheck()?.find(({ step }) => step === hgStep); // 已修订输入时移除旧错误提示。
     const hgRender = [
       () => this.renderCategory(),
@@ -2884,10 +3108,15 @@ export default class HGMerchantPublishPage extends React.Component {
         </div>
         {this.renderFooter()}
         {this.renderImageChoice()}
-        {hgOfferSkuId && <HGCommerceOfferEditor
-          hgProductId={this.props.hgProductId} hgSkuId={hgOfferSkuId}
-          hgMembership={hgDraft.type === hgMembershipType} hgOnClose={this.hgCloseOffer}
-          hgOnUpdate={this.hgOfferSaved} />}
+        {hgOfferSkuId && (
+          <HGCommerceOfferEditor
+            hgProductId={this.props.hgProductId}
+            hgSkuId={hgOfferSkuId}
+            hgMembership={hgDraft.type === hgMembershipType}
+            hgOnClose={this.hgCloseOffer}
+            hgOnUpdate={this.hgOfferSaved}
+          />
+        )}
         <dialog
           ref={this.hgPreviewDialog}
           className={workbench.dialog}

@@ -1,0 +1,50 @@
+.editor .addCard {
+  border: 1px dashed var(--hg-color-primary);
+  border-radius: .8rem;
+  background: var(--color-primary-soft);
+  color: var(--hg-color-text);
+}
+
+.addHint {
+  margin: 0 0 .75rem;
+  line-height: 1.65;
+}
+
+/* 左侧字段和右侧按钮在同一行居中对齐，窄屏时保持字段完整并换行。 */
+.addToolbar,
+.addFields {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.addToolbar {
+  justify-content: space-between;
+}
+
+.addFields {
+  min-width: 0;
+}
+
+.addFields .inlineField {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  white-space: nowrap;
+}
+
+.addFields .inlineField select {
+  width: auto;
+}
+
+.addButton {
+  margin-inline-start: auto;
+  gap: .35rem;
+  white-space: nowrap;
+}
+
+.blockRow {
+  width: 100%;
+  color: var(--hg-color-text);
+}
