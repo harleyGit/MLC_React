@@ -367,6 +367,8 @@ class HGTablePage extends React.Component {
     renderRowAction: undefined,
     /** 缺省关闭；提供 onMove 时在最后一列显示排序把手。 @type {import("../hg_drag_scroll/hg_reorder.js").HGReorderOptions|undefined} */
     reorder: undefined,
+    /** 缺省关闭；仅普通自动行高表中同一批稳定业务行换序时播放动画。 */
+    animateRowReorder: false,
     /** 斑马纹分组序号，默认 undefined 使用数据行号；返回相同序号可让父子行共用底色。 @type {((record: any, index: number) => number)|undefined} */
     getRowStripeIndex: undefined,
     /** 空态占位节点，默认 undefined 使用内置插画空态；传入 ReactNode 可覆盖。 @type {React.ReactNode|undefined} */
@@ -376,6 +378,7 @@ class HGTablePage extends React.Component {
   };
 
   hgReorder = null; // 排序开启时创建；落点不能跨表或分组。
+  hgRowMotions = new Set(); // 正在播放的行过渡；用于快速连续重排时从当前视觉位置接续。
 
   /** 用当前行所属的完整数据数组校验落点；普通表格省略分组索引。 */
   hgBindReorder = (hgItems, hgIndex, hgSection) => {
@@ -425,12 +428,62 @@ class HGTablePage extends React.Component {
     if (this.hgUsesMeasuredRows()) this.hgSyncMeasuredRows();
   }
 
+  /** 在 DOM 换序前记录旧位置；非重排更新不读取行布局。 */
+  getSnapshotBeforeUpdate(hgPreviousProps) {
+    const { animateRowReorder, dataSource, rowKey, autoRowHeight, pagination } = this.props;
+    if (!animateRowReorder || !rowKey || rowKey !== hgPreviousProps.rowKey || autoRowHeight === false ||
+        this.isSectionMode() || this.hgUsesMeasuredRows() ||
+        dataSource === hgPreviousProps.dataSource || dataSource?.length !== hgPreviousProps.dataSource?.length ||
+        pagination?.current !== hgPreviousProps.pagination?.current) return null;
+
+    const hgContent = this.scrollRef.current?.firstElementChild; // 普通表体内的直属稳定行。
+    if (!hgContent?.classList.contains(styles.autoHeightBodyInner) ||
+        hgContent.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return null;
+    const hgOldKeys = hgPreviousProps.dataSource.map(this.getRowKey);
+    const hgNewKeys = dataSource.map(this.getRowKey);
+    const hgKeySet = new Set(hgOldKeys);
+    if (hgKeySet.size !== hgOldKeys.length || new Set(hgNewKeys).size !== hgKeySet.size ||
+        !hgNewKeys.every((hgKey) => hgKeySet.has(hgKey)) ||
+        hgNewKeys.every((hgKey, hgIndex) => hgKey === hgOldKeys[hgIndex])) return null;
+
+    const hgTop = hgContent.getBoundingClientRect().top; // 相对表体取值，排除页面滚动造成的位移。
+    return new Map(Array.from(hgContent.children, (hgRow) => [hgRow, hgRow.getBoundingClientRect().top - hgTop]));
+  }
+
+  /** 用新旧实测位置做平移，原有焦点、行选择和数据顺序跟随同一个 DOM 节点。 */
+  hgAnimateRowReorder(hgPreviousTops) {
+    this.hgCancelRowMotions();
+    const hgContent = this.scrollRef.current.firstElementChild;
+    const hgTop = hgContent.getBoundingClientRect().top;
+    const hgMoves = Array.from(hgContent.children, (hgRow) => ({
+      hgRow,
+      hgDelta: hgPreviousTops.get(hgRow) - (hgRow.getBoundingClientRect().top - hgTop),
+    })); // 批量完成布局读取后再写动画，避免逐行触发重排。
+    for (const { hgRow, hgDelta } of hgMoves) {
+      if (!Number.isFinite(hgDelta) || Math.abs(hgDelta) < 1 || !hgRow.animate) continue;
+      const hgMotion = hgRow.animate(
+        [{ transform: `translateY(${hgDelta}px)` }, { transform: "none" }],
+        { duration: 240, easing: "cubic-bezier(.2, .7, .3, 1)" }
+      );
+      this.hgRowMotions.add(hgMotion);
+      hgMotion.onfinish = () => this.hgRowMotions.delete(hgMotion);
+    }
+  }
+
+  /** 换序、关掉动画或卸载时释放本表启动的 Web Animations。 */
+  hgCancelRowMotions() {
+    for (const hgMotion of this.hgRowMotions) hgMotion.cancel();
+    this.hgRowMotions.clear();
+  }
+
   /** 数据、列及模式更新后，重新绑定可能更换的表体并对齐位置。 */
-  componentDidUpdate(hgPreviousProps = this.props) {
+  componentDidUpdate(hgPreviousProps = this.props, hgPreviousState, hgPreviousTops) {
     if (hgPreviousProps.dataSource !== this.props.dataSource || hgPreviousProps.sections !== this.props.sections ||
         hgPreviousProps.pagination?.current !== this.props.pagination?.current ||
         !this.props.reorder?.onMove) this.hgReorder?.hgCancel();
     else this.hgReorder?.hgSyncVisuals();
+    if (hgPreviousTops) this.hgAnimateRowReorder(hgPreviousTops);
+    else if (!this.props.animateRowReorder && this.hgRowMotions.size) this.hgCancelRowMotions();
     this.hgObserveScrollBody();
     if (hgPreviousProps !== this.props) this.hgMeasureContentColumns();
     if (!this.hgUsesMeasuredRows()) {
@@ -455,6 +508,7 @@ class HGTablePage extends React.Component {
 
   /** 卸载后停止尺寸监听，避免访问已移除的滚动节点。 */
   componentWillUnmount() {
+    this.hgCancelRowMotions();
     this.hgReorder?.hgCancel();
     this.hgDrag = null;
     this.hgResizeObserver?.disconnect();

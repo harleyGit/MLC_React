@@ -1,0 +1,105 @@
+.root {
+  min-width: 0;
+}
+
+.items {
+  display: flex;
+  flex-direction: var(--hg-steps-axis, row);
+  min-width: 0;
+  margin: 0;
+  padding: .2rem;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.items[data-orientation="vertical"] {
+  flex-direction: var(--hg-steps-axis, column);
+}
+
+.item {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: inherit;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.item:not(:last-child)::after {
+  content: "";
+  flex: 0 0 auto;
+  inline-size: var(--hg-steps-rail-width, 1rem);
+  block-size: var(--hg-steps-rail-height, 1px);
+  margin: var(--hg-steps-rail-margin, 1.2rem .25rem 0);
+  background: var(--hg-color-border);
+}
+
+.items[data-orientation="vertical"] > .item:not(:last-child)::after {
+  inline-size: var(--hg-steps-rail-width, 1px);
+  block-size: var(--hg-steps-rail-height, .65rem);
+  margin: var(--hg-steps-rail-margin, 0 0 0 1.2rem);
+}
+
+.item[data-status="finish"]::after {
+  background: var(--hg-color-primary);
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-width: 0;
+  padding: .35rem;
+  border: 1px solid transparent;
+  border-radius: .55rem;
+  background: transparent;
+  color: var(--hg-color-text);
+  font: inherit;
+  text-align: start;
+}
+
+button.control:enabled { cursor: pointer; }
+button.control:enabled:hover { background: var(--color-bg-hover); }
+button.control:focus-visible { outline: 2px solid var(--hg-color-primary); outline-offset: 1px; }
+button.control:disabled { cursor: not-allowed; }
+
+.marker {
+  display: grid;
+  place-items: center;
+  flex: 0 0 1.65rem;
+  block-size: 1.65rem;
+  border: 1px solid var(--hg-color-border);
+  border-radius: 50%;
+  background: var(--color-bg-subtle);
+  color: var(--hg-color-text-secondary);
+  font-size: .85rem;
+  font-weight: 700;
+}
+
+.label { min-width: 0; overflow-wrap: anywhere; }
+.title, .detail { display: block; }
+.detail { font-size: .8rem; color: var(--hg-color-text-secondary); }
+
+.item[data-status="finish"] .control,
+.item[data-status="process"] .control,
+.control[aria-current="step"] {
+  background: var(--color-primary-soft);
+}
+
+.item[data-status="finish"] .marker {
+  border-color: var(--hg-color-primary-border);
+  color: var(--hg-color-primary-active);
+}
+
+.control[aria-current="step"] { border-color: var(--hg-color-primary); font-weight: 700; }
+.item[data-status="process"] .marker {
+  border-color: transparent;
+  background: var(--hg-color-primary-active);
+  color: var(--color-text-inverse);
+}
+
+.item[data-status="error"] .marker,
+.item[data-status="error"] .detail {
+  color: var(--color-danger);
+}
+
+.item[data-status="error"] .marker { border-color: currentColor; }

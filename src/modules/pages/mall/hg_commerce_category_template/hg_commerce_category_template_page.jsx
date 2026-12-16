@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
 import { hgBuildSubMenuUrl } from "../../../../components/hg_navigation/hg_sub_nav.js";
+import HGSteps from "../../../../components/hg_steps/hg_steps.jsx";
 import HGTablePage from "../../../../components/hg_table/hg_table_page.jsx";
 import { hgEvaluateAccess } from "../../../iam/hg_access_evaluator.js";
 import { HGIAMContext } from "../../../iam/hg_iam_provider.jsx";
@@ -805,13 +806,16 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
     );
   };
 
-  /** 拖动与位置选择走同一套插入排序，再由现有自动保存链路提交。 */
-  hgMove = (hgRows, hgFrom, hgTo) => {
+  /** 拖动与位置选择共用插入排序；从小屏抽屉改位置成功后关闭抽屉以显示移动过程。 */
+  hgMove = (hgRows, hgFrom, hgTo, hgRevealTable = false) => {
     const hgDraft = this.hgDraft();
     const hgNext = hgTemplateOrderDraft(hgDraft, hgRows, hgFrom, hgTo);
     if (!hgNext) {
       this.setState({ hgError: "该位置受继承属性的优先级限制，请选择其它位置。" });
-    } else if (hgNext !== hgDraft) this.hgChange(hgNext);
+    } else if (hgNext !== hgDraft) {
+      this.hgChange(hgNext);
+      if (hgRevealTable && this.state.hgConfigOpen) this.hgConfigDialog.current?.close();
+    }
   };
 
   hgRestore = (hgVersion) => {
@@ -1090,6 +1094,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
             rowKey="attributeId"
             align="left"
             fillHeight={false}
+            animateRowReorder
             reorder={hgReorder}
           />
         ) : (
@@ -1386,7 +1391,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
         hgOnPatch={(hgPatch) => this.hgPatchRow(hgRow.attributeId, hgPatch)}
         hgOrderRows={hgRows}
         hgPosition={hgPosition}
-        hgOnPosition={(hgTo) => this.hgMove(hgRows, hgPosition, hgTo)}
+        hgOnPosition={(hgTo) => this.hgMove(hgRows, hgPosition, hgTo, true)}
         hgOnRemove={() => this.hgRemove(hgRow)}
       />
     );
@@ -1443,22 +1448,19 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
     const hgLocked = !!hgCommand || !!this.state.hgConfirmation; // 发布确认期间保持工作区步骤不变。
     return (
       <div className={editor.workspace}>
-        <nav className={editor.navigation} aria-label="模板配置分区">
-          {hgTemplateSections.map(([hgID, hgText], hgIndex) => (
-            <button
-              key={hgID}
-              type="button"
-              className={styles.chip}
-              disabled={hgLocked}
-              aria-current={hgStep === hgIndex ? "step" : undefined}
-              data-hg-reached={hgIndex <= hgStep}
-              title={hgIndex < hgStep ? hgStepBackMessage : undefined}
-              onClick={() => this.hgOpenSection(hgID)}
-            >
-              {hgIndex + 1}. {hgText}
-            </button>
-          ))}
-        </nav>
+        <HGSteps
+          className={editor.navigation}
+          ariaLabel="模板配置分区"
+          orientation="vertical"
+          current={hgStep}
+          disabled={hgLocked}
+          items={hgTemplateSections.map(([hgID, hgText], hgIndex) => ({
+            key: hgID,
+            title: hgText,
+            tooltip: hgIndex < hgStep ? hgStepBackMessage : undefined,
+          }))}
+          onChange={(hgIndex) => this.hgOpenSection(hgTemplateSections[hgIndex][0])}
+        />
         <section className={`${editor.panel} ${styles.stack}`}>
           <h2 tabIndex={-1} ref={this.hgStage}>
             {hgTitle}

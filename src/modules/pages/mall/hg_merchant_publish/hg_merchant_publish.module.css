@@ -9,8 +9,6 @@
 .form { min-width: 0; padding: 24px; }
 .form :where(input:not([type="checkbox"]):not([type="radio"]), select) { min-height: 40px; max-width: 100%; }
 .navigation { display: grid; gap: 8px; min-width: 0; }
-.navigation button { justify-content: flex-start; text-align: start; }
-.navigation button[aria-current="step"] { border-color: var(--hg-color-primary-border); }
 .desktopPreview { min-width: 0; }
 .previewToggle { display: none; }
 .footer {
@@ -49,8 +47,12 @@
 }
 @media (max-width: 1099px) {
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .navigation { display: flex; overflow-x: auto; padding-block: 4px; }
-  .navigation button { flex: 0 0 auto; }
+  .navigation {
+    --hg-steps-axis: row;
+    --hg-steps-rail-width: 1rem;
+    --hg-steps-rail-height: 1px;
+    --hg-steps-rail-margin: 1.2rem .25rem 0;
+  }
 }
 @media (max-width: 560px) {
   .form { padding: 12px; }
