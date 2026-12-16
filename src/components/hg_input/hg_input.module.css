@@ -158,3 +158,40 @@
 .textarea:disabled {
   cursor: not-allowed;
 }
+
+.autoSizeWrapper {
+  border-color: var(--color-border);
+  background: var(--color-bg-surface);
+}
+
+.autoSizeWrapper .count { color: var(--color-text-secondary); }
+
+/* 隐藏的同宽镜像让输入高度随自动换行、换行符和容器宽度一起变化。 */
+.textareaSizer {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+}
+
+.textareaSizer::after,
+.textareaSizer > textarea {
+  grid-area: 1 / 1;
+  padding: 2px;
+  border: 0;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.textareaSizer::after {
+  content: attr(data-text) " ";
+  visibility: hidden;
+}
+
+.textareaSizer > textarea {
+  overflow: hidden;
+  resize: none;
+  color: var(--color-text);
+}

@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import HGIconPage from "../../../../components/hg_icon/hg_icon_page";
+import HGImageChoiceTile from "../../../../components/hg_image_choice_tile/hg_image_choice_tile.jsx";
 import HGSKUCodeInput from "../../../../components/hg_sku_generator/hg_sku_code_input.jsx";
 import HGSteps from "../../../../components/hg_steps/hg_steps.jsx";
 import HGImagePicker from "../../../../utils/hg_image_picker/hg_image_picker.jsx";
@@ -45,6 +46,7 @@ import HGMallVM from "../hg_mall_vm.js";
 import workbench from "./hg_merchant_publish.module.css";
 import HGPublishBlockEditor from "./hg_publish_block_editor.jsx";
 import {
+  hgDetailImageAltLimit,
   hgMediaSections,
   hgNewPublishDraft,
   hgPreviewAttributeDisplay,
@@ -1303,6 +1305,10 @@ export default class HGMerchantPublishPage extends React.Component {
             ? [props.imageURL]
             : [];
         hgImageCount += hgImages.length;
+        if (typeof props.alt === "string" &&
+            ([...props.alt.trim()].length > hgDetailImageAltLimit || /[<>]/u.test(props.alt) || props.alt.includes("\0"))) {
+          throw new Error(`第 ${hgIndex + 1} 个装修区块的图片说明须为 ${hgDetailImageAltLimit} 字以内的纯文本`);
+        }
         if (
           (type === "image_grid" && hgImages.length < 2) ||
           hgImages.some((hgKey) => !hgImageKeys.has(hgKey))
@@ -2128,11 +2134,27 @@ export default class HGMerchantPublishPage extends React.Component {
       hgPath,
       hgImageKeys,
       hgEmptyLabel = "选择图片",
+      hgShowTile = false,
     } = hgChoice;
     const hgAssets = hgPublishMedia(this.state.hgDraft); // 没有可预览的旧引用按未选处理。
     const hgSelected = hgImageKeys
       .map((hgKey) => hgAssets.find(({ key }) => key === hgKey))
       .filter(Boolean);
+    if (hgShowTile) {
+      return (
+        <div className={styles.row}>
+          {(hgSelected.length ? hgSelected : [null]).map((hgImage, hgIndex) => (
+            <HGImageChoiceTile
+              key={hgIndex === 0 ? "first" : hgImage.key}
+              label={hgSelected.length > 1 ? `${hgLabel}（第 ${hgIndex + 1} 张）` : hgLabel}
+              onClick={(hgEvent) => this.hgOpenImageChoice(hgEvent, hgChoice)}
+            >
+              {hgImage && <HGPublishImageThumbnail hgImage={hgImage} />}
+            </HGImageChoiceTile>
+          ))}
+        </div>
+      );
+    }
     return (
       <div className={styles.stack}>
         {hgSelected.length > 0 && (

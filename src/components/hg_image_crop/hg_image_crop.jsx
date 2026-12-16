@@ -26,7 +26,7 @@ const hgLegacyMaxBytes = 10 * 1024 * 1024; // 旧包装没有场景接口，仍�
  * @property {string|null} background 默认背景；null 保留透明像素。
  * @property {boolean} allowBackground 默认 false；允许选择画布底色时为 true。
  * @property {boolean} split 默认 false；详情图允许按高度自动切片时为 true。
- * @property {boolean} flip 默认 false；为 true 时提供手动水平翻转。
+ * @property {boolean} flip 默认 false；为 true 时提供水平和垂直翻转。
  * @property {boolean} rotation 默认 false；为 true 时提供旋转控件。
  * @property {boolean} safeArea 默认 false；为 true 时展示不入图的构图参考线。
  * @property {string[]} mimes 允许的输出 MIME 列表，不允许为空。
@@ -270,10 +270,11 @@ export default class HGImageCrop extends React.Component {
     );
   }
 
-  renderTools(hgPolicy) {
-    const { hgTransform, hgSaving } = this.state; // 当前变换及编码期间的锁定状态。
-    const hgRatio = hgSelectedCanvasRatio(hgPolicy, hgTransform); // 缺省从场景或旧草稿推导选中项。
-    const hgFixedFitModes = hgPolicy.fitModes.filter((hgMode) => hgMode !== "original"); // 只用于固定比例画布。
+  /** 比例、翻转和实际输出尺寸放在预览上方，长图也不必滚到底部才可调整。 */
+  renderCanvasTools(hgPolicy, hgLayout) {
+    const { hgTransform, hgSaving } = this.state;
+    const hgRatio = hgSelectedCanvasRatio(hgPolicy, hgTransform);
+    const hgLastHeight = hgLayout.height - (hgLayout.count - 1) * hgLayout.tileHeight;
     return (
       <fieldset className={styles.tools} disabled={hgSaving}>
         <div className={styles.toolActions} role="group" aria-label="画布比例">
@@ -285,6 +286,31 @@ export default class HGImageCrop extends React.Component {
             </button>
           ))}
         </div>
+        {hgPolicy.flip && (
+          <div className={styles.toolActions} role="group" aria-label="翻转">
+            <button type="button" aria-pressed={Boolean(hgTransform.flipX)}
+              onClick={() => this.hgChange({ flipX: !hgTransform.flipX })}>水平翻转</button>
+            <button type="button" aria-pressed={Boolean(hgTransform.flipY)}
+              onClick={() => this.hgChange({ flipY: !hgTransform.flipY })}>垂直翻转</button>
+          </div>
+        )}
+        <p className={styles.hint} role="status">
+          <strong>输出尺寸：</strong>
+          {hgLayout.count > 1
+            ? `${hgLayout.width} × ${hgLayout.tileHeight} px / 片，共 ${hgLayout.count} 片`
+            : `${hgLayout.width} × ${hgLayout.height} px`}
+          {hgLayout.count > 1 && hgLastHeight !== hgLayout.tileHeight && `（末片 ${hgLayout.width} × ${hgLastHeight} px）`}
+        </p>
+      </fieldset>
+    );
+  }
+
+  renderTools(hgPolicy) {
+    const { hgTransform, hgSaving } = this.state; // 当前变换及编码期间的锁定状态。
+    const hgRatio = hgSelectedCanvasRatio(hgPolicy, hgTransform); // 缺省从场景或旧草稿推导选中项。
+    const hgFixedFitModes = hgPolicy.fitModes.filter((hgMode) => hgMode !== "original"); // 只用于固定比例画布。
+    return (
+      <fieldset className={styles.tools} disabled={hgSaving}>
         {hgRatio !== "original" && hgFixedFitModes.length > 1 && (
           <label>适配方式
             <select value={hgTransform.fitMode} onChange={(hgEvent) => this.hgChange({ fitMode: hgEvent.target.value, zoom: 1, offsetX: 0, offsetY: 0 })}>
@@ -333,7 +359,6 @@ export default class HGImageCrop extends React.Component {
             <button type="button" onClick={() => this.hgChange({ rotation: ((hgTransform.rotation + 450) % 360) - 180 })}>左转 90°</button>
             <button type="button" onClick={() => this.hgChange({ rotation: ((hgTransform.rotation + 630) % 360) - 180 })}>右转 90°</button>
           </>}
-          {hgPolicy.flip && <button type="button" aria-pressed={hgTransform.flipX} onClick={() => this.hgChange({ flipX: !hgTransform.flipX })}>水平翻转</button>}
           <button type="button" onClick={() => this.hgChange(hgDefaultImageTransform(hgPolicy))}>重置</button>
         </div>
       </fieldset>
@@ -344,18 +369,11 @@ export default class HGImageCrop extends React.Component {
     if (!this.state.hgReady) return this.state.hgError ? null : <p role="status">正在读取原图…</p>;
     const { source, policy, slots } = this.hgSession;
     const hgLayout = hgImageLayout(source, policy, this.state.hgTransform); // 从预览、导出共用的布局读取像素尺寸。
-    const hgLastHeight = hgLayout.height - (hgLayout.count - 1) * hgLayout.tileHeight; // 末片可能短于用户设定的片高。
     return (
       <>
+        {this.renderCanvasTools(policy, hgLayout)}
         {this.renderViewport(hgLayout)}
         <p className={styles.hint}>拖动或用方向键调整构图。</p>
-        <p className={styles.hint} role="status">
-          <strong>输出尺寸：</strong>
-          {hgLayout.count > 1
-            ? `${hgLayout.width} × ${hgLayout.tileHeight} px / 片，共 ${hgLayout.count} 片`
-            : `${hgLayout.width} × ${hgLayout.height} px`}
-          {hgLayout.count > 1 && hgLastHeight !== hgLayout.tileHeight && `（末片 ${hgLayout.width} × ${hgLastHeight} px）`}
-        </p>
         {hgLayout.scale > 1.001 && <p className={styles.hint}>当前设置放大了原图，成品清晰度可能不足。</p>}
         {hgLayout.count > slots && <p className={styles.error} role="status">切片超过剩余名额，请关闭切片或重新选择。</p>}
         {this.renderTools(policy)}

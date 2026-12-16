@@ -1,12 +1,13 @@
 import React from "react";
 import HGCardPage from "../../../../components/hg_card/hg_card_page.jsx";
 import HGIconPage from "../../../../components/hg_icon/hg_icon_page.jsx";
+import { HGInputTextArea } from "../../../../components/hg_input/hg_input_page.jsx";
 import { hgTableColumns } from "../../../../components/hg_table/hg_table_contract.js";
 import HGTablePage from "../../../../components/hg_table/hg_table_page.jsx";
 import styles from "../hg_commerce_studio.module.css";
 import { hgSecureRequestId } from "../hg_mall_security.js";
 import editor from "./hg_publish_block_editor.module.css";
-import { hgPublishLines } from "./hg_publish_contract.js";
+import { hgDetailImageAltLimit, hgPublishLines } from "./hg_publish_contract.js";
 
 const hgBlockLimit = 100; // 文档的区块总数上限，新增与长图分段共用。
 const hgBlockTypes = Object.freeze({
@@ -58,13 +59,15 @@ export default class HGPublishBlockEditor extends React.Component {
     const hgImageKeys = hgMulti
       ? hgBlock.props.imageURLs || []
       : [hgBlock.props.imageURL].filter(Boolean);
+    const hgAltId = `hg-detail-alt-${hgBlock.blockId}`; // 重排后描述标签仍关联同一区块。
     return (
-      <div className={styles.grid}>
+      <div className={styles.stack}>
         {hgRenderImageChoice({
           hgLabel: `为第 ${hgIndex + 1} 个${
             hgBlockTypes[hgBlock.type][0]
           }区块选择图片`,
           hgImageKeys,
+          hgShowTile: true,
           hgMin: hgMulti ? 2 : 0,
           hgMax: hgMulti
             ? 6
@@ -95,14 +98,12 @@ export default class HGPublishBlockEditor extends React.Component {
             };
           },
         })}
-        <label className={styles.field}>
-          图片说明（无障碍）
-          <input
-            maxLength={120}
-            value={hgBlock.props.alt}
-            onChange={(e) => this.hgSet(hgIndex, { alt: e.target.value })}
-          />
-        </label>
+        <div className={editor.imageDescription}>
+          <label htmlFor={hgAltId}>图片说明（无障碍）</label>
+          <HGInputTextArea id={hgAltId} maxLength={hgDetailImageAltLimit}
+            value={hgBlock.props.alt ?? ""} rows={1} autoSize countCodePoints
+            onChange={(e) => this.hgSet(hgIndex, { alt: e.target.value })} />
+        </div>
       </div>
     );
   }
@@ -289,7 +290,7 @@ export default class HGPublishBlockEditor extends React.Component {
           </div>
           <button type="button" className={`${styles.primary} ${editor.addButton}`}
             disabled={hgDocument.blocks.length >= hgBlockLimit} onClick={this.hgAddBlock}>
-            <HGIconPage type="plus" />
+            <HGIconPage type="plus" className={editor.addIcon} />
             添加详情
           </button>
         </div>

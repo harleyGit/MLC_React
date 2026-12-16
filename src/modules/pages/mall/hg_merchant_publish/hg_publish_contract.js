@@ -5,6 +5,8 @@ import {
   hgSkuKey,
 } from "../hg_commerce_sku.js";
 
+export const hgDetailImageAltLimit = 500; // 详情区块图片说明的字符上限，与 Go 校验一致。
+
 export const hgPublishSections = [
   "经营类目",
   "基础资料",
@@ -302,6 +304,7 @@ export function hgPublishPresentation(
               type,
               props: {
                 ...props,
+                ...(typeof props.alt === "string" ? { alt: props.alt.trim() } : {}),
                 ...(props.imageURL !== undefined
                   ? { imageURL: hgURLs.get(props.imageURL) || "" }
                   : {}),

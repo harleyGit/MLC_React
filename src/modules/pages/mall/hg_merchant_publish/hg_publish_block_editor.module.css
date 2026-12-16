@@ -10,21 +10,21 @@
   line-height: 1.65;
 }
 
-/* 左侧字段和右侧按钮在同一行居中对齐，窄屏时保持字段完整并换行。 */
-.addToolbar,
-.addFields {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+/* 两个设置分居左右，新增按钮位于左侧设置下方。 */
+.addToolbar {
+  display: grid;
+  justify-items: start;
   gap: .75rem;
 }
 
-.addToolbar {
-  justify-content: space-between;
-}
-
 .addFields {
+  width: 100%;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
 }
 
 .addFields .inlineField {
@@ -39,12 +39,22 @@
 }
 
 .addButton {
-  margin-inline-start: auto;
   gap: .35rem;
   white-space: nowrap;
+}
+
+.addButton .addIcon {
+  color: #fff;
+  filter: drop-shadow(0 1px 1px rgb(15 36 64 / 85%));
 }
 
 .blockRow {
   width: 100%;
   color: var(--hg-color-text);
+}
+
+.imageDescription {
+  display: grid;
+  gap: .35rem;
+  font-weight: 600;
 }

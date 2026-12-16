@@ -555,6 +555,12 @@ class HGInputTextArea extends React.PureComponent {
     maxLength: undefined,
     /** 默认显示 4 行；实际高度仍可由样式覆盖。 */
     rows: 4,
+    /** true 时把 rows 作为最小行数，随内容换行及删除同步改变高度。 */
+    autoSize: false,
+    /** true 时限长与计数按 Unicode 码点，否则保留既有 UTF-16 口径。 */
+    countCodePoints: false,
+    /** 文本区域 DOM ID，可关联外部 label。 @type {string|undefined} */
+    id: undefined,
     /** 默认可输入；true 禁用正文编辑。 */
     disabled: false,
     /** 空正文占位文案，默认 undefined。 @type {string|undefined} */
@@ -588,10 +594,26 @@ class HGInputTextArea extends React.PureComponent {
   };
 
   handleChange = (e) => {
-    const { onChange, maxLength } = this.props;
+    const { onChange, maxLength, countCodePoints } = this.props;
     let val = e.target.value;
-    if (maxLength !== undefined && val.length > maxLength) {
-      val = val.slice(0, maxLength);
+    if (maxLength !== undefined) {
+      if (countCodePoints) {
+        // 原生 maxlength 以 UTF-16 为单位，会把 emoji 提前计成两字。
+        let hgEnd = 0;
+        let hgCount = 0;
+        for (const hgCharacter of val) {
+          if (hgCount >= maxLength) break;
+          hgEnd += hgCharacter.length;
+          hgCount += 1;
+        }
+        const hgPrevious = this.getValue() || "";
+        // 已达上限时拒绝增长，避免在中间打字挤掉已填写的末尾。
+        val = hgEnd < val.length && [...hgPrevious].length >= maxLength
+          ? hgPrevious
+          : val.slice(0, hgEnd);
+      } else if (val.length > maxLength) {
+        val = val.slice(0, maxLength);
+      }
     }
     if (this.props.value === undefined) {
       this.setState({ innerValue: val });
@@ -606,12 +628,12 @@ class HGInputTextArea extends React.PureComponent {
    * @returns {React.ReactNode} 字数统计节点或 null。
    */
   renderCount = () => {
-    const { maxLength } = this.props;
+    const { maxLength, countCodePoints, id } = this.props;
     if (maxLength === undefined) return null;
     const val = this.getValue() || "";
     return (
-      <span className={styles.count}>
-        {val.length}/{maxLength}
+      <span id={id ? `${id}-count` : undefined} className={styles.count}>
+        {countCodePoints ? [...val].length : val.length}/{maxLength}
       </span>
     );
   };
@@ -624,13 +646,14 @@ class HGInputTextArea extends React.PureComponent {
    * 约束：maxLength 限制输入长度；rows 控制默认行数。
    */
   render() {
-    const { placeholder, disabled, rows = 4, className = "", style } = this.props;
+    const { placeholder, disabled, rows = 4, className = "", style, autoSize, id, maxLength } = this.props;
     const { focused } = this.state;
     const val = this.getValue();
 
     const wrapperClass = [
       styles.wrapper,
       styles.textareaWrapper,
+      autoSize ? styles.autoSizeWrapper : "",
       focused ? styles.focused : "",
       disabled ? styles.disabled : "",
       className,
@@ -638,19 +661,24 @@ class HGInputTextArea extends React.PureComponent {
       .filter(Boolean)
       .join(" ");
 
+    const hgInput = (
+      <textarea
+        id={id}
+        ref={this.textareaRef}
+        className={styles.textarea}
+        value={val}
+        placeholder={placeholder}
+        disabled={disabled}
+        rows={rows}
+        aria-describedby={id && maxLength !== undefined ? `${id}-count` : undefined}
+        onChange={this.handleChange}
+        onFocus={() => this.setState({ focused: true })}
+        onBlur={() => this.setState({ focused: false })}
+      />
+    );
     return (
       <div className={wrapperClass} style={style}>
-        <textarea
-          ref={this.textareaRef}
-          className={styles.textarea}
-          value={val}
-          placeholder={placeholder}
-          disabled={disabled}
-          rows={rows}
-          onChange={this.handleChange}
-          onFocus={() => this.setState({ focused: true })}
-          onBlur={() => this.setState({ focused: false })}
-        />
+        {autoSize ? <div className={styles.textareaSizer} data-text={val}>{hgInput}</div> : hgInput}
         {this.renderCount()}
       </div>
     );

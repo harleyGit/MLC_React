@@ -1,0 +1,64 @@
+.tile {
+  position: relative;
+  display: grid;
+  width: 104px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 0;
+  border: 1px dashed var(--color-primary, #1677ff);
+  border-radius: 10px;
+  color: var(--color-primary, #1677ff);
+  background: var(--color-primary-soft, #eaf4ff);
+  cursor: pointer;
+}
+
+.tile.selected {
+  border-style: solid;
+  border-color: var(--color-border, #d6e7f9);
+  background: var(--color-bg-subtle, #f6faff);
+}
+
+.tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.tile .action {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.action .icon {
+  color: inherit;
+  font-size: 24px;
+}
+
+.selected .action {
+  color: #f8fbff;
+  background: rgb(15 36 64 / 72%);
+  opacity: 0;
+}
+
+.selected:is(:hover, :focus) .action { opacity: 1; }
+
+.tile:focus-visible {
+  outline: 2px solid var(--color-border-focus, #4294e0);
+  outline-offset: 2px;
+}
+
+@media (hover: none) {
+  .selected .action {
+    inset: auto 0 0 auto;
+    padding: .25rem;
+    border-start-start-radius: .4rem;
+    opacity: 1;
+  }
+}

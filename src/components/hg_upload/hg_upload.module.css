@@ -84,8 +84,8 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  color: #fff;
-  background: rgb(15 36 64 / 68%);
+  color: #f8fbff;
+  background: rgb(15 36 64 / 76%);
   opacity: 0;
   transition: opacity 150ms ease;
 }
@@ -107,10 +107,14 @@
   cursor: pointer;
 }
 
-/* 缩略图和预览的遮罩在两种主题下均为深色，图标继承按钮的白色前景。 */
+/* 遮罩按钮不继承页面深色文字；只在深色蒙层内使用浅色图标。 */
 .fileMask .actionIcon,
 .previewClose .actionIcon {
-  color: inherit;
+  color: #f8fbff;
+}
+
+.fileMask .actionIcon {
+  font-size: 18px;
 }
 
 .fileMask button:hover {

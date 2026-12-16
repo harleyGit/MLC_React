@@ -361,7 +361,7 @@ export default class HGImagePicker extends React.Component {
     }));
   }
 
-  /** 单项用途立即打开裁切；商品选择默认批量标准化，之后仍可从原图重新编辑。 */
+  /** 单张原图在任意场景直接打开裁切，多张仍按确认顺序批量标准化。 */
   hgSelect = (hgFiles, hgReplaceKey) =>
     this.hgRun(async (hgSignal) => {
       const hgPolicy = this.hgGetPolicy();
@@ -380,8 +380,7 @@ export default class HGImagePicker extends React.Component {
       const hgErrors = []; // 每批最多与名额同数的文件；UI 仅显示首个失败和总数。
       let hgLow = 0;
       let hgSkipped = hgFiles.length - hgCandidates.length; // 初始超出名额；切片也可能占用后续名额。
-      const hgInteractive =
-        hgSingle || (hgPolicy.split && hgCandidates.length === 1);
+      const hgInteractive = hgCandidates.length === 1;
       const hgBatch = hgInteractive ? null : hgCreateImageBatch(hgSignal);
       try {
         for (const [hgIndex, hgCandidate] of hgCandidates.entries()) {

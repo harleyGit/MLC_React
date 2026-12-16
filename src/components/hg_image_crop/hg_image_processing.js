@@ -111,6 +111,7 @@ export async function hgDecodeImage(hgFile, hgSignal, hgLocalSourceConversion = 
  * @property {number} offsetX 默认 0，相对画布宽度的水平偏移，-1～1。
  * @property {number} offsetY 默认 0，相对画布高度的垂直偏移，-1～1。
  * @property {boolean} flipX 默认 false；不会自动镜像商品文字。
+ * @property {boolean} [flipY=false] 垂直翻转；旧草稿缺省时保持原方向。
  * @property {"rect"|"round"|"ellipse"} shape 裁切形状，默认矩形。
  * @property {string|null} background 默认由场景决定；null 保留透明像素。
  * @property {boolean} split 默认按场景；true 允许原比例长图切片。
@@ -120,7 +121,7 @@ export async function hgDecodeImage(hgFile, hgSignal, hgLocalSourceConversion = 
 /** 批量标准化、编辑器重置和首次打开共用场景初始变换。 */
 export function hgDefaultImageTransform(hgPolicy) {
   return {
-    fitMode: hgPolicy.fitModes[0], canvasRatio: undefined, zoom: 1, rotation: 0, offsetX: 0, offsetY: 0, flipX: false,
+    fitMode: hgPolicy.fitModes[0], canvasRatio: undefined, zoom: 1, rotation: 0, offsetX: 0, offsetY: 0, flipX: false, flipY: false,
     shape: hgPolicy.shape, background: hgPolicy.background, split: hgPolicy.split, sliceHeight: HG_IMAGE_MAX_EDGE,
   };
 }
@@ -209,7 +210,7 @@ export function hgDrawImage(hgCanvas, hgSource, hgLayout, hgTransform, hgTop = 0
     hgContext.imageSmoothingQuality = "high";
     hgContext.translate(hgLayout.width * (0.5 + hgTransform.offsetX), hgLayout.height * (0.5 + hgTransform.offsetY));
     hgContext.rotate(hgLayout.angle);
-    hgContext.scale(hgTransform.flipX ? -hgLayout.scale : hgLayout.scale, hgLayout.scale);
+    hgContext.scale(hgTransform.flipX ? -hgLayout.scale : hgLayout.scale, hgTransform.flipY ? -hgLayout.scale : hgLayout.scale);
     hgContext.drawImage(hgSource.image, -hgSource.width / 2, -hgSource.height / 2);
   } finally {
     hgContext.restore();

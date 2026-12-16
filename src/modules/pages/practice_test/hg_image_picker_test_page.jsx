@@ -74,7 +74,7 @@ export default class HGImagePickerTestPage extends React.Component {
     return (
       <section aria-labelledby="hg-image-picker-test-title">
         <h2 id="hg-image-picker-test-title">图片选择器</h2>
-        <p>支持点击选择或拖入图片。商品主图导入后可点击缩略图下方的「编辑」打开裁切器。</p>
+        <p>可点击选择或拖入图片。单张图片直接进入编辑；批量导入后也可逐张编辑。</p>
         <p>图片仅在本地处理。切换场景会清空待下载图片；已下载文件保存在浏览器设置的目录中。</p>
         <label>
           图片场景{" "}
