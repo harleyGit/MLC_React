@@ -8,7 +8,7 @@ import {
 export const hgPublishSections = [
   "经营类目",
   "基础资料",
-  "图片与素材",
+  "轮播主图",
   "类目属性",
   "SKU、价格和库存",
   "详情装修",
@@ -95,6 +95,21 @@ export function hgNewPublishDraft() {
 
 export function hgPublishMedia(hgDraft) {
   return hgMediaSections.flatMap(({ field }) => hgDraft[field]); // 统一查找素材，不用数组索引作为引用。
+}
+
+/** 主图从相册移除时，仍在使用的素材继续支撑原来的业务引用。 */
+export function hgPublishImageReferences(hgDraft) {
+  return {
+    sku: new Set([
+      ...Object.values(hgDraft.edits).map(({ imageKey }) => imageKey).filter(Boolean),
+      ...hgDraft.specImages.map(({ imageURL }) => imageURL),
+    ]),
+    detail: new Set([
+      ...Object.values(hgDraft.selections).flat(),
+      ...hgDraft.document.blocks.flatMap(({ props = {} }) =>
+        props.imageURLs || (props.imageURL ? [props.imageURL] : [])),
+    ]),
+  };
 }
 
 export function hgPublishLines(hgValue) {
@@ -193,10 +208,13 @@ export function hgRestorePublishPresentation(hgProduct) {
   const hgGallery = hgProduct.imageURLs || [];
   const hgBlocks = hgP.document?.blocks || [];
   const hgDetail = new Set(
-    hgBlocks.flatMap(({ props = {} }) => [
-      ...(props.imageURLs || []),
-      ...(props.imageURL ? [props.imageURL] : []),
-    ])
+    [
+      ...(hgProduct.attributeDisplay || []).filter(({ media }) => media).flatMap(({ values }) => values),
+      ...hgBlocks.flatMap(({ props = {} }) => [
+        ...(props.imageURLs || []),
+        ...(props.imageURL ? [props.imageURL] : []),
+      ]),
+    ]
   );
   const hgSku = new Set(
     [

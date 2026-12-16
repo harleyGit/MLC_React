@@ -39,6 +39,23 @@
 }
 .dialog::backdrop { background: rgb(0 0 0 / .65); }
 .dialogBar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.imageChoiceDialog { max-width: 760px; }
+.imageChoiceGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.imageChoiceTile {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px;
+  color: inherit;
+  background: var(--hg-color-surface);
+  border: 1px solid var(--hg-color-border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.imageChoiceTile[aria-pressed="true"] { border-color: currentColor; }
+.imageChoiceTile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imageChoiceThumb { display: block; width: 72px; height: 72px; object-fit: contain; }
 
 @media (max-width: 1439px) {
   .workspace { grid-template-columns: 200px minmax(0, 1fr); }

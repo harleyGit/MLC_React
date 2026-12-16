@@ -193,7 +193,7 @@ export default class HGCommerceAttributeField extends React.PureComponent {
   }
 
   render() {
-    const { hgDefinition, hgValues } = this.props;
+    const { hgDefinition, hgValues, hgRenderMedia } = this.props;
     const { name, required, inputType, unit, attributeId } = hgDefinition;
     const hgTitle = `${name}${required ? " *" : ""}${
       unit ? `（${unit}）` : ""
@@ -217,12 +217,17 @@ export default class HGCommerceAttributeField extends React.PureComponent {
             {hgTitle}
             {this.renderMeasurement(hgValue)}
           </div>
+        ) : inputType === "media" && hgRenderMedia ? (
+          <div className={styles.field}>
+            {hgTitle}
+            {hgRenderMedia(hgValue)}
+          </div>
         ) : (
           <label className={styles.field}>
             {hgTitle}
             {this.renderSingle(hgValue)}
             {inputType === "media" && (
-              <small>在「图片与素材」添加图片后可返回选择。</small>
+              <small>从当前预览可用的图片中选择。</small>
             )}
           </label>
         )}

@@ -37,18 +37,27 @@ export default class HGPublishBlockEditor extends React.Component {
   };
 
   renderImages(hgBlock, hgIndex) {
-    const { hgMedia = [] } = this.props; // 已选本文档可使用的主图及详情图片。
-    const hgMulti = hgBlock.type === "image_grid";
-    const hgChosen = hgMulti ? hgBlock.props.imageURLs : hgBlock.props.imageURL;
-    const hgChoices = hgMedia.map(({ key, name }, hgRow) => <option key={key} value={key}>{name || `已选图片 ${hgRow + 1}`}</option>);
+    const { hgRenderImageChoice, hgDocument } = this.props; // 发布页管理本地素材与跨区块复用。
+    const hgMulti = hgBlock.type === "image_grid"; // 图片组合要求 2–6 张，图文混排只允许一张。
+    const hgCanSplit = hgBlock.type === "image"; // 逐段长图写入相邻图片区块，保留原区块身份。
+    const hgImageKeys = hgMulti ? hgBlock.props.imageURLs || [] : [hgBlock.props.imageURL].filter(Boolean);
     return <div className={styles.grid}>
-      <label className={styles.field}>{hgMulti ? "选择 2–6 张图片" : "选择图片"}
-        <select multiple={hgMulti} value={hgChosen} onChange={(e) => this.hgSet(hgIndex, hgMulti
-          ? { imageURLs: Array.from(e.target.selectedOptions, ({ value }) => value).slice(0, 6) }
-          : { imageURL: e.target.value })}>
-          {!hgMulti && <option value="">从已选素材中选择</option>}{hgChoices}
-        </select>
-      </label>
+      {hgRenderImageChoice({
+        hgLabel: `为第 ${hgIndex + 1} 个${hgBlockTypes[hgBlock.type][0]}区块选择图片`,
+        hgImageKeys,
+        hgMin: hgMulti ? 2 : 0,
+        hgMax: hgMulti ? 6 : hgCanSplit ? Math.min(50, 101 - hgDocument.blocks.length) : 1,
+        hgEmptyLabel: hgMulti ? "选择 2–6 张图片" : "选择图片",
+        hgApply: (hgDraft, hgKeys) => {
+          const hgProps = hgMulti ? { imageURLs: hgKeys } : { imageURL: hgKeys[0] || "" };
+          const hgBlocks = [...hgDraft.document.blocks];
+          hgBlocks.splice(hgIndex, 1, { ...hgBlock, props: { ...hgBlock.props, ...hgProps } },
+            ...(!hgCanSplit ? [] : hgKeys.slice(1).map((imageURL) => ({
+              blockId: hgSecureRequestId(), type: "image", props: { ...hgBlock.props, imageURL },
+            }))));
+          return { ...hgDraft, document: { ...hgDraft.document, blocks: hgBlocks } };
+        },
+      })}
       <label className={styles.field}>图片说明（无障碍）
         <input maxLength={120} value={hgBlock.props.alt} onChange={(e) => this.hgSet(hgIndex, { alt: e.target.value })} />
       </label>

@@ -12,6 +12,7 @@ const hgMoneyText = (hgCent) => hgCent == null ? "" : (hgCent / 100).toFixed(2);
 export default class HGCommerceOfferEditor extends React.Component {
   static defaultProps = {
     hgProductId: "", // 已审核的本人商品；空时不请求 SKU。
+    hgSkuId: "", // 非空时仅编辑指定款的实时售价。
     hgMembership: false, // 会员卡 SKU 不提供拼单价。
     hgOnClose: undefined, // 父级关闭并卸载当前商品弹窗；未提供时不显示关闭动作。
     hgOnUpdate: undefined, // 保存后的外部列表刷新动作；不负责写库。
@@ -96,7 +97,7 @@ export default class HGCommerceOfferEditor extends React.Component {
       if (hgItems.length > 50) throw new Error("一次最多更新 50 款，请分批处理");
       await HGCommerceVM.updateOffers({ productId: this.props.hgProductId, expectedVersion: this.state.hgResult.productVersion, items: hgItems, reason: this.state.hgReason.trim() });
       if (hgSequence === this.hgSequence) {
-        this.props.hgOnUpdate?.();
+        this.props.hgOnUpdate?.(hgItems, this.state.hgResult.productVersion);
         await this.hgLoad("价格和库存已保存。");
       }
     } catch (hgException) {
@@ -120,18 +121,43 @@ export default class HGCommerceOfferEditor extends React.Component {
     </tr>;
   }
 
+  /** 版本工作台中的入口只编辑指明 SKU 的价格，库存继续由独立工作流管理。 */
+  renderSkuPrice(hgItem) {
+    if (!hgItem) return <p role="alert" className={styles.error}>当前发布版本中找不到此规格。</p>;
+    const { hgEdits, hgBusy } = this.state;
+    const hgEdit = hgEdits[hgItem.skuId] || {}; // 当前行输入覆盖服务端售价。
+    const hgLabel = Object.values(hgItem.specs || {}).join(" / ") || "默认规格";
+    const hgFields = this.props.hgMembership ? hgOfferFields.slice(0, 1) : hgOfferFields.slice(0, 2);
+    const hgValues = { price: hgMoneyText(hgItem.priceCent), group: hgMoneyText(hgItem.groupPriceCent), ...hgEdit };
+    return <form onSubmit={this.hgSave}>
+      <fieldset className={`${styles.fieldset} ${styles.stack}`} disabled={hgBusy}>
+        <strong>{hgLabel}</strong>
+        {hgFields.map(([hgField, hgTitle]) => <label className={styles.field} key={hgField}>
+          {hgTitle}<input inputMode="decimal" value={hgValues[hgField]}
+            onChange={(hgEvent) => this.hgUpdateRow(hgItem.skuId, hgField, hgEvent.target.value)} />
+        </label>)}
+        <div className={styles.row}>
+          <button type="submit" className={styles.primary}>保存售价</button>
+          <button type="button" className={styles.secondary} onClick={() => this.hgLoad()}>重新读取</button>
+        </div>
+      </fieldset>
+    </form>;
+  }
+
   /** 弹窗内继续使用原有的单款与批量编辑、盘点、分页及重读逻辑。 */
   renderContent() {
     const { hgResult, hgBatch, hgSelected, hgReason, hgOffset, hgBusy, hgError, hgNotice } = this.state; // SKU 基线、批量草稿及本次读写反馈均由编辑器维护。
     const hgItems = hgResult?.items || []; // 只渲染当前商品的有界 SKU。
+    const { hgSkuId } = this.props; // 工作台传入稳定 SKU ID，不使用当前页下标。
     const hgFields = this.props.hgMembership ? hgOfferFields.filter(([hgField]) => hgField !== "group") : hgOfferFields; // 会员卡不配置拼单价。
     return <section className={styles.studio} aria-label="商品即时价格和库存">
       <span className={styles.eyebrow}>已审核 SKU · 独立管理</span>
-      <p className={styles.muted}>修改在保存后立即生效；盘点不覆盖已预占库存。已停用 SKU 的历史订单仍保留。</p>
+      <p className={styles.muted}>{hgSkuId ? "保存后立即更新该 SKU 的在售价。" :
+        "修改在保存后立即生效；盘点不覆盖已预占库存。已停用 SKU 的历史订单仍保留。"}</p>
       {hgError && <p role="alert" className={styles.error}>{hgError}</p>}
       {hgNotice && <p role="status" className={styles.notice}>{hgNotice}</p>}
       {hgBusy && !hgResult && <p role="status">正在读取 SKU…</p>}
-      {hgResult && <form onSubmit={this.hgSave}>
+      {hgResult && (hgSkuId ? this.renderSkuPrice(hgItems.find(({ skuId }) => skuId === hgSkuId)) : <form onSubmit={this.hgSave}>
         <fieldset className={`${styles.fieldset} ${styles.stack}`} disabled={hgBusy}>
           <div className={styles.grid}>{hgFields.map(([hgField, hgLabel]) => <label className={styles.field} key={hgField}>批量{hgLabel}<input value={hgBatch[hgField]} placeholder="留空不改" onChange={(hgEvent) => this.setState({ hgBatch: { ...hgBatch, [hgField]: hgEvent.target.value } })} /></label>)}</div>
           <div className={styles.row}><button type="button" className={styles.secondary} disabled={!hgSelected.length || hgSelected.length > 50} onClick={this.hgApply}>应用到选中 {hgSelected.length} 款</button></div>
@@ -144,7 +170,7 @@ export default class HGCommerceOfferEditor extends React.Component {
           <label className={styles.field}>库存盘点原因（改库存时必填）<input maxLength={128} value={hgReason} onChange={(hgEvent) => this.setState({ hgReason: hgEvent.target.value })} /></label>
           <div className={styles.row}><button type="submit" className={styles.primary}>保存修改</button><button type="button" className={styles.secondary} onClick={() => this.hgLoad()}>重新读取</button></div>
         </fieldset>
-      </form>}
+      </form>)}
       {!hgResult && hgError && <button type="button" className={styles.secondary} onClick={() => this.hgLoad()}>重试读取</button>}
     </section>;
   }
@@ -155,8 +181,8 @@ export default class HGCommerceOfferEditor extends React.Component {
     return (
       <HGModalPage
         visible
-        title="价格和库存"
-        size="xlarge"
+        title={this.props.hgSkuId ? "修改单款售价" : "价格和库存"}
+        size={this.props.hgSkuId ? "default" : "xlarge"}
         closable={!hgBusy && Boolean(hgOnClose)}
         onClose={hgOnClose}
         footer={hgOnClose ? (

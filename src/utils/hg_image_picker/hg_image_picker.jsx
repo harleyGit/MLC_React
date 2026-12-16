@@ -11,7 +11,8 @@ import styles from "./hg_image_picker.module.css";
 /** @typedef {import("./hg_image_selection.js").HGSelectedImage} HGSelectedImage */
 const hgEmptyImages = []; // 缺省空选择，组件不会修改调用方的值。
 const hgMIMENames = { "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP", "image/avif": "AVIF", "image/svg+xml": "SVG" }; // 本地输入类型名，不作为请求参数。
-let hgImagePickerKey = 0; // 本地选择稳定键；不参与服务端身份或授权。
+const hgImageSession = Date.now().toString(36); // 避免刷新后新图片复用工作稿里已保存的选择键。
+let hgImagePickerKey = 0; // 当前页面内单调递增，重排不改变选择键。
 const hgSizeLabel = (hgBytes) => hgBytes < 10240 ? `${hgBytes} B` : `${Number((hgBytes / HG_IMAGE_MIB).toFixed(2))} MiB`;
 
 /** 以已启用的文件场景限制选择和输出，用通用照片墙与裁切器处理本地图片。上传及业务绑定由调用方负责。 */
@@ -247,7 +248,7 @@ export default class HGImagePicker extends React.Component {
   hgMakeItems(hgFile, hgResult, hgReplaceKey) {
     return hgResult.outputs.map((hgOutput, hgIndex) => ({
       ...hgOutput,
-      key: hgIndex === 0 && hgReplaceKey ? hgReplaceKey : `hg-local-image-${++hgImagePickerKey}`,
+      key: hgIndex === 0 && hgReplaceKey ? hgReplaceKey : `hg-local-image-${hgImageSession}-${++hgImagePickerKey}`,
       originalFile: hgFile,
       transform: hgResult.transform,
       ...(hgResult.outputs.length > 1 ? { part: hgIndex + 1 } : {}),

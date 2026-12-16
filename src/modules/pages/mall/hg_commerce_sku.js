@@ -1,20 +1,13 @@
 import { hgYuanToCent } from "./hg_commerce_amount.js";
 import { hgActivePublishAttributes, hgPublishingDefinitions, hgEmptyPrivateSpecs } from "./hg_commerce_publish_attributes.js";
+import { hgGenerateSkuCombinations, hgSkuKey, hgSpecValueKey } from "../../../components/hg_sku_generator/hg_sku_generator.js";
+
+export { hgSkuKey };
 
 export const hgSkuLimit = 500; // 服务端允许的最大规范化 SKU 数。
 export const hgPhysicalType = "PHYSICAL"; // 兼容现有人民币实物类型协议。
 export const hgMembershipType = "MEMBERSHIP_CARD"; // 使用版本化权益方案，不等同于 M 币展示会员。
 export const hgDefaultSkuFields = Object.freeze({ price: "99.00", groupPrice: "", stock: "10" }); // 输入默认：人民币元、无拼单价、10 件初始库存。
-
-// 历史 custom: 值被服务端按小写计算哈希；字典与新私有值的 ID 保留原大小写。
-const hgSpecValueKey = (hgValue) => hgValue.startsWith("custom:") ? hgValue.toLowerCase() : hgValue;
-
-/** 规格身份与显示名称、维度选择顺序无关，避免重新生成时覆盖已编辑的价格。 */
-export function hgSkuKey(hgPairs) {
-  return JSON.stringify(hgPairs.map(({ attributeId, valueId }) => [
-    attributeId, hgSpecValueKey(valueId),
-  ]).sort(([hgA], [hgB]) => hgA < hgB ? -1 : hgA > hgB ? 1 : 0));
-}
 
 /** 值 ID 转回可读标签，不能用显示文本代替标准枚举 ID 提交。 */
 export function hgAttributeLabel(hgDefinition, hgValue) {
@@ -39,12 +32,11 @@ export function hgBuildSkuMatrix(hgDefinitions, hgSelections, hgLimits = {}) {
   if (hgTooFew) return { rows: [], problem: `${hgTooFew.name}至少选择 ${hgTooFew.minValues} 项` };
   const hgTooMany = hgDimensions.find((hgItem, hgIndex) => hgItem.maxValues && hgOptions[hgIndex].length > hgItem.maxValues);
   if (hgTooMany) return { rows: [], problem: `${hgTooMany.name}最多选择 ${hgTooMany.maxValues} 项` };
-  const hgTotal = hgOptions.reduce((hgCount, hgValues) => hgCount * hgValues.length, 1); // 规模上限在展开前核对。
+  const { hgTotal, hgCombinations } = hgGenerateSkuCombinations(hgDimensions.map(
+    ({ attributeId }, hgIndex) => ({ attributeId, values: hgOptions[hgIndex] })
+  ), hgCombinationLimit);
   if (hgTotal > hgCombinationLimit) return { rows: [], problem: `当前会生成 ${hgTotal} 款，最多支持 ${hgCombinationLimit} 款，请精简规格。` };
-  const hgRows = hgDimensions.reduce((hgCombinations, hgItem, hgIndex) => hgCombinations.flatMap((hgPairs) => (
-    hgOptions[hgIndex].map((hgValue) => [...hgPairs, { attributeId: hgItem.attributeId, valueId: hgValue }])
-  )), [[]]); // 保持模板显示顺序。
-  return { rows: hgRows.map((hgPairs) => ({
+  return { rows: hgCombinations.map((hgPairs) => ({
     key: hgSkuKey(hgPairs),
     pairs: hgPairs,
     label: hgPairs.map(({ attributeId, valueId }) => hgAttributeLabel(hgSale.find((hgItem) => hgItem.attributeId === attributeId), valueId)).join(" / ") || "默认规格",
