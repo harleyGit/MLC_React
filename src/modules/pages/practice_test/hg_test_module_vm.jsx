@@ -21,6 +21,7 @@ export const TEST_MODULE_MENU_ITEMS = [
     children: [
       { key: "css_loading", label: "CSS 加载动画" },
       { key: "theme_palette", label: "主题色彩预览" },
+      { key: "image_picker", label: "图片选择器" },
     ],
   },
   {

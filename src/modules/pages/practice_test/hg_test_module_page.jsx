@@ -8,6 +8,7 @@ import { hgBuildSubMenuUrl, hgReadSubMenuKey } from "../../../components/hg_navi
 import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path";
 import GuideVideoListView from "../app/guide_video/GuideVideoListView";
 import GuideVideoView from "../app/guide_video/GuideVideoView";
+import HGImagePickerTestPage from "./hg_image_picker_test_page.jsx";
 import HGLoadingShowcasePage from "./hg_loading_showcase_page.jsx";
 import HGThemePalettePage from "../../../components/hg_theme/hg_theme_palette_page.jsx";
 import HGLocalDbTestPage from "./hg_local_db_test_page.jsx";
@@ -51,6 +52,7 @@ const PAGE_MAP = {
   guide_video_player: HGGuideVideoPlayerPane,
   css_loading: HGLoadingShowcasePage,
   theme_palette: HGThemePalettePage,
+  image_picker: HGImagePickerTestPage,
   local_database_test: HGLocalDbTestPage,
 };
 
