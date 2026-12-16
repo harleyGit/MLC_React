@@ -4,7 +4,7 @@ import HGCardPage from "../../../../components/hg_card/hg_card_page";
 import HGInputPage from "../../../../components/hg_input/hg_input_page";
 import { hgMessage as message } from "../../../../components/hg_message/hg_message_page";
 import HGModalPage from "../../../../components/hg_modal/hg_modal_page";
-import HGSelectPage from "../../../../components/hg_select/hg_select_page";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import HGTablePage from "../../../../components/hg_table/hg_table_page";
 import { hgEvaluateAccess } from "../../../iam/hg_access_evaluator";
 import { HGIAMContext } from "../../../iam/hg_iam_provider";
@@ -697,7 +697,7 @@ export default class HGNotifySendCreatePage extends React.Component {
           <label className={styles.fullField}>
             通知模板（单选）
             <div className={styles.templatePickerRow}>
-              <HGSelectPage
+              <HGDropdownSelector
                 className={styles.templateSelect}
                 value={sendForm.templateId || undefined}
                 options={templateOptions}
@@ -741,7 +741,7 @@ export default class HGNotifySendCreatePage extends React.Component {
           </label>
           <label>
             发送时间
-            <HGSelectPage
+            <HGDropdownSelector
               value={sendForm.scheduleType}
               options={[
                 { value: "immediate", label: "立即发送" },

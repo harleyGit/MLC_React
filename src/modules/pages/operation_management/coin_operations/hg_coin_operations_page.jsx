@@ -5,7 +5,7 @@ import HGInputPage, { HGInputSearch, HGInputTextArea } from "../../../../compone
 import HGInputNumberPage from "../../../../components/hg_input_number/hg_input_number_page";
 import { hgMessage as message } from "../../../../components/hg_message/hg_message_page";
 import HGModalPage from "../../../../components/hg_modal/hg_modal_page";
-import HGSelectPage from "../../../../components/hg_select/hg_select_page";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import HGTablePage from "../../../../components/hg_table/hg_table_page";
 import HGUserProfileStorage from "../../../storage/hg_user_profile_storage";
 import styles from "./hg_coin_operations.module.css";
@@ -385,7 +385,7 @@ class HGCoinOperationsPage extends Component {
       <HGCardPage title={canReadBalance ? "权威资产查询" : "目标用户选择"} extra={<HGButtonPage disabled={!account} onClick={() => account && this.searchAccount(account.userId)}>刷新数据</HGButtonPage>}>
         <div className={styles.searchRow}>
           <div className={styles.userSearchControl}>
-            <HGSelectPage value={userSearchField} options={USER_SEARCH_FIELDS} disabled={userSearchLoading || accountLoading} onChange={this.handleUserSearchFieldChange} />
+            <HGDropdownSelector value={userSearchField} options={USER_SEARCH_FIELDS} disabled={userSearchLoading || accountLoading} onChange={this.handleUserSearchFieldChange} />
             <HGInputSearch value={userIdInput} allowClear enterButton={userSearchLoading || accountLoading ? "查询中..." : "精确查询"} disabled={userSearchLoading || accountLoading} placeholder={`输入完整${USER_SEARCH_FIELDS.find((item) => item.value === userSearchField)?.label || "用户信息"}`} onChange={this.handleUserSearchInputChange} onSearch={this.searchTargetUser} />
           </div>
           <p>按所选字段唯一索引精确查询，不支持模糊匹配。{canReadBalance ? "余额以 MySQL 为权威，Redis 不作为资产权威。" : "当前权限不读取余额。"}</p>

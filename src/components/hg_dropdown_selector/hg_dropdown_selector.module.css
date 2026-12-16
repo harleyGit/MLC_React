@@ -6,6 +6,7 @@
 .selector {
   display: flex;
   width: 100%;
+  box-sizing: border-box;
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
@@ -16,6 +17,22 @@
   text-align: left;
   cursor: pointer;
   transition: border-color 0.2s ease;
+}
+
+.selectorClearable { padding-inline-end: 38px; }
+
+.clearButton {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-secondary, #61758e);
+  font: inherit;
+  cursor: pointer;
 }
 
 .selector:hover:not(:disabled) {
@@ -81,9 +98,11 @@
   transition: background 0.15s ease;
 }
 
-.dropdownItem:hover {
+.dropdownItem:hover:not(:disabled) {
   background: #f6f7f8;
 }
+
+.dropdownItem:disabled { opacity: .55; cursor: not-allowed; }
 
 .selector:focus-visible,
 .dropdownItem:focus-visible {

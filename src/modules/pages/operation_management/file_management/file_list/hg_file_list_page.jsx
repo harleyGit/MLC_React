@@ -2,7 +2,7 @@ import React, { Component } from "react";
 import HGButtonPage from "../../../../../components/hg_button/hg_button_page";
 import { hgMessage as message } from "../../../../../components/hg_message/hg_message_page";
 import HGModalPage from "../../../../../components/hg_modal/hg_modal_page";
-import HGSelectPage from "../../../../../components/hg_select/hg_select_page";
+import HGDropdownSelector from "../../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import {
   hgTableColumns,
   hgTableProps,
@@ -677,7 +677,7 @@ class HGFileListPage extends Component {
       <>
         <label className={styles.filterField}>
           文件场景
-          <HGSelectPage
+          <HGDropdownSelector
             value={purpose}
             options={options}
             disabled={disabled}
@@ -723,7 +723,7 @@ class HGFileListPage extends Component {
       <div className={styles.filterBar}>
         <label className={styles.filterField}>
           媒体种类
-          <HGSelectPage
+          <HGDropdownSelector
             value={kind}
             options={hgKindOptions}
             disabled={disabled}

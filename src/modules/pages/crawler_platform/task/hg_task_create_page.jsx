@@ -8,7 +8,7 @@ import HGInputPage, {
 import HGInputNumberPage from "../../../../components/hg_input_number/hg_input_number_page";
 import { hgMessage as message } from "../../../../components/hg_message/hg_message_page";
 import HGRadioGroup from "../../../../components/hg_radio/hg_radio_page";
-import HGSelectPage from "../../../../components/hg_select/hg_select_page";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import styles from "./hg_task_create_page.module.css";
 import HGTaskCreateVM, { HG_TASK_INITIAL_FORM } from "./hg_task_create_vm";
 import {
@@ -372,7 +372,7 @@ class HGTaskCreatePage extends Component {
             )}
             {this.renderField(
               "数据源",
-              <HGSelectPage
+              <HGDropdownSelector
                 value={form.platform}
                 options={[
                   { value: "bilibili", label: "Bilibili" },
@@ -410,7 +410,7 @@ class HGTaskCreatePage extends Component {
             )}
             {this.renderField(
               "Method",
-              <HGSelectPage
+              <HGDropdownSelector
                 value={form.method}
                 options={[
                   { value: "GET", label: "GET" },
@@ -506,7 +506,7 @@ class HGTaskCreatePage extends Component {
           <div className={styles.grid}>
             {this.renderField(
               "解析类型",
-              <HGSelectPage
+              <HGDropdownSelector
                 value={form.parserType}
                 options={[
                   {

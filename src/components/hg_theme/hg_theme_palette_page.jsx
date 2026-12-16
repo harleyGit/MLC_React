@@ -6,7 +6,7 @@ const HG_COLOR_GROUPS = [
   {
     title: "品牌与辅助色",
     colors: [
-      ["主蓝", "--brand-glacier", "#1677FF"], ["明媚电光蓝", "--brand-electric", "#28B4F5"],
+      ["主蓝／固定品牌按钮底色", "--brand-glacier", "#1677FF"], ["明媚电光蓝", "--brand-electric", "#28B4F5"],
       ["科技蓝", "--brand-sky", "#1677FF"], ["星云蓝紫", "--brand-nebula", "#8185F4"],
       ["冰海浅蓝", "--brand-ocean", "#89C8FF"], ["冰川浅蓝", "--brand-ice", "#89C8FF"],
       ["浅蓝辅助", "--brand-sky-light", "#5FA8FF"], ["冰蓝背景", "--brand-frost", "#CFF0FF"],
@@ -15,8 +15,8 @@ const HG_COLOR_GROUPS = [
   {
     title: "主交互与次级交互",
     colors: [
-      ["主按钮", "--color-primary", "#1677FF"], ["主按钮 Hover", "--color-primary-hover", "#4096FF"],
-      ["主按钮 Active", "--color-primary-active", "#0958D9"], ["主交互浅底", "--color-primary-soft", "#EAF4FF"],
+      ["主交互色", "--color-primary", "#1677FF"], ["主交互 Hover", "--color-primary-hover", "#4096FF"],
+      ["主交互 Active", "--color-primary-active", "#0958D9"], ["主交互浅底", "--color-primary-soft", "#EAF4FF"],
       ["次级按钮", "--color-secondary", "#1677FF"], ["次级 Hover", "--color-secondary-hover", "#4096FF"],
       ["次级浅底", "--color-secondary-soft", "#EDF4FF"],
     ],

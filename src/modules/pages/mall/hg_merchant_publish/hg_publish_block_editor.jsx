@@ -1,5 +1,6 @@
 import React from "react";
 import HGCardPage from "../../../../components/hg_card/hg_card_page.jsx";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector.jsx";
 import HGIconPage from "../../../../components/hg_icon/hg_icon_page.jsx";
 import { HGInputTextArea } from "../../../../components/hg_input/hg_input_page.jsx";
 import { hgTableColumns } from "../../../../components/hg_table/hg_table_contract.js";
@@ -23,6 +24,8 @@ const hgBlockTypes = Object.freeze({
   divider: ["分隔线", {}],
   spacer: ["留白", { height: 16 }],
 }); // 初始属性与 Go 白名单一致，各块仅写自己可配置的字段。
+const hgBlockTypeOptions = Object.entries(hgBlockTypes).map(([value, [label]]) => ({ value, label }));
+const hgBlockGapOptions = [0, 8, 16, 24, 32].map((value) => ({ value, label: `${value} px` })); // 受控值仍为数字像素。
 
 /** 文档组件只编辑表单白名单属性，父页是文档和素材列表的唯一持有者。 */
 export default class HGPublishBlockEditor extends React.Component {
@@ -256,7 +259,8 @@ export default class HGPublishBlockEditor extends React.Component {
       render: (_, hgBlock, hgIndex) => this.renderBlockRow(hgBlock, hgIndex),
     }]);
     return <HGTablePage columns={hgColumns} dataSource={hgBlocks}
-      rowKey="blockId" fillHeight={false} align="left" />;
+      rowKey="blockId" fillHeight={false} align="left" rowHover={false}
+      className={editor.blockTable} />;
   }
 
   /** 文案与新增控件在同一卡片，控件不足一行时允许自然换行。 */
@@ -270,23 +274,17 @@ export default class HGPublishBlockEditor extends React.Component {
         </p>
         <div className={editor.addToolbar}>
           <div className={editor.addFields}>
-            <label className={`${styles.field} ${editor.inlineField}`}>
-              区块类型
-              <select value={hgType} onChange={(e) => this.setState({ hgType: e.target.value })}>
-                {Object.entries(hgBlockTypes).map(([hgCode, [hgName]]) => (
-                  <option key={hgCode} value={hgCode}>{hgName}</option>
-                ))}
-              </select>
-            </label>
-            <label className={`${styles.field} ${editor.inlineField}`}>
-              区块间距
-              <select value={hgDocument.gap}
-                onChange={(e) => hgOnChange({ ...hgDocument, gap: Number(e.target.value) })}>
-                {[0, 8, 16, 24, 32].map((hgGap) => (
-                  <option key={hgGap} value={hgGap}>{hgGap} px</option>
-                ))}
-              </select>
-            </label>
+            <div className={`${styles.field} ${editor.inlineField}`}>
+              <label htmlFor="hg-detail-block-type">区块类型</label>
+              <HGDropdownSelector id="hg-detail-block-type" className={editor.toolbarSelect} options={hgBlockTypeOptions}
+                value={hgType} onChange={(hgValue) => this.setState({ hgType: hgValue })} />
+            </div>
+            <div className={`${styles.field} ${editor.inlineField}`}>
+              <label htmlFor="hg-detail-block-gap">区块间距</label>
+              <HGDropdownSelector id="hg-detail-block-gap" className={editor.toolbarSelect} options={hgBlockGapOptions}
+                value={hgDocument.gap}
+                onChange={(hgGap) => hgOnChange({ ...hgDocument, gap: hgGap })} />
+            </div>
           </div>
           <button type="button" className={`${styles.primary} ${editor.addButton}`}
             disabled={hgDocument.blocks.length >= hgBlockLimit} onClick={this.hgAddBlock}>

@@ -1,7 +1,7 @@
 /* 主题规范的独立预览色板：变量仅在色板容器内生效，不覆盖全站现有 --hg-color-*。 */
 .palette {
   color-scheme: light;
-  --brand-glacier: #1677FF;
+  --brand-glacier: #1677FF; /* 固定品牌按钮底色；深色主题继承此值。 */
   --brand-electric: #28B4F5;
   --brand-sky: #1677FF;
   --brand-nebula: #8185F4;

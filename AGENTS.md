@@ -26,6 +26,7 @@
 - React 组件类/JSX 标识符使用 `HGXxx` 大写形式，如 `HGTestModulePage`，不能改为小写 `hg_xxx` 导致 JSX 被识别为原生标签。
 - 复杂 JSX 不得集中写在 `render()` 中；按页面职责拆分为 `renderXxx()` 方法（例如页头、卡片、列表和空态），由 `render()` 负责组装调用，保持页面与 VM 职责、路由、状态流、请求方式和 props 契约稳定。
 - 不引入 antd 等第三方 UI 库，优先 React 原生 API 和现有自建组件。自建组件提供与 antd 相近的 props，同时保留已有契约。
+- 组件库的下拉选择统一复用 `HGDropdownSelector`，单选使用默认模式，多选显式传 `multiple`。
 
 ## 工作边界与禁止事项
 - 仅在当前 workspace 及用户明确授权范围工作，不下载远程代码；不得擅自新增第三方依赖或组件。架构调整须先说明问题、建议、收益、风险并获同意。

@@ -213,7 +213,7 @@ export default class HGThemeColorComponent {
 
   /** 将十六进制颜色拆为 0~255 的 RGB 通道。 */
   static hexToRgb(hex) {
-    const full = HGColorComponent.normalizeHex(hex);
+    const full = HGThemeColorComponent.normalizeHex(hex);
     return [
       parseInt(full.slice(1, 3), 16),
       parseInt(full.slice(3, 5), 16),

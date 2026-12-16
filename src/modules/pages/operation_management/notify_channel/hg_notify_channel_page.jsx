@@ -12,7 +12,7 @@ import HGInputPage, {
 import HGInputNumberPage from "../../../../components/hg_input_number/hg_input_number_page";
 import { hgMessage as message } from "../../../../components/hg_message/hg_message_page";
 import HGModalPage from "../../../../components/hg_modal/hg_modal_page";
-import HGSelectPage from "../../../../components/hg_select/hg_select_page";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import HGStatCardPage from "../../../../components/hg_stat_card/hg_stat_card_page";
 import HGTablePage from "../../../../components/hg_table/hg_table_page";
 import { hgEvaluateAccess } from "../../../iam/hg_access_evaluator";
@@ -769,7 +769,7 @@ class HGNotifyChannelPage extends React.Component {
         <div className={styles.formGrid}>
           <label>
             投递优先级
-            <HGSelectPage
+            <HGDropdownSelector
               value={form.priority}
               options={CHANNEL_PRIORITY_OPTIONS}
               onChange={(value) => this.changeForm("priority", value)}

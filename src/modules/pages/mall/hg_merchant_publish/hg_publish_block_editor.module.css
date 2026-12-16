@@ -10,10 +10,9 @@
   line-height: 1.65;
 }
 
-/* 两个设置分居左右，新增按钮位于左侧设置下方。 */
+/* 两个设置分居左右，按钮铺满卡片正文，沿用正文两侧各 24px 的留白。 */
 .addToolbar {
   display: grid;
-  justify-items: start;
   gap: .75rem;
 }
 
@@ -34,11 +33,15 @@
   white-space: nowrap;
 }
 
-.addFields .inlineField select {
-  width: auto;
+.inlineField .toolbarSelect {
+  width: 120px;
 }
 
-.addButton {
+.editor .addToolbar .addButton {
+  background: var(--brand-glacier, #1677ff);
+  color: #fff;
+  font-size: 1.1875rem;
+  font-weight: 700;
   gap: .35rem;
   white-space: nowrap;
 }
@@ -48,9 +51,32 @@
   filter: drop-shadow(0 1px 1px rgb(15 36 64 / 85%));
 }
 
+.blockTable :has(> .blockRow) {
+  padding-block: 0;
+}
+
+/* 行距由表格行承载，避免默认单元格垂直内距叠加到区块间距。 */
+.blockTable :has(> div > .blockRow) {
+  background: transparent;
+}
+
+.blockTable :has(> div > .blockRow) + :has(> div > .blockRow) {
+  margin-top: 16px;
+}
+
 .blockRow {
   width: 100%;
+  box-sizing: border-box;
+  padding: .8rem;
+  border: 1px dashed var(--hg-color-primary-border);
+  border-radius: .8rem;
+  background: var(--hg-color-surface);
   color: var(--hg-color-text);
+}
+
+.blockTable :is(:hover, :focus-within):has(> div > .blockRow) .blockRow {
+  border-color: var(--color-primary, #1677ff);
+  background: var(--color-bg-hover);
 }
 
 .imageDescription {

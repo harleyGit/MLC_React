@@ -2,7 +2,6 @@ import React, { Component } from "react";
 import HGButtonPage from "../../../../../components/hg_button/hg_button_page";
 import HGDropdownSelector from "../../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import { hgMessage } from "../../../../../components/hg_message/hg_message_page";
-import HGSelectPage from "../../../../../components/hg_select/hg_select_page";
 import styles from "./hg_media_scenes.module.css";
 import HGMediaScenesVM, {
   HG_SCENE_CUSTOM_PREFIX,
@@ -225,7 +224,7 @@ export default class HGMediaSceneEditorPage extends Component {
           </label>
           <label>
             所属模块{" "}
-            <HGSelectPage
+            <HGDropdownSelector
               options={HG_SCENE_MODULES}
               value={form.module}
               disabled={editing || saving}

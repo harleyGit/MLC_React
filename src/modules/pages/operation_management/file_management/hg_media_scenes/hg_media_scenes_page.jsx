@@ -2,7 +2,7 @@ import React, { Component } from "react";
 import HGButtonPage from "../../../../../components/hg_button/hg_button_page";
 import { hgMessage } from "../../../../../components/hg_message/hg_message_page";
 import HGModalPage from "../../../../../components/hg_modal/hg_modal_page";
-import HGSelectPage from "../../../../../components/hg_select/hg_select_page";
+import HGDropdownSelector from "../../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import HGTablePage from "../../../../../components/hg_table/hg_table_page";
 import { hgTableColumns, hgTableProps } from "../../../../../components/hg_table/hg_table_contract";
 import { HGIAMContext } from "../../../../../modules/iam/hg_iam_provider";
@@ -111,7 +111,7 @@ export default class HGMediaScenesPage extends Component {
     const { module, prefix, deleting } = this.state;
     return (
       <form className={styles.toolbar} onSubmit={this.search}>
-        <label>所属模块 <HGSelectPage options={hgModules} value={module}
+        <label>所属模块 <HGDropdownSelector options={hgModules} value={module}
           onChange={(value) => this.setState({ module: value || "" })} /></label>
         <label>场景编码 <input className={styles.input} value={prefix} maxLength={32} placeholder="按编码前缀查询"
           onChange={(event) => this.setState({ prefix: event.target.value })} /></label>

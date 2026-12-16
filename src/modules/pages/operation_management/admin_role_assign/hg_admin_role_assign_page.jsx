@@ -24,7 +24,7 @@ import {
 } from "../../../../components/hg_form/hg_form_page";
 import { HGInputSearch } from "../../../../components/hg_input/hg_input_page";
 import { hgMessage as message } from "../../../../components/hg_message/hg_message_page";
-import HGSelectPage from "../../../../components/hg_select/hg_select_page";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import styles from "./hg_admin_role_assign.module.css";
 import HGAdminRoleAssignVM, {
   INITIAL_FORM_VALUES,
@@ -197,8 +197,9 @@ class HGAdminRoleAssignPage extends Component {
       rules={HGAdminRoleAssignVM.getFormRules().admin_user_id}
       className={styles.formItem}
     >
-      <HGSelectPage
+      <HGDropdownSelector
         options={this.state.adminOptions}
+        value={this.state.selectedAdmin ? String(this.state.selectedAdmin.id) : undefined}
         placeholder="请先搜索并选择管理员"
         allowClear
         className={styles.inputField}

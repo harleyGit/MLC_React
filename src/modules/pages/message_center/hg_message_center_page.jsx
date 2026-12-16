@@ -7,7 +7,7 @@ import HGButtonPage from "../../../components/hg_button/hg_button_page";
 import HGInputPage, { HGInputSearch } from "../../../components/hg_input/hg_input_page";
 import { hgMessage as message } from "../../../components/hg_message/hg_message_page";
 import HGModalPage from "../../../components/hg_modal/hg_modal_page";
-import HGSelectPage from "../../../components/hg_select/hg_select_page";
+import HGDropdownSelector from "../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import HGStatusTagPage from "../../../components/hg_status_tag/hg_status_tag_page";
 import HGSwitchPage from "../../../components/hg_switch/hg_switch_page";
 import HGMessageIcon from "./hg_message_center_icon";
@@ -1341,7 +1341,7 @@ class HGMessageCenterPage extends Component {
             </div>
             <label className={styles.digestField}>
               汇总频率
-              <HGSelectPage value={preferences.digest} options={DIGEST_OPTIONS} disabled={HGMessageCenterVM.isRemote()} onChange={this.changeDigest} />
+              <HGDropdownSelector value={preferences.digest} options={DIGEST_OPTIONS} disabled={HGMessageCenterVM.isRemote()} onChange={this.changeDigest} />
             </label>
           </div>
         </div>

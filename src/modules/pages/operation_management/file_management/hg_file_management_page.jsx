@@ -1,7 +1,7 @@
 import React, { Component } from "react";
 import HGButtonPage from "../../../../components/hg_button/hg_button_page";
 import { hgMessage as message } from "../../../../components/hg_message/hg_message_page";
-import HGSelectPage from "../../../../components/hg_select/hg_select_page";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import styles from "./hg_file_management.module.css";
 import HGFileManagementVM from "./hg_file_management_vm";
 import HGMediaScenesVM from "./hg_media_scenes/hg_media_scenes_vm";
@@ -132,7 +132,7 @@ class HGFileManagementPage extends Component {
     } = this.state;
     return (
       <div className={styles.submitRow}>
-        <HGSelectPage
+        <HGDropdownSelector
           placeholder="请选择业务用途"
           value={purpose || undefined}
           onChange={this.handlePurpose}
