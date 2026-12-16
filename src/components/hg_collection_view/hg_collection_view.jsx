@@ -175,7 +175,9 @@ export default class HGCollectionView extends React.Component {
 
   componentDidUpdate(prevProps, prevState = this.state, hgFocused = null) {
     if (prevProps.items !== this.props.items || prevProps.pageKey !== this.props.pageKey ||
-        prevProps.resetKey !== this.props.resetKey || !this.props.reorder?.onMove) this.hgReorder?.hgCancel();
+        prevProps.resetKey !== this.props.resetKey || prevProps.layout !== this.props.layout ||
+        !this.props.reorder?.onMove) this.hgReorder?.hgCancel();
+    else this.hgReorder?.hgSyncVisuals();
     const hgUsesRowWindow = this.hgUsesRowWindow(); // 只有单列有界视口需要订阅行高变化。
     if (this.hgUsesRowWindow(prevProps) !== hgUsesRowWindow) {
       this.hgObserver?.disconnect();
@@ -594,7 +596,7 @@ export default class HGCollectionView extends React.Component {
       const hgReorder = this.hgBindReorder(index); // 按真实数据位置移动，不使用池编号。
       return (
         <div
-          {...hgReorder?.hgDropProps}
+          {...hgReorder?.hgRowProps}
           key={slot}
           ref={this.hgSlotRef(slot)}
           className={styles.slot}
@@ -635,7 +637,7 @@ export default class HGCollectionView extends React.Component {
       const hgReorder = this.hgBindReorder(index); // 网格按数组顺序插入，与列数无关。
       return (
         <div
-          {...hgReorder?.hgDropProps}
+          {...hgReorder?.hgRowProps}
           key={getKey(item, index)}
           className={hgGrid ? styles.gridSlot : styles.naturalSlot}
           role="listitem"

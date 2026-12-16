@@ -35,8 +35,8 @@ const hgPolicyFields = [
 export const hgTemplateSection = (hgRole) =>
   hgRole === "basic" ? "base" : hgRole === "sale" ? "sale" : "detail";
 
-/** 前端优先级数字越大越靠前，取反映射到服务端的小值优先，已有数据保持原顺序。 */
-export const hgTemplatePriority = (hgRow) => -(Number(hgRow.sortOrder) || 0) || 0;
+/** 保存使用服务端的升序排序值；显示的优先级直接取当前列表名次。 */
+const hgTemplateSortOrder = (hgRow) => Number(hgRow.sortOrder) || 0;
 
 /** 当前分区内将一项插入目标位置；继承项只参与比较，不改写其优先级。无法表达目标顺序时返回 null。 */
 export function hgTemplateOrderDraft(hgDraft, hgRows, hgFrom, hgTo) {
@@ -51,17 +51,17 @@ export function hgTemplateOrderDraft(hgDraft, hgRows, hgFrom, hgTo) {
   const hgGap = (hgLeft, hgRight) => Number(hgLeft.attributeId > hgRight.attributeId);
   const hgBefore = hgOrdered[hgTo - 1];
   const hgAfter = hgOrdered[hgTo + 1];
-  const hgLower = hgBefore ? -hgTemplatePriority(hgBefore) + hgGap(hgBefore, hgMoving) : hgMin;
-  const hgUpper = hgAfter ? -hgTemplatePriority(hgAfter) - hgGap(hgMoving, hgAfter) : hgMax;
+  const hgLower = hgBefore ? hgTemplateSortOrder(hgBefore) + hgGap(hgBefore, hgMoving) : hgMin;
+  const hgUpper = hgAfter ? hgTemplateSortOrder(hgAfter) - hgGap(hgMoving, hgAfter) : hgMax;
   let hgOrders;
   if (hgLower <= hgUpper) {
     // 有空位时只改移动的一项，尽量保留其它属性现有数值。
-    hgOrders = new Map([[hgMoving.attributeId, Math.max(hgLower, Math.min(hgUpper, -hgTemplatePriority(hgMoving)))]]);
+    hgOrders = new Map([[hgMoving.attributeId, Math.max(hgLower, Math.min(hgUpper, hgTemplateSortOrder(hgMoving)))]]);
   } else {
     const hgMinimums = []; // 按目标顺序推导每项最小可用服务端数值；继承项是固定锚点。
     for (const [hgIndex, hgRow] of hgOrdered.entries()) {
       const hgRequired = hgIndex ? hgMinimums[hgIndex - 1] + hgGap(hgOrdered[hgIndex - 1], hgRow) : hgMin;
-      const hgValue = hgRow.hgInherited ? -hgTemplatePriority(hgRow) : hgRequired;
+      const hgValue = hgRow.hgInherited ? hgTemplateSortOrder(hgRow) : hgRequired;
       if (hgValue < hgRequired || hgValue > hgMax) return null;
       hgMinimums.push(hgValue);
     }
@@ -69,7 +69,7 @@ export function hgTemplateOrderDraft(hgDraft, hgRows, hgFrom, hgTo) {
     let hgCeiling = hgMax;
     for (let hgIndex = hgOrdered.length - 1; hgIndex >= 0; hgIndex--) {
       const hgRow = hgOrdered[hgIndex];
-      const hgValue = Math.max(hgMinimums[hgIndex], Math.min(hgCeiling, -hgTemplatePriority(hgRow)));
+      const hgValue = Math.max(hgMinimums[hgIndex], Math.min(hgCeiling, hgTemplateSortOrder(hgRow)));
       if (!hgRow.hgInherited) hgOrders.set(hgRow.attributeId, hgValue);
       if (hgIndex) hgCeiling = hgValue - hgGap(hgOrdered[hgIndex - 1], hgRow);
     }
@@ -78,7 +78,7 @@ export function hgTemplateOrderDraft(hgDraft, hgRows, hgFrom, hgTo) {
     ...hgDraft,
     hgBindings: hgDraft.hgBindings.map((hgRow) => {
       const hgValue = hgOrders.get(hgRow.attributeId);
-      return hgValue !== undefined && hgValue !== -hgTemplatePriority(hgRow)
+      return hgValue !== undefined && hgValue !== hgTemplateSortOrder(hgRow)
         ? { ...hgRow, sortOrder: hgValue || 0 }
         : hgRow;
     }),
@@ -298,7 +298,7 @@ export function hgTemplateRows(hgDraft, hgInherited, hgCompiled) {
     })
     .sort(
       (hgA, hgB) =>
-        hgTemplatePriority(hgB) - hgTemplatePriority(hgA) ||
+        hgTemplateSortOrder(hgA) - hgTemplateSortOrder(hgB) ||
         (hgA.attributeId === hgB.attributeId
           ? 0
           : hgA.attributeId < hgB.attributeId

@@ -55,7 +55,7 @@ export const hgTemplateHelp = Object.freeze({
   },
   sortOrder: {
     label: "显示位置",
-    description: "选择要移到的位置，或拖动属性列表末列的把手。系统自动调整优先级，数字越大越靠前。",
+    description: "选择要移到的位置，或拖动属性列表末列的把手。优先级与当前列表的位置一致：第 1 位为 1，数字越小越靠前。",
     example: "把第 3 位的「品牌」移到第 1 位，原第 1、2 位依次后移。",
   },
   displayGroup: {

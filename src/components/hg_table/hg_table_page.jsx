@@ -247,7 +247,7 @@ class VirtualRow extends React.PureComponent {
     return (
       // autoRowHeight 开启时，行不再依赖固定 48px 高度，由单元格内容自然撑开。
       <div
-        {...hgReorder?.hgDropProps}
+        {...hgReorder?.hgRowProps}
         // 默认按实际行号交替；分组时按调用方提供的根节点序号着色，避免子行与父行颜色不同。
         className={`${styles.row} ${styles.dataRow} ${stripeIndex % 2 === 1 ? styles.stripedRow : ""} ${autoRowHeight ? styles.autoHeightRow : ""} ${selected ? styles.selectedRow : ""} ${onSelect ? styles.selectableRow : ""} ${reserveRowAction ? styles.actionRow : ""}`}
         onClick={onSelect ? (event) => {
@@ -430,6 +430,7 @@ class HGTablePage extends React.Component {
     if (hgPreviousProps.dataSource !== this.props.dataSource || hgPreviousProps.sections !== this.props.sections ||
         hgPreviousProps.pagination?.current !== this.props.pagination?.current ||
         !this.props.reorder?.onMove) this.hgReorder?.hgCancel();
+    else this.hgReorder?.hgSyncVisuals();
     this.hgObserveScrollBody();
     if (hgPreviousProps !== this.props) this.hgMeasureContentColumns();
     if (!this.hgUsesMeasuredRows()) {

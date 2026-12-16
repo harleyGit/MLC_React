@@ -7,7 +7,7 @@
 
 /** 每个表格或集合独立跟踪一次原生拖放；只有有效落点或方向键才通知调用方。 */
 export class HGReorder {
-  hgSource = null; // 拖动开始时的数组、组号和索引；数据替换后旧手势失效。
+  hgSource = null; // 拖动开始时的数组、组号、索引及源行 DOM；数据替换后旧手势失效。
   hgTarget = null; // 当前高亮的 DOM；离开、取消或提交后清理。
 
   hgClearTarget = () => {
@@ -17,7 +17,23 @@ export class HGReorder {
 
   hgCancel = () => {
     this.hgClearTarget();
+    this.hgSource?.hgNode?.removeAttribute("data-hg-reorder-source");
     this.hgSource = null;
+  };
+
+  /** 复用池回收 DOM 后，清掉原行的浮起或落点标记，避免高亮被下一条记录继承。 */
+  hgSyncVisuals = () => {
+    const hgSourceNode = this.hgSource?.hgNode;
+    const hgTargetNode = this.hgTarget;
+    if (hgSourceNode && (!hgSourceNode.isConnected ||
+        hgSourceNode.dataset.hgReorderSource !== hgSourceNode.dataset.hgReorderItem)) {
+      hgSourceNode.removeAttribute("data-hg-reorder-source");
+      this.hgSource.hgNode = null;
+    }
+    if (hgTargetNode && (!hgTargetNode.isConnected ||
+        hgTargetNode.dataset.hgReorderTarget !== hgTargetNode.dataset.hgReorderItem)) {
+      this.hgClearTarget();
+    }
   };
 
   /**
@@ -30,6 +46,7 @@ export class HGReorder {
   hgBind(hgOptions, hgItems, hgIndex, hgSection) {
     if (!hgOptions?.onMove || hgItems.length < 2) return undefined;
 
+    const hgRowMarker = `${hgSection ?? ""}:${hgIndex}`; // 本组行在复用容器内的身份；只用于对齐视觉状态。
     const hgCanDrop = hgOptions.canDrop ?? hgOptions.canMove; // 不允许改写的条目仍可由调用方设为落点。
     const hgMatches = () => this.hgSource?.hgItems === hgItems &&
       this.hgSource.hgSection === hgSection && this.hgSource.hgIndex !== hgIndex;
@@ -46,9 +63,20 @@ export class HGReorder {
         onDragStart: (hgEvent) => {
           hgEvent.stopPropagation();
           this.hgCancel();
-          this.hgSource = { hgItems, hgSection, hgIndex };
+          const hgNode = hgEvent.currentTarget.closest("[data-hg-reorder-item]");
+          this.hgSource = { hgItems, hgSection, hgIndex, hgNode };
           hgEvent.dataTransfer.effectAllowed = "move";
           hgEvent.dataTransfer.setData("text/plain", "");
+          if (hgNode) {
+            // 使用整行作为原生拖影，指针保持在把手原位置，避免只看到拖动按钮。
+            hgNode.dataset.hgReorderSource = hgRowMarker;
+            const hgBounds = hgNode.getBoundingClientRect();
+            hgEvent.dataTransfer.setDragImage?.(
+              hgNode,
+              Math.max(0, Math.min(hgBounds.width, hgEvent.clientX - hgBounds.left)),
+              Math.max(0, Math.min(hgBounds.height, hgEvent.clientY - hgBounds.top))
+            );
+          }
         },
         onDragEnd: this.hgCancel,
         onKeyDown: (hgEvent) => {
@@ -64,32 +92,35 @@ export class HGReorder {
           }
         },
       } : undefined,
-      hgDropProps: hgCanDrop?.(hgItems[hgIndex], hgIndex) !== false ? {
-        onDragOver: (hgEvent) => {
-          if (!hgMatches()) return;
-          hgEvent.preventDefault();
-          hgEvent.stopPropagation();
-          hgEvent.dataTransfer.dropEffect = "move";
-          if (this.hgTarget !== hgEvent.currentTarget) {
-            this.hgClearTarget();
-            this.hgTarget = hgEvent.currentTarget;
-            this.hgTarget.setAttribute("data-hg-reorder-target", "");
-          }
-        },
-        onDragLeave: (hgEvent) => {
-          if (this.hgTarget === hgEvent.currentTarget && !hgEvent.currentTarget.contains(hgEvent.relatedTarget)) {
-            this.hgClearTarget();
-          }
-        },
-        onDrop: (hgEvent) => {
-          if (!hgMatches()) return;
-          hgEvent.preventDefault();
-          hgEvent.stopPropagation();
-          const hgFrom = this.hgSource.hgIndex;
-          this.hgCancel();
-          if (hgOptions.canMove?.(hgItems[hgFrom], hgFrom) !== false) hgMove(hgFrom, hgIndex);
-        },
-      } : undefined,
+      hgRowProps: {
+        "data-hg-reorder-item": hgRowMarker,
+        ...(hgCanDrop?.(hgItems[hgIndex], hgIndex) !== false && {
+          onDragOver: (hgEvent) => {
+            if (!hgMatches()) return;
+            hgEvent.preventDefault();
+            hgEvent.stopPropagation();
+            hgEvent.dataTransfer.dropEffect = "move";
+            if (this.hgTarget !== hgEvent.currentTarget) {
+              this.hgClearTarget();
+              this.hgTarget = hgEvent.currentTarget;
+              this.hgTarget.dataset.hgReorderTarget = hgRowMarker;
+            }
+          },
+          onDragLeave: (hgEvent) => {
+            if (this.hgTarget === hgEvent.currentTarget && !hgEvent.currentTarget.contains(hgEvent.relatedTarget)) {
+              this.hgClearTarget();
+            }
+          },
+          onDrop: (hgEvent) => {
+            if (!hgMatches()) return;
+            hgEvent.preventDefault();
+            hgEvent.stopPropagation();
+            const hgFrom = this.hgSource.hgIndex;
+            this.hgCancel();
+            if (hgOptions.canMove?.(hgItems[hgFrom], hgFrom) !== false) hgMove(hgFrom, hgIndex);
+          },
+        }),
+      },
     };
   }
 }

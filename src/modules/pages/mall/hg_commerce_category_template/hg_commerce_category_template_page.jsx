@@ -25,7 +25,6 @@ import {
   hgTemplateDraft,
   hgTemplateEditorReducer,
   hgTemplateOrderDraft,
-  hgTemplatePriority,
   hgTemplateRoles,
   hgTemplateRows,
   hgTemplateSection,
@@ -1079,7 +1078,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
         )}
         {hgReorder && (
           <small className={styles.muted}>
-            拖动末列把手，或打开「配置」选择显示位置。优先级数字越大越靠前。
+            拖动末列把手，或打开「配置」选择显示位置。优先级就是当前列表的名次，数字越小越靠前。
           </small>
         )}
         {hgRows.length ? (
@@ -1168,7 +1167,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
         key: "requirement",
         title: hgFilter ? "可筛选" : "要求",
         width: hgFilter ? 140 : 72,
-        render: (_, hgRow) => {
+        render: (_, hgRow, hgIndex) => {
           if (!hgFilter) return hgRow.required ? "必填" : "选填";
           const hgColor = hgRow.skuDisplayStyle === "color_swatch" || hgRow.inputType === "color_select";
           return (
@@ -1176,7 +1175,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
               {this.renderSearchFlag(hgRow, "filterable", "筛选", hgDisabled)}
               <small>
                 {this.hgCanSearchBy(hgRow, true)
-                  ? `${hgColor ? "色块" : "标准选项"} · 优先级 ${hgTemplatePriority(hgRow)}`
+                  ? `${hgColor ? "色块" : "标准选项"} · 优先级 ${hgIndex + 1}`
                   : "暂无目录筛选方式"}
               </small>
             </div>
@@ -1189,7 +1188,7 @@ export default class HGCommerceCategoryTemplatePage extends React.Component {
         width: 92,
         render: (_, hgRow, hgIndex) => hgFilter
           ? this.renderSearchFlag(hgRow, "searchable", "搜索", hgDisabled)
-          : <div>{hgTemplatePriority(hgRow)}<small>第 {hgIndex + 1} 位</small></div>,
+          : hgIndex + 1,
       },
       {
         key: "actions",
