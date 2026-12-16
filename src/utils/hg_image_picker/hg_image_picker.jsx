@@ -576,9 +576,12 @@ export default class HGImagePicker extends React.Component {
         </p>
       );
     if (!hgPolicy) return null;
+    const hgDefaultOutput = hgPolicy.fitModes[0] === "original"
+      ? `默认保留原比例，最长边 ≤ ${Math.max(hgPolicy.width, hgPolicy.height)} px`
+      : `默认输出 ${hgPolicy.width}×${hgPolicy.height} px`; // 手动修改比例时，裁切器显示实际成品尺寸。
     const hgSize = hgPolicy.split
       ? "每张或每片不超过 800×800 px"
-      : `输出 ${hgPolicy.width}×${hgPolicy.height} px`;
+      : hgDefaultOutput;
     return (
       <p className={styles.hint}>
         文件场景：{hgPolicy.label} ·{" "}

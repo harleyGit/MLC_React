@@ -10,7 +10,7 @@ const hgStandardEditor = {
   width: HG_IMAGE_MAX_EDGE, height: HG_IMAGE_MAX_EDGE, count: 1,
   fitModes: ["contain", "cover"], shape: "rect", shapes: ["rect"],
   background: "#ffffff", outputMiB: 3, rotation: true,
-  allowBackground: false, split: false, flip: false, sortable: false, cover: false, safeArea: false,
+  allowBackground: false, split: false, flip: true, sortable: false, cover: false, safeArea: false, // 各场景均允许手动翻转。
 };
 
 // 编辑用途不是授权：category/portrait/white 对接现有 product_main 的格式和文件上限，
@@ -18,7 +18,7 @@ const hgStandardEditor = {
 const hgProfiles = {
   user_avatar: {
     width: 512, height: 512, fitModes: ["cover"], shape: "round", shapes: ["round", "rect", "ellipse"],
-    background: null, flip: true, outputMiB: 1,
+    background: null, outputMiB: 1,
   },
   user_cover: { width: 800, height: 450 },
   shop_logo: { width: 512, height: 512 },

@@ -107,6 +107,12 @@
   cursor: pointer;
 }
 
+/* 缩略图和预览的遮罩在两种主题下均为深色，图标继承按钮的白色前景。 */
+.fileMask .actionIcon,
+.previewClose .actionIcon {
+  color: inherit;
+}
+
 .fileMask button:hover {
   background: rgb(255 255 255 / 18%);
 }

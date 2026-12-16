@@ -1,9 +1,19 @@
 import React from "react";
-import { HG_IMAGE_MAX_EDGE, hgDecodeImage, hgDefaultImageTransform, hgDrawImage, hgExportImages, hgImageLayout } from "./hg_image_processing.js";
+import {
+  HG_IMAGE_CANVAS_ASPECTS,
+  HG_IMAGE_MAX_EDGE,
+  hgDecodeImage,
+  hgDefaultImageTransform,
+  hgDrawImage,
+  hgExportImages,
+  hgImageLayout,
+  hgSelectedCanvasRatio,
+} from "./hg_image_processing.js";
 import styles from "./hg_image_crop.module.css";
 
 const hgShapes = { rect: "矩形", round: "圆形", ellipse: "椭圆" }; // 预览和 Canvas 共同支持的形状。
-const hgFitModes = { contain: "完整展示", cover: "裁剪填充", original: "原始比例" }; // 不提供拉伸。
+const hgFitModes = { contain: "完整展示", cover: "裁剪填充" }; // 固定画布内的图片适配；原始比例在画布组中设置。
+const hgRatioOptions = [...Object.keys(HG_IMAGE_CANVAS_ASPECTS), "original"]; // 按编辑工具的展示顺序排列。
 const hgLegacyMaxBytes = 10 * 1024 * 1024; // 旧包装没有场景接口，仍限制单张原图读取的内存开销。
 
 /**
@@ -83,7 +93,7 @@ export default class HGImageCrop extends React.Component {
     return {
       width: hgWidth, height: Math.max(1, Math.round(hgWidth / hgAspect)), fitModes: ["contain"],
       shapes: hgShapesAllowed, shape: hgShapesAllowed.includes(cropShape) ? cropShape : hgShapesAllowed[0],
-      rotation: rotationSlider, background: null, split: false, outputMax: Infinity,
+      rotation: rotationSlider, background: null, split: false, flip: true, outputMax: Infinity,
     };
   }
 
@@ -161,6 +171,21 @@ export default class HGImageCrop extends React.Component {
   hgChange = (hgPatch) => {
     if (!this.hgSession?.source || this.hgSession.saving) return;
     this.setState((hgState) => ({ hgTransform: { ...hgState.hgTransform, ...hgPatch }, hgError: "" }));
+  };
+
+  /** 切换输出比例，保留构图和翻转；旧原比例草稿转为固定画布时优先完整展示。 */
+  hgChangeCanvasRatio = (hgRatio) => {
+    const { policy } = this.hgSession; // 当前场景仍决定初始比例及支持的适配方式。
+    const { hgTransform } = this.state; // 当前变换也可能是尚未保存画布比例的旧草稿。
+    if (hgRatio === hgSelectedCanvasRatio(policy, hgTransform)) return;
+    if (hgRatio !== "original" && hgTransform.fitMode === "original") {
+      const hgFitMode = policy.fitModes.includes("contain")
+        ? "contain"
+        : policy.fitModes.find((hgMode) => hgMode !== "original") ?? "contain";
+      this.hgChange({ canvasRatio: hgRatio, fitMode: hgFitMode });
+      return;
+    }
+    this.hgChange({ canvasRatio: hgRatio });
   };
 
   hgSetOffset = (hgX, hgY) => this.hgChange({
@@ -246,13 +271,24 @@ export default class HGImageCrop extends React.Component {
   }
 
   renderTools(hgPolicy) {
-    const { hgTransform, hgSaving } = this.state;
+    const { hgTransform, hgSaving } = this.state; // 当前变换及编码期间的锁定状态。
+    const hgRatio = hgSelectedCanvasRatio(hgPolicy, hgTransform); // 缺省从场景或旧草稿推导选中项。
+    const hgFixedFitModes = hgPolicy.fitModes.filter((hgMode) => hgMode !== "original"); // 只用于固定比例画布。
     return (
       <fieldset className={styles.tools} disabled={hgSaving}>
-        {hgPolicy.fitModes.length > 1 && (
+        <div className={styles.toolActions} role="group" aria-label="画布比例">
+          <span className={styles.toolLabel}>画布比例</span>
+          {hgRatioOptions.map((hgOption) => (
+            <button key={hgOption} type="button" aria-pressed={hgRatio === hgOption}
+              onClick={() => this.hgChangeCanvasRatio(hgOption)}>
+              {hgOption === "original" ? "原始" : hgOption}
+            </button>
+          ))}
+        </div>
+        {hgRatio !== "original" && hgFixedFitModes.length > 1 && (
           <label>适配方式
             <select value={hgTransform.fitMode} onChange={(hgEvent) => this.hgChange({ fitMode: hgEvent.target.value, zoom: 1, offsetX: 0, offsetY: 0 })}>
-              {hgPolicy.fitModes.map((hgMode) => <option key={hgMode} value={hgMode}>{hgFitModes[hgMode]}</option>)}
+              {hgFixedFitModes.map((hgMode) => <option key={hgMode} value={hgMode}>{hgFitModes[hgMode]}</option>)}
             </select>
           </label>
         )}
@@ -281,7 +317,7 @@ export default class HGImageCrop extends React.Component {
           <label>留白背景 <input type="color" value={hgTransform.background || "#ffffff"}
             onChange={(hgEvent) => this.hgChange({ background: hgEvent.target.value })} /></label>
         )}
-        {hgPolicy.split && (
+        {hgPolicy.split && hgRatio === "original" && (
           <>
             <label><input type="checkbox" checked={hgTransform.split} onChange={(hgEvent) => this.hgChange({ split: hgEvent.target.checked })} /> 详情长图按高度切片</label>
             {hgTransform.split && <label className={styles.sliderRow}>
@@ -307,13 +343,19 @@ export default class HGImageCrop extends React.Component {
   renderEditor() {
     if (!this.state.hgReady) return this.state.hgError ? null : <p role="status">正在读取原图…</p>;
     const { source, policy, slots } = this.hgSession;
-    const hgLayout = hgImageLayout(source, policy, this.state.hgTransform);
+    const hgLayout = hgImageLayout(source, policy, this.state.hgTransform); // 从预览、导出共用的布局读取像素尺寸。
+    const hgLastHeight = hgLayout.height - (hgLayout.count - 1) * hgLayout.tileHeight; // 末片可能短于用户设定的片高。
     return (
       <>
         {this.renderViewport(hgLayout)}
-        <p className={styles.hint}>拖动或用方向键调整构图。{hgLayout.count > 1
-          ? `将输出 ${hgLayout.count} 片，单片最多 ${hgLayout.width}×${hgLayout.tileHeight}px。`
-          : `输出 ${hgLayout.width}×${hgLayout.height}px。`}</p>
+        <p className={styles.hint}>拖动或用方向键调整构图。</p>
+        <p className={styles.hint} role="status">
+          <strong>输出尺寸：</strong>
+          {hgLayout.count > 1
+            ? `${hgLayout.width} × ${hgLayout.tileHeight} px / 片，共 ${hgLayout.count} 片`
+            : `${hgLayout.width} × ${hgLayout.height} px`}
+          {hgLayout.count > 1 && hgLastHeight !== hgLayout.tileHeight && `（末片 ${hgLayout.width} × ${hgLastHeight} px）`}
+        </p>
         {hgLayout.scale > 1.001 && <p className={styles.hint}>当前设置放大了原图，成品清晰度可能不足。</p>}
         {hgLayout.count > slots && <p className={styles.error} role="status">切片超过剩余名额，请关闭切片或重新选择。</p>}
         {this.renderTools(policy)}

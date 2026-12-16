@@ -1,6 +1,7 @@
 import { HG_LOCAL_IMAGE_TYPES, hgCheckDecodeSize, hgPrepareSVGImage, hgReadAVIFSize } from "./hg_image_source_formats.js";
 
 export const HG_IMAGE_MAX_EDGE = 800; // 所有实际导出画布的单边上限，单位 px。
+export const HG_IMAGE_CANVAS_ASPECTS = Object.freeze({ "1:1": 1, "3:4": 3 / 4, "16:9": 16 / 9 }); // 固定画布预设，值为宽除以高；原始比例由原图计算。
 const hgHeaderBytes = 512 * 1024; // 只读有界位图头；元数据超限的源图要求先另存。
 const hgExtensions = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" }; // 只导出浏览器可验证的静态图片格式。
 const hgJpegFrames = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]); // 含像素宽高的 SOF 标记。
@@ -103,7 +104,8 @@ export async function hgDecodeImage(hgFile, hgSignal, hgLocalSourceConversion = 
 
 /**
  * @typedef {object} HGImageTransform
- * @property {"contain"|"cover"|"original"} fitMode 适配策略；默认由场景决定。
+ * @property {"contain"|"cover"|"original"} fitMode 图片适配策略；历史草稿的 original 也用于识别原比例画布。
+ * @property {"1:1"|"3:4"|"16:9"|"original"} [canvasRatio] 手动选定的画布比例；缺省沿用场景或历史草稿的比例。
  * @property {number} zoom 默认 1 倍；编辑器使用 0.5～2。
  * @property {number} rotation 默认 0，顺时针角度。
  * @property {number} offsetX 默认 0，相对画布宽度的水平偏移，-1～1。
@@ -118,9 +120,18 @@ export async function hgDecodeImage(hgFile, hgSignal, hgLocalSourceConversion = 
 /** 批量标准化、编辑器重置和首次打开共用场景初始变换。 */
 export function hgDefaultImageTransform(hgPolicy) {
   return {
-    fitMode: hgPolicy.fitModes[0], zoom: 1, rotation: 0, offsetX: 0, offsetY: 0, flipX: false,
+    fitMode: hgPolicy.fitModes[0], canvasRatio: undefined, zoom: 1, rotation: 0, offsetX: 0, offsetY: 0, flipX: false,
     shape: hgPolicy.shape, background: hgPolicy.background, split: hgPolicy.split, sliceHeight: HG_IMAGE_MAX_EDGE,
   };
+}
+
+/** 返回编辑器选中的预设；自定义宽高且未手动选择的旧调用方不高亮固定比例。 */
+export function hgSelectedCanvasRatio(hgPolicy, hgTransform) {
+  if (hgTransform.canvasRatio) return hgTransform.canvasRatio;
+  if (hgTransform.fitMode === "original") return "original";
+  return Object.keys(HG_IMAGE_CANVAS_ASPECTS).find(
+    (hgRatio) => Math.round(hgPolicy.height * HG_IMAGE_CANVAS_ASPECTS[hgRatio]) === hgPolicy.width
+  );
 }
 
 /** 固定画布、原比例单图和切片统一使用相同变换坐标，预览与导出不各自算比例。 */
@@ -130,27 +141,36 @@ export function hgImageLayout(hgSource, hgPolicy, hgTransform) {
   const hgSin = Math.abs(Math.sin(hgAngle));
   const hgRotatedWidth = hgSource.width * hgCos + hgSource.height * hgSin; // 旋转后的外接矩形宽、高。
   const hgRotatedHeight = hgSource.width * hgSin + hgSource.height * hgCos;
-  const hgMaxWidth = Math.min(HG_IMAGE_MAX_EDGE, hgPolicy.width); // 即使调用方给出更宽画布也不突破平台上限。
+  const { canvasRatio, fitMode } = hgTransform; // 手动画布优先；未选比例的草稿仍用原适配策略。
+  const hgAspect = Object.hasOwn(HG_IMAGE_CANVAS_ASPECTS, canvasRatio) ? HG_IMAGE_CANVAS_ASPECTS[canvasRatio] : null;
+  const hgOriginal = canvasRatio === "original" || (!hgAspect && fitMode === "original");
+  const hgMaxWidth = Math.min(HG_IMAGE_MAX_EDGE, hgPolicy.width);
   const hgMaxHeight = Math.min(HG_IMAGE_MAX_EDGE, hgPolicy.height);
-  let hgWidth = hgMaxWidth;
-  let hgHeight = hgMaxHeight; // 普通编辑固定画布；详情图可得到逻辑长画布。
-  let hgBaseScale;
-  if (hgTransform.fitMode === "original") {
-    hgBaseScale = Math.min(1, hgMaxWidth / hgRotatedWidth, hgTransform.split ? Infinity : hgMaxHeight / hgRotatedHeight);
+  const hgSceneEdge = Math.max(hgMaxWidth, hgMaxHeight); // 切换比例后仍保留场景的最长边上限。
+  let hgWidth = hgMaxWidth; // 未手动设置比例的场景沿用原始目标尺寸。
+  let hgHeight = hgMaxHeight;
+  let hgTileHeight; // 只在原比例长图切片模式下单独限制片高。
+  let hgBaseScale; // 叠加用户缩放前的等比例适配倍率。
+  if (hgOriginal) {
+    const hgLimitWidth = canvasRatio === "original" ? hgSceneEdge : hgMaxWidth;
+    const hgLimitHeight = canvasRatio === "original" ? hgSceneEdge : hgMaxHeight;
+    const hgSplit = hgPolicy.split && hgTransform.split; // 固定画布始终输出一张。
+    hgBaseScale = Math.min(1, hgLimitWidth / hgRotatedWidth, hgSplit ? Infinity : hgLimitHeight / hgRotatedHeight);
     hgWidth = Math.max(1, Math.round(hgRotatedWidth * hgBaseScale));
     hgHeight = Math.max(1, Math.round(hgRotatedHeight * hgBaseScale));
-  } else if (hgTransform.fitMode === "cover") {
-    // 将目标四角逆旋转后再求填充倍率，避免旋转时露出本不该出现的角。
-    hgBaseScale = Math.max(
-      (hgWidth * hgCos + hgHeight * hgSin) / hgSource.width,
-      (hgWidth * hgSin + hgHeight * hgCos) / hgSource.height
-    );
+    if (hgSplit) hgTileHeight = Math.max(1, Math.min(hgLimitHeight, hgTransform.sliceHeight ?? hgLimitHeight));
   } else {
-    hgBaseScale = Math.min(hgWidth / hgRotatedWidth, hgHeight / hgRotatedHeight);
+    if (hgAspect) {
+      hgWidth = Math.max(1, Math.round(hgSceneEdge * Math.min(1, hgAspect)));
+      hgHeight = Math.max(1, Math.round(hgSceneEdge * Math.min(1, 1 / hgAspect)));
+    }
+    // Cover 将目标四角逆旋转后再求填充倍率；Contain 使用图片的旋转外接矩形。
+    hgBaseScale = fitMode === "cover"
+      ? Math.max((hgWidth * hgCos + hgHeight * hgSin) / hgSource.width,
+          (hgWidth * hgSin + hgHeight * hgCos) / hgSource.height)
+      : Math.min(hgWidth / hgRotatedWidth, hgHeight / hgRotatedHeight);
   }
-  const hgTileHeight = hgTransform.fitMode === "original" && hgTransform.split
-    ? Math.max(1, Math.min(hgMaxHeight, hgTransform.sliceHeight ?? hgMaxHeight))
-    : hgMaxHeight; // 非切片模式始终限制整张图的高度。
+  hgTileHeight ??= hgHeight; // 单张成品的实际高度就是该张画布的高度。
   return {
     width: hgWidth,
     height: hgHeight,

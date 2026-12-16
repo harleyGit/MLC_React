@@ -302,16 +302,16 @@ export default class HGUpload extends React.Component {
       <div className={styles.fileMask}>
         {hgIsImage && (
           <button type="button" aria-label={`预览 ${hgItem.name || "图片"}`} onClick={() => this.hgPreview(hgItem)}>
-            <HGIconPage type="eye" />
+            <HGIconPage type="eye" className={styles.actionIcon} />
           </button>
         )}
         {onFilesSelected && allowReplace && (
           <button type="button" aria-label={`替换 ${hgItem.name || "图片"}`} disabled={disabled} onClick={() => this.hgOpenInput(hgItem.uid)}>
-            <HGIconPage type="upload" />
+            <HGIconPage type="upload" className={styles.actionIcon} />
           </button>
         )}
         <button type="button" aria-label={`删除 ${hgItem.name || "文件"}`} disabled={disabled} onClick={() => this.hgRemove(hgItem)}>
-          <HGIconPage type="delete" />
+          <HGIconPage type="delete" className={styles.actionIcon} />
         </button>
       </div>
     );
@@ -369,7 +369,7 @@ export default class HGUpload extends React.Component {
           aria-label="关闭预览"
           onClick={() => this.setState({ hgPreviewItem: null })}
         >
-          <HGIconPage type="close" />
+          <HGIconPage type="close" className={styles.actionIcon} />
         </button>
         <img
           src={hgPreviewItem.url || hgPreviewItem.thumbUrl}

@@ -92,6 +92,7 @@
 .error { color: var(--color-danger); }
 
 .toolActions, .footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.toolLabel { align-self: center; }
 .footer { justify-content: flex-end; border-top: 1px solid var(--color-border); }
 
 .dialog button, .dialog select {
