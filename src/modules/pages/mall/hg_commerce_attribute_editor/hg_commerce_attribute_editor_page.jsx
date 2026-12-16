@@ -1,4 +1,5 @@
 import React from "react";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import {
   hgAttributePayload,
   hgAttributeTypeLabels,
@@ -10,6 +11,11 @@ import styles from "../hg_commerce_studio.module.css";
 import HGCommerceVM from "../hg_commerce_vm.js";
 import editor from "./hg_commerce_attribute_editor.module.css";
 import HGCommerceAttributeOptions from "./hg_commerce_attribute_options.jsx";
+
+/** 类型下拉显示中文名称，选中值仍为属性类型编码。 */
+const hgAttributeTypeOptions = Object.entries(hgAttributeTypeLabels).map(
+  ([value, label]) => ({ value, label })
+);
 
 /** 运维新建与编辑共用表单；编辑按 URL 中的稳定属性 ID 重新读取权威数据。 */
 export default class HGCommerceAttributeEditorPage extends React.Component {
@@ -108,6 +114,22 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
       hgMessage: "",
     }));
 
+  /** 新建或复制时切换类型，只有实际改变才清理旧类型的默认值与选项。 */
+  hgChangeDataType = (hgDataType) => {
+    const { hgDraft } = this.state; // 下拉只在草稿加载后可操作。
+    if (hgDataType === hgDraft.dataType) return;
+    const hgMeasurement = hgDataType === "measurement"; // 计量类型从长度与毫米开始。
+    this.hgPatch({
+      dataType: hgDataType,
+      unitDimension: hgMeasurement ? "length" : "",
+      defaultUnit: hgMeasurement ? "mm" : "",
+      options: [],
+      defaultValues: [],
+      skuCapable: hgIsAttributeEnum(hgDataType) && hgDraft.skuCapable,
+      filterCapable: hgDataType !== "media",
+    });
+  };
+
   hgSetOption = (hgKey, hgPatch) =>
     this.setState(({ hgDraft }) => {
       const hgOptions = hgDraft.options.map((hgRow) =>
@@ -180,12 +202,21 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
   /** 物理创建只发生一次；没有响应时再次提交相同编码，由服务端核对正文。 */
   hgSubmit = async (hgEvent) => {
     hgEvent.preventDefault();
-    if (this.hgFlight || !this.state.hgDraft) return;
+    const { hgDraft, hgGroups } = this.state; // 提交快照及分组字典；草稿为空时不提交。
+    if (this.hgFlight || !hgDraft) return;
+    // 下拉按钮没有原生 required 约束，在提交时保留分组必填校验。
+    if (!hgGroups.length || !hgDraft.groupCode) {
+      this.setState({
+        hgMessage: "",
+        hgError: hgGroups.length ? "请选择属性分组。" : "暂无可用属性分组。",
+      });
+      return;
+    }
     this.hgFlight = true;
     const hgSeq = this.hgSequence; // 保存只回填当前编辑页。
     this.setState({ hgSaving: true, hgError: "", hgMessage: "" });
     try {
-      const hgDraft = this.state.hgDraft; // 有 ID 即进入版本化编辑，即使仍留在新建路由。
+      // 有 ID 即进入版本化编辑，即使仍留在新建路由。
       const hgResult = await HGCommerceVM.saveAttribute(
         hgAttributePayload(hgDraft),
         Boolean(hgDraft.attributeId)
@@ -212,9 +243,16 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
     }
   };
 
+  /** 渲染属性定义，分组与类型使用字典编码作为受控值。 */
   renderDefinition(hgDraft) {
+    const { hgGroups, hgSaving } = this.state; // 服务端分组字典及保存期间的禁用状态。
     const hgFixed = Boolean(hgDraft.attributeId); // ID、编码、类型和量纲创建后不可改作其它语义。
     const hgDimensions = hgUnitDimensions[hgDraft.unitDimension]; // 缺省非计量，无单位选项。
+    const hgGroupOptions = hgGroups.map(({ code, name }) => ({
+      value: code, // 保存请求使用的分组编码。
+      label: name, // 服务端配置的展示名称。
+    }));
+    const hgHasGroups = hgGroupOptions.length > 0; // 字典为空时显示原因并禁用分组下拉。
     return (
       <section className={`${styles.box} ${styles.stack}`}>
         <h2>属性定义</h2>
@@ -240,46 +278,30 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
             />
             <small>小写字母开头，可含数字和下划线。</small>
           </label>
-          <label className={styles.field}>
-            分组
-            <select
-              required
-              value={hgDraft.groupCode}
-              onChange={(e) => this.hgPatch({ groupCode: e.target.value })}
-            >
-              {this.state.hgGroups.map(({ code, name }) => (
-                <option key={code} value={code}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={styles.field}>
-            类型
-            <select
+          <div className={styles.field}>
+            <label htmlFor="hg-attribute-editor-group">分组</label>
+            <HGDropdownSelector
+              id="hg-attribute-editor-group"
+              options={hgGroupOptions}
+              value={hgHasGroups ? hgDraft.groupCode : ""}
+              placeholder={hgHasGroups ? "请选择分组" : "暂无可用分组"}
+              disabled={!hgHasGroups || hgSaving}
+              onChange={(hgGroupCode) => {
+                if (hgGroupCode !== hgDraft.groupCode)
+                  this.hgPatch({ groupCode: hgGroupCode });
+              }}
+            />
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="hg-attribute-editor-type">类型</label>
+            <HGDropdownSelector
+              id="hg-attribute-editor-type"
+              options={hgAttributeTypeOptions}
               value={hgDraft.dataType}
-              disabled={hgFixed}
-              onChange={(e) =>
-                this.hgPatch({
-                  dataType: e.target.value,
-                  unitDimension:
-                    e.target.value === "measurement" ? "length" : "",
-                  defaultUnit: e.target.value === "measurement" ? "mm" : "",
-                  options: [],
-                  defaultValues: [],
-                  skuCapable:
-                    hgIsAttributeEnum(e.target.value) && hgDraft.skuCapable,
-                  filterCapable: e.target.value !== "media",
-                })
-              }
-            >
-              {Object.entries(hgAttributeTypeLabels).map(([hgID, hgLabel]) => (
-                <option key={hgID} value={hgID}>
-                  {hgLabel}
-                </option>
-              ))}
-            </select>
-          </label>
+              disabled={hgFixed || hgSaving}
+              onChange={this.hgChangeDataType}
+            />
+          </div>
           {hgDimensions && (
             <>
               <label className={styles.field}>

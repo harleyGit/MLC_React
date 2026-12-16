@@ -4,6 +4,8 @@ import { hgCollectionOffsets, hgCollectionStart } from "../hg_collection_view/hg
 import HGEmptyState from "../hg_empty_state/hg_empty_state.jsx";
 import { syncHorizontalScroll } from "./hg_table_scroll.js";
 import { hgStartDrag, hgMoveDrag } from "../hg_drag_scroll/hg_drag_scroll.js";
+import { HGReorder } from "../hg_drag_scroll/hg_reorder.js";
+import hgReorderStyles from "../hg_drag_scroll/hg_reorder.module.css";
 import {
   HG_TABLE_COLUMN_DEFAULTS,
   HG_TABLE_PAGINATION_DEFAULTS,
@@ -231,6 +233,7 @@ class VirtualSectionFooter extends React.PureComponent {
  * @property {Function} [onSelect] 默认 undefined 不响应行选择；传入后点击非交互内容可选中行。
  * @property {React.ReactNode} [rowAction] 默认 undefined 不渲染行尾操作。
  * @property {boolean} [reserveRowAction=false] 默认不预留行尾区域；父表格有操作列时统一开启。
+ * @property {ReturnType<HGReorder["hgBind"]>} [hgReorder] 当前行的拖动把手和落点事件；不可移动时为空。
  */
 /** @extends {React.PureComponent<HGTableRowProps>} */
 class VirtualRow extends React.PureComponent {
@@ -238,11 +241,13 @@ class VirtualRow extends React.PureComponent {
     // stripeIndex 缺省为实际行号；分组时可由表格注入同一根节点的序号，让父子行共用背景色。
     // reserveRowAction 即使叶子行没有按钮，也保持与表头相同的末列宽度。
     const { columns, record, rowIndex, stripeIndex = rowIndex, autoRowHeight, hgContentColumnWidths, selected, onSelect, rowAction, reserveRowAction } = this.props;
+    const { hgReorder } = this.props; // 只有本行参与排序时才会绑定拖放事件。
     if (!record) return <div className={styles.row} />;
 
     return (
       // autoRowHeight 开启时，行不再依赖固定 48px 高度，由单元格内容自然撑开。
       <div
+        {...hgReorder?.hgDropProps}
         // 默认按实际行号交替；分组时按调用方提供的根节点序号着色，避免子行与父行颜色不同。
         className={`${styles.row} ${styles.dataRow} ${stripeIndex % 2 === 1 ? styles.stripedRow : ""} ${autoRowHeight ? styles.autoHeightRow : ""} ${selected ? styles.selectedRow : ""} ${onSelect ? styles.selectableRow : ""} ${reserveRowAction ? styles.actionRow : ""}`}
         onClick={onSelect ? (event) => {
@@ -254,7 +259,11 @@ class VirtualRow extends React.PureComponent {
       >
         {columns.map((col, hgIndex) => {
           const value = record[col.dataIndex];
-          const rendered = col.render ? col.render(value, record, rowIndex) : value;
+          const rendered = col.hgReorder
+            ? hgReorder?.hgHandleProps && (
+                <button type="button" className={hgReorderStyles.handle} {...hgReorder.hgHandleProps}>⠿</button>
+              )
+            : col.render ? col.render(value, record, rowIndex) : value;
           const hgAutoWidth = hgContentColumnWidths !== undefined && !col.width; // 无固定宽度时，该单元格才参与测量。
           return (
             <div
@@ -356,12 +365,23 @@ class HGTablePage extends React.Component {
     rowSelection: undefined,
     /** 行尾操作渲染函数，默认 undefined 不预留操作区；控件尺寸不超过 32px。 @type {((record: any, index: number) => React.ReactNode)|undefined} */
     renderRowAction: undefined,
+    /** 缺省关闭；提供 onMove 时在最后一列显示排序把手。 @type {import("../hg_drag_scroll/hg_reorder.js").HGReorderOptions|undefined} */
+    reorder: undefined,
     /** 斑马纹分组序号，默认 undefined 使用数据行号；返回相同序号可让父子行共用底色。 @type {((record: any, index: number) => number)|undefined} */
     getRowStripeIndex: undefined,
     /** 空态占位节点，默认 undefined 使用内置插画空态；传入 ReactNode 可覆盖。 @type {React.ReactNode|undefined} */
     empty: undefined,
     /** 根容器附加样式类，默认空字符串，仅保留组件样式。 */
     className: "",
+  };
+
+  hgReorder = null; // 排序开启时创建；落点不能跨表或分组。
+
+  /** 用当前行所属的完整数据数组校验落点；普通表格省略分组索引。 */
+  hgBindReorder = (hgItems, hgIndex, hgSection) => {
+    if (!this.props.reorder?.onMove) return undefined;
+    this.hgReorder ??= new HGReorder();
+    return this.hgReorder.hgBind(this.props.reorder, hgItems, hgIndex, hgSection);
   };
 
   constructor(props) {
@@ -407,6 +427,9 @@ class HGTablePage extends React.Component {
 
   /** 数据、列及模式更新后，重新绑定可能更换的表体并对齐位置。 */
   componentDidUpdate(hgPreviousProps = this.props) {
+    if (hgPreviousProps.dataSource !== this.props.dataSource || hgPreviousProps.sections !== this.props.sections ||
+        hgPreviousProps.pagination?.current !== this.props.pagination?.current ||
+        !this.props.reorder?.onMove) this.hgReorder?.hgCancel();
     this.hgObserveScrollBody();
     if (hgPreviousProps !== this.props) this.hgMeasureContentColumns();
     if (!this.hgUsesMeasuredRows()) {
@@ -431,6 +454,7 @@ class HGTablePage extends React.Component {
 
   /** 卸载后停止尺寸监听，避免访问已移除的滚动节点。 */
   componentWillUnmount() {
+    this.hgReorder?.hgCancel();
     this.hgDrag = null;
     this.hgResizeObserver?.disconnect();
     this.hgContainerResizeObserver?.disconnect();
@@ -665,18 +689,23 @@ class HGTablePage extends React.Component {
     rowSelection.onChange?.(nextKeys, rows.filter((row, index) => nextKeys.includes(this.getRowKey(row, index))));
   };
 
-  /** 配置选择列；未传 rowSelection 时维持原表格列与交互。 */
+  /** 仅在开启对应功能时追加选择列或排序列，表头和所有表体共用结果。 */
   getColumns = () => {
     const { columns = [], rowSelection, dataSource, sections, rowKey } = this.props;
+    const hgCanReorder = Boolean(this.props.reorder?.onMove); // 回调存在时预留末列，隐藏个别行把手也不改变列宽。
     const tableAlign = hgNormalizeTableAlign(this.props.align); // 非法组件级值不向单元格透传，统一回落到居中。
     const hgCache = this.hgColumnCache;
     if (hgCache?.columns === columns && hgCache.tableAlign === tableAlign && hgCache.rowSelection === rowSelection &&
+        hgCache.hgCanReorder === hgCanReorder &&
         (!rowSelection || (hgCache.dataSource === dataSource && hgCache.sections === sections && hgCache.rowKey === rowKey))) return hgCache.value;
     const hgUnchanged = columns.every(({ align }) => align === hgNormalizeTableAlign(align, tableAlign));
-    const alignedColumns = hgUnchanged ? columns : columns.map((column) => ({
+    const hgAligned = hgUnchanged ? columns : columns.map((column) => ({
       ...column, align: hgNormalizeTableAlign(column.align, tableAlign),
     }));
-    this.hgColumnCache = { columns, tableAlign, rowSelection, dataSource, sections, rowKey, value: alignedColumns };
+    const alignedColumns = hgCanReorder
+      ? [...hgAligned, { key: "hg-reorder", title: "排序", width: 72, align: "center", hgReorder: true }]
+      : hgAligned;
+    this.hgColumnCache = { columns, tableAlign, rowSelection, dataSource, sections, rowKey, hgCanReorder, value: alignedColumns };
     if (!rowSelection) return alignedColumns;
     const rows = this.getSelectionRows();
     const selectedKeys = rowSelection.selectedRowKeys || [];
@@ -1237,6 +1266,7 @@ class HGTablePage extends React.Component {
                   onSelect={rowSelection ? this.handleSelectRow : undefined}
                   rowAction={renderRowAction?.(item.record, item.rowIndex)}
                   reserveRowAction={Boolean(renderRowAction)}
+                  hgReorder={this.hgBindReorder(item.data.data, item.rowIndex, item.sectionIndex)}
                 />
               </div>
             );
@@ -1284,7 +1314,7 @@ class HGTablePage extends React.Component {
             const record = inBounds ? dataSource[dataIdx] : null;
             return (
               <div
-                key={dataIdx % poolSize}
+                key={record && this.props.reorder?.onMove ? this.getRowKey(record, dataIdx) : dataIdx % poolSize}
                 className={styles.poolRow}
                 style={{
                   top: inBounds ? dataIdx * ROW_HEIGHT : -ROW_HEIGHT,
@@ -1303,6 +1333,7 @@ class HGTablePage extends React.Component {
                   onSelect={rowSelection ? this.handleSelectRow : undefined}
                   rowAction={record ? renderRowAction?.(record, dataIdx) : null}
                   reserveRowAction={Boolean(renderRowAction)}
+                  hgReorder={record ? this.hgBindReorder(dataSource, dataIdx) : undefined}
                 />
               </div>
             );
@@ -1364,6 +1395,7 @@ class HGTablePage extends React.Component {
                   onSelect={rowSelection ? this.handleSelectRow : undefined}
                   rowAction={renderRowAction?.(hgRecord, hgIndex)}
                   reserveRowAction={Boolean(renderRowAction)}
+                  hgReorder={this.hgBindReorder(dataSource, hgIndex)}
                 />
               </div>
             );
@@ -1425,6 +1457,7 @@ class HGTablePage extends React.Component {
               onSelect={rowSelection ? this.handleSelectRow : undefined}
               rowAction={renderRowAction?.(record, rowIndex)}
               reserveRowAction={Boolean(renderRowAction)}
+              hgReorder={this.hgBindReorder(dataSource, rowIndex)}
             />
           ))}
         </div>

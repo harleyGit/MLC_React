@@ -70,6 +70,7 @@
  * @property {boolean} [rowHover=true] 默认鼠标悬浮改变背景；false 保留原有斑马纹与选中态。
  * @property {HGTableRowSelection|undefined} [rowSelection=undefined] 受控行选择；缺省不显示选择列，字段见 HGTableRowSelection。
  * @property {((record: any, index: number) => import("react").ReactNode)|undefined} [renderRowAction=undefined] 行尾操作；缺省不预留区域，控件尺寸不超过 32px。
+ * @property {import("../hg_drag_scroll/hg_reorder.js").HGReorderOptions} [reorder] 受控行排序；缺省无把手，仅可移动当前页或当前分组的行。
  * @property {((record: any, index: number) => number)|undefined} [getRowStripeIndex=undefined] 行斑马纹分组序号；缺省使用数据行索引。
  * @property {string} [className=""] 根容器附加类名；空字符串表示只用组件默认样式。
  */

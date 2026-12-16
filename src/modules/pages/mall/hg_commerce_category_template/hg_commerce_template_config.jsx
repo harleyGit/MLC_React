@@ -5,7 +5,7 @@ import styles from "../hg_commerce_studio.module.css";
 import HGCommerceCategoryTemplateVM from "./hg_commerce_category_template_vm.js";
 import { hgTemplateControls, hgTemplateFieldUse, hgTemplateNumberFields, hgTemplateLines, hgTemplateUsesNumberRule } from "./hg_commerce_template_form.js";
 import { hgTemplateHelp } from "./hg_commerce_template_help.js";
-import { hgTemplateCanUseSKU, hgTemplateChangeRole, hgTemplateRoles } from "./hg_commerce_template_model.js";
+import { hgTemplateCanUseSKU, hgTemplateChangeRole, hgTemplatePriority, hgTemplateRoles } from "./hg_commerce_template_model.js";
 import editor from "./hg_commerce_category_template.module.css";
 
 const hgInputLabels = {
@@ -151,6 +151,24 @@ export default class HGCommerceTemplateConfig extends React.PureComponent {
     </>;
   }
 
+  /** 排序选择器按当前分区展示位置、名称和优先级，切换后由页面插入移动。 */
+  renderPosition() {
+    const {
+      hgOrderRows, // 本分区按实际上屏顺序排列的所有属性，包含继承属性。
+      hgPosition, // 当前属性从 0 开始的展示索引。
+      hgOnPosition, // 收到新的 0 基索引，复用表格排序逻辑。
+    } = this.props;
+    return this.renderField("sortOrder", (
+      <select value={hgPosition} onChange={(hgEvent) => hgOnPosition(Number(hgEvent.target.value))}>
+        {hgOrderRows.map((hgRow, hgIndex) => (
+          <option key={hgRow.attributeId} value={hgIndex}>
+            第 {hgIndex + 1} 位 · {hgRow.hgLabel}（优先级 {hgTemplatePriority(hgRow)}）
+          </option>
+        ))}
+      </select>
+    ));
+  }
+
   renderRules(hgUse) {
     const { hgRow, hgInline, hgCompiled, hgOnPatch } = this.props;
     const { hgSource } = this.state;
@@ -178,7 +196,7 @@ export default class HGCommerceTemplateConfig extends React.PureComponent {
           {hgUnits.map((hgItem) => <option key={hgItem}>{hgItem}</option>)}
         </select> : <input maxLength={16} value={hgUnit} onChange={this.hgChange("unit")} />)}
       <div className={editor.fieldPair}>
-        {hgTemplateNumberFields.filter(([hgKey]) => hgTemplateUsesNumberRule(hgKey, hgUse)).map(([hgKey, hgMin, hgMax]) =>
+        {hgTemplateNumberFields.filter(([hgKey]) => hgKey !== "sortOrder" && hgTemplateUsesNumberRule(hgKey, hgUse)).map(([hgKey, hgMin, hgMax]) =>
           this.renderField(hgKey, <input type="number" min={hgMin} max={hgMax} step={hgMin == null ? "any" : "1"}
             value={hgRow[hgKey] ?? ""} onChange={this.hgChange(hgKey)} />))}
       </div>
@@ -205,6 +223,7 @@ export default class HGCommerceTemplateConfig extends React.PureComponent {
     return <fieldset className={`${styles.fieldset} ${styles.stack}`} disabled={hgDisabled}>
       <legend className={editor.configTitle} data-hg-template-field="attributeId" tabIndex={-1}>{hgRow.hgLabel}</legend>
       {this.renderIdentity(hgUse, hgDataType)}
+      {this.renderPosition()}
       {hgUse.hgEnum !== false && this.renderOptionRange()}
       {this.renderRules(hgUse)}
       <button type="button" className={styles.danger} onClick={hgOnRemove}>移除本层绑定</button>

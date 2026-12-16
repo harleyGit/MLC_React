@@ -1,5 +1,7 @@
 import React from "react";
 import { hgMoveDrag, hgStartDrag } from "../hg_drag_scroll/hg_drag_scroll.js";
+import { HGReorder } from "../hg_drag_scroll/hg_reorder.js";
+import hgReorderStyles from "../hg_drag_scroll/hg_reorder.module.css";
 import {
   hgCollectionOffsets,
   hgCollectionStart,
@@ -43,6 +45,7 @@ const HG_PULL_THRESHOLD = 70; // 触摸从顶部下拉超过此像素数才刷�
  * @property {React.ReactNode} [loadedText="已加载全部订单"] 非分页列表全部加载完成后的提示。
  * @property {(item: any, index: number) => React.Key} getKey 必传，无默认值；返回稳定业务主键，重排和复用时用于隔离子组件状态。
  * @property {(item: any, index: number) => React.ReactNode} renderCell 必传，无默认值；定义任意 Cell 内容，不决定外层行列布局。
+ * @property {import("../hg_drag_scroll/hg_reorder.js").HGReorderOptions} [reorder] 受控条目排序；缺省无把手，仅移动当前 items 数组中的条目。
  */
 
 /** 与上一次窗口共有的卡片保持组件身份；只有数据或调用方 props 变更才调用 renderCell。 */
@@ -120,6 +123,8 @@ export default class HGCollectionView extends React.Component {
     columnMinWidth: undefined,
     /** cell 内容默认水平居中；支持 left/center/right，非法值回落到 center。 @type {HGCollectionAlign} */
     align: "center",
+    /** 缺省关闭；提供 onMove 时在可移动条目尾部放置把手。 @type {import("../hg_drag_scroll/hg_reorder.js").HGReorderOptions|undefined} */
+    reorder: undefined,
   };
 
   state = {
@@ -139,6 +144,7 @@ export default class HGCollectionView extends React.Component {
   hgPullDistance = 0; // 当前手势向下距离（px），松手时判断是否刷新。
   hgObservedWidth = 0; // 当前容器宽度（px）；改变时旧的变高测量不再有效。
   hgDrag = null; // 当前鼠标拖动身份；null 表示没有按住表体。
+  hgReorder = null; // 排序开启时创建，和视口拖拽滚动独立。
   hgSuppressClick = false; // 拖动结束后仅屏蔽由本次手势产生的误点击。
   hgLoadSentinel = null; // 自然高度模式的触底标记；未挂载时为 null。
   hgLoadVisible = false; // 标记是否进入页面可视区，仅在自然高度模式用于触底加载。
@@ -168,6 +174,8 @@ export default class HGCollectionView extends React.Component {
   }
 
   componentDidUpdate(prevProps, prevState = this.state, hgFocused = null) {
+    if (prevProps.items !== this.props.items || prevProps.pageKey !== this.props.pageKey ||
+        prevProps.resetKey !== this.props.resetKey || !this.props.reorder?.onMove) this.hgReorder?.hgCancel();
     const hgUsesRowWindow = this.hgUsesRowWindow(); // 只有单列有界视口需要订阅行高变化。
     if (this.hgUsesRowWindow(prevProps) !== hgUsesRowWindow) {
       this.hgObserver?.disconnect();
@@ -228,6 +236,7 @@ export default class HGCollectionView extends React.Component {
   }
 
   componentWillUnmount() {
+    this.hgReorder?.hgCancel();
     this.hgDrag = null;
     this.hgObserver?.disconnect();
     this.hgLoadObserver?.disconnect();
@@ -513,6 +522,26 @@ export default class HGCollectionView extends React.Component {
     };
   };
 
+  /** 所有布局按业务索引绑定排序，不把复用池编号当作操作目标。 */
+  hgBindReorder = (hgIndex) => {
+    if (!this.props.reorder?.onMove) return undefined;
+    this.hgReorder ??= new HGReorder();
+    return this.hgReorder.hgBind(this.props.reorder, this.props.items, hgIndex);
+  };
+
+  /** 未启用排序时保留卡片原有子树；启用后把手紧随卡片内容。 */
+  renderReorderContent(hgContent, hgHandleProps) {
+    if (!hgHandleProps) return hgContent;
+    return (
+      <>
+        {hgContent}
+        <div className={styles.reorderTail}>
+          <button type="button" className={hgReorderStyles.handle} {...hgHandleProps}>⠿</button>
+        </div>
+      </>
+    );
+  }
+
   /** 保留前后窗口共有的业务节点，只让离开窗口的槽承载新数据；DOM 顺序仍按业务索引排序。 */
   renderSlots = (offsets) => {
     const { items, getKey, renderCell } = this.props;
@@ -562,8 +591,10 @@ export default class HGCollectionView extends React.Component {
     return hgEntries.map(({ index, item, key }) => {
       const hgSlot = hgPrevious.get(String(key)); // 若本记录仍在槽池中，继续保留已挂载子组件。
       const slot = hgUsed.has(hgSlot) ? hgSlot : hgFree.shift();
+      const hgReorder = this.hgBindReorder(index); // 按真实数据位置移动，不使用池编号。
       return (
         <div
+          {...hgReorder?.hgDropProps}
           key={slot}
           ref={this.hgSlotRef(slot)}
           className={styles.slot}
@@ -579,13 +610,16 @@ export default class HGCollectionView extends React.Component {
           }}
         >
           <React.Fragment key={key}>
-            {/* 调用方可能闭包引用忙碌、权限等状态；整组 props 变更仍须刷新卡片。 */}
-            <HGCollectionSlotContent
-              hgItem={item}
-              hgIndex={index}
-              hgRenderCell={renderCell}
-              hgRenderContext={this.props}
-            />
+            {this.renderReorderContent(
+              // 调用方可能闭包引用忙碌、权限等状态；整组 props 变更仍须刷新卡片。
+              <HGCollectionSlotContent
+                hgItem={item}
+                hgIndex={index}
+                hgRenderCell={renderCell}
+                hgRenderContext={this.props}
+              />,
+              hgReorder?.hgHandleProps
+            )}
           </React.Fragment>
         </div>
       );
@@ -597,16 +631,20 @@ export default class HGCollectionView extends React.Component {
     const { items, getKey, renderCell, columnMinWidth, layout } = this.props;
     const hgAlign = this.hgCellAlign(); // 对齐只需归一化一次。
     const hgGrid = layout === "grid"; // 仅决定外层槽位的排列，不限制 Cell 类型。
-    const slots = items.map((item, index) => (
-      <div
-        key={getKey(item, index)}
-        className={hgGrid ? styles.gridSlot : styles.naturalSlot}
-        role="listitem"
-        style={{ textAlign: hgAlign }}
-      >
-        {renderCell(item, index)}
-      </div>
-    ));
+    const slots = items.map((item, index) => {
+      const hgReorder = this.hgBindReorder(index); // 网格按数组顺序插入，与列数无关。
+      return (
+        <div
+          {...hgReorder?.hgDropProps}
+          key={getKey(item, index)}
+          className={hgGrid ? styles.gridSlot : styles.naturalSlot}
+          role="listitem"
+          style={{ textAlign: hgAlign }}
+        >
+          {this.renderReorderContent(renderCell(item, index), hgReorder?.hgHandleProps)}
+        </div>
+      );
+    });
     if (hgGrid) {
       // 自定义列宽仍能在更窄的容器里收缩为一列，不撑出横向滚动条。
       const hgGridStyle =

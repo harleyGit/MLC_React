@@ -43,6 +43,25 @@
   text-align: start;
 }
 
+.navigation button[data-hg-reached="true"] {
+  background: var(--color-primary-soft);
+  color: var(--hg-color-primary-active);
+}
+
+.navigation button[aria-current="step"] {
+  border-color: var(--hg-color-primary);
+  box-shadow: inset .2rem 0 var(--hg-color-primary);
+}
+
+.stepButtons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding-block-start: .85rem;
+  border-block-start: 1px solid var(--hg-color-border);
+}
+
 .panel {
   min-width: 0;
   padding: 1rem;
@@ -56,32 +75,10 @@
 .panel :where([tabindex="-1"], input, select, textarea) { scroll-margin-block: 1rem 6rem; }
 .configTitle { padding: 0 0 .6rem; font-size: 1.06rem; font-weight: 700; }
 
-.tableScroll {
-  overflow-x: auto;
-  border: 1px solid var(--hg-color-border);
-  border-radius: .5rem;
-}
-
-.table {
-  width: 100%;
-  min-width: 30rem;
-  border-collapse: collapse;
-  text-align: start;
-  font-size: .87rem;
-}
-
-.table th, .table td {
-  min-height: 3.25rem;
-  padding: .45rem .6rem;
-  border-block-end: 1px solid var(--hg-color-border);
-  text-align: start;
-}
-
-.table thead { background: var(--color-bg-subtle); }
-.table tbody tr:last-child > * { border-block-end: 0; }
-.table tr[data-selected="true"] { background: var(--color-primary-soft); }
-.table small { display: block; color: var(--hg-color-text-secondary); font-weight: 400; }
-.table input { accent-color: var(--hg-color-primary); }
+.attributeTable { font-size: .87rem; }
+.attributeTable small { display: block; color: var(--hg-color-text-secondary); font-weight: 400; }
+.attributeTable input { accent-color: var(--hg-color-primary); }
+.attributeCell { min-width: 0; }
 
 .attributeLink {
   padding: .125rem 0;
@@ -91,6 +88,11 @@
   font-weight: 700;
   cursor: pointer;
   text-align: start;
+}
+
+.attributeLink[aria-pressed="true"] {
+  background: var(--color-primary-soft);
+  text-decoration: underline;
 }
 
 .fieldPair {

@@ -1,0 +1,21 @@
+.handle {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0;
+  border: 1px solid var(--hg-color-border);
+  border-radius: .375rem;
+  background: var(--hg-color-surface);
+  color: var(--hg-color-primary-active);
+  cursor: grab;
+  font-size: 1.25rem;
+}
+
+.handle:active { cursor: grabbing; }
+.handle:focus-visible { outline: 2px solid var(--hg-color-primary); }
+
+[data-hg-reorder-target] {
+  outline: 2px solid var(--hg-color-primary);
+  outline-offset: -2px;
+}

@@ -54,9 +54,9 @@ export const hgTemplateHelp = Object.freeze({
     example: "单位为 mAh 时，上限 50000 允许 50000 mAh，但不允许 50001 mAh。",
   },
   sortOrder: {
-    label: "排序",
-    description: "决定编译后属性的显示顺序。数字越小越靠前，留空按 0，同值按属性 ID 排序。",
-    example: "品牌设 0、电池容量设 10，品牌会显示在电池容量之前。",
+    label: "显示位置",
+    description: "选择要移到的位置，或拖动属性列表末列的把手。系统自动调整优先级，数字越大越靠前。",
+    example: "把第 3 位的「品牌」移到第 1 位，原第 1、2 位依次后移。",
   },
   displayGroup: {
     label: "买家详情分组",
