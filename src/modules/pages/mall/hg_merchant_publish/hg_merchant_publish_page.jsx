@@ -984,14 +984,22 @@ export default class HGMerchantPublishPage extends React.Component {
       hgApplyImagePreviews(this.state.hgDraft[hgField], hgImages)
     );
   };
+  /** 复用资源按实际点击顺序追加到同一主图列表；用最新草稿校验重复项和剩余名额。 */
   hgPickExistingImage = (hgURL) => {
-    if (this.state.hgImageProcessing || this.hgFlight) return;
-    const hgMedia = this.state.hgDraft.media; // 不能重复添加、不能超过已有服务端限制。
-    if (
-      hgMedia.length < hgMediaSections[0].limit &&
-      !hgPublishMedia(this.state.hgDraft).some((hgItem) => hgItem.url === hgURL)
-    )
-      this.hgDraftField("media", [...hgMedia, { key: hgURL, url: hgURL }]);
+    if (this.hgFlight) return;
+    this.setState(({ hgDraft, hgImageProcessing, hgPending }) => {
+      if (
+        hgImageProcessing || hgPending ||
+        hgDraft.media.length >= hgMediaSections[0].limit ||
+        hgPublishMedia(hgDraft).some((hgItem) => hgItem.url === hgURL)
+      ) return null;
+      return {
+        hgDraft: {
+          ...hgDraft,
+          media: [...hgDraft.media, { key: hgURL, url: hgURL }],
+        },
+      };
+    });
   };
 
   hgValidateStep = (hgStep) => {
@@ -1943,6 +1951,7 @@ export default class HGMerchantPublishPage extends React.Component {
         {hgUnused.length > 0 && (
           <details>
             <summary>复用未绑定图片（{hgUnused.length}）</summary>
+            <p className={styles.muted}>按点击「使用此图」的顺序追加到轮播主图，首张为商品主图。</p>
             <div className={styles.imageGrid}>
               {hgUnused
                 .filter((hgURL) => !hgSelected.has(hgURL))
@@ -1958,7 +1967,7 @@ export default class HGMerchantPublishPage extends React.Component {
                       type="button"
                       className={styles.secondary}
                       disabled={
-                        this.state.hgImageProcessing ||
+                        hgImageProcessing || this.state.hgBusy || !!this.state.hgPending ||
                         hgDraft.media.length >= hgMediaSections[0].limit
                       }
                       onClick={() => this.hgPickExistingImage(hgURL)}
@@ -2686,8 +2695,13 @@ export default class HGMerchantPublishPage extends React.Component {
           items={hgPublishSections.map((hgTitle, hgIndex) => {
             const hgHasIssue = hgIncomplete.has(hgIndex);
             // 可以直接跳步；只有本轮实际通过校验的配置区才显示为完成。
-            const hgStatus = hgHasIssue ? "error" : hgIndex === hgStep ? "process"
-              : hgIssues && hgIndex < hgTotal ? "finish" : "wait";
+            const hgStatus = hgHasIssue
+              ? "error"
+              : hgIndex === hgStep
+              ? "process"
+              : hgIssues && hgIndex < hgTotal
+              ? "finish"
+              : "wait";
             return {
               key: hgTitle,
               title: hgTitle,

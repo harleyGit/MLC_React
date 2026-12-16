@@ -1,5 +1,7 @@
 import React from "react";
 import HGImageCrop from "../../components/hg_image_crop/hg_image_crop.jsx";
+import { HG_IMAGE_MAX_EDGE, hgReadImageSize } from "../../components/hg_image_crop/hg_image_processing.js";
+import { hgPrepareSVGImage } from "../../components/hg_image_crop/hg_image_source_formats.js";
 import HGUpload from "../../components/hg_upload/hg_upload.jsx";
 import { hgGetMediaSceneOptions } from "../../modules/net_handle/hg_media_scene_options.jsx";
 import { hgCreateImageBatch } from "./hg_image_batch.js";
@@ -17,7 +19,7 @@ const hgSizeLabel = (hgBytes) => hgBytes < 10240 ? `${hgBytes} B` : `${Number((h
 export default class HGImagePicker extends React.Component {
   static defaultProps = {
     purpose: "", // 场景策略标识；空或未知时禁止本地选择。
-    /** 受控图片集合；缺省空数组。首项为商品主图；不会在此修改原数组。 @type {HGSelectedImage[]} */
+    /** 按展示和上传顺序排列的受控图片；缺省空数组，主图场景取首项。 @type {HGSelectedImage[]} */
     value: hgEmptyImages,
     /** 业务数量上限；缺省使用场景上限，正整数只能收紧。 @type {number|undefined} */
     maxCount: undefined,
@@ -31,7 +33,7 @@ export default class HGImagePicker extends React.Component {
     allowReplace: true, // 默认允许替换单张；复用历史图的业务可禁用替换。
     /** 服务端地址的展示映射；缺省直接展示 url，不修改业务持久化地址。 @type {((url: string) => string)|undefined} */
     getPreviewURL: undefined,
-    /** 受控集合变化回调；缺省禁用修改。 @type {((images: HGSelectedImage[]) => void)|undefined} */
+    /** 按点选顺序追加新图，替换或显式重排后返回当前顺序；缺省禁用修改。 @type {((images: HGSelectedImage[]) => void)|undefined} */
     onChange: undefined,
     /** 本地读图、编辑或移除期间的状态；缺省不通知。 @type {((busy: boolean) => void)|undefined} */
     onBusyChange: undefined,
@@ -48,10 +50,14 @@ export default class HGImagePicker extends React.Component {
     hgError: "", // 本地处理失败反馈；部分成功时不回滚其余项。
     hgNotice: "", // 低清、超出名额等非阻塞结果。
     hgPreviewURLs: new Map(), // 调用方未提供预览时，由此实例管理本地文件的临时地址。
+    /** 待确认批次：候选保留系统列表顺序，order 记录实际点选的候选下标；关闭时为 null。 @type {{items: {file: File, preview: string}[], order: number[], slots: number, skipped: number}|null} */
+    hgSelection: null,
   };
   hgRequest = null; // 可取消场景读取；用途变化时旧响应不再生效。
   hgWork = null; // 本地处理同步门闩；空表示未运行。
   hgEditor = React.createRef(); // 复用 HGImageCrop 单图编辑会话。
+  hgSelectionDialog = React.createRef(); // 原生对话框隔离候选点选与草稿操作。
+  hgCandidateURLs = []; // 本批原图的临时缩略地址，关闭选择或离页时释放。
   hgFallbackURLs = new Map(); // 快照键到 {file, url}；不回收调用方传入的地址。
 
   componentDidMount() {
@@ -61,6 +67,12 @@ export default class HGImagePicker extends React.Component {
 
   componentDidUpdate(hgPreviousProps) {
     if (hgPreviousProps.value !== this.props.value) this.hgSyncPreviews();
+    if (this.state.hgSelection && (!this.hgCanChange() ||
+        hgPreviousProps.value !== this.props.value || hgPreviousProps.purpose !== this.props.purpose ||
+        hgPreviousProps.maxCount !== this.props.maxCount ||
+        hgPreviousProps.localSourceConversion !== this.props.localSourceConversion)) {
+      this.hgCloseSelection();
+    }
     if (hgPreviousProps.purpose !== this.props.purpose || hgPreviousProps.readOnly !== this.props.readOnly) {
       this.hgCancelWork();
       this.hgRequest?.abort();
@@ -73,6 +85,7 @@ export default class HGImagePicker extends React.Component {
     this.hgRequest?.abort();
     this.hgWork?.abort();
     this.hgWork = null;
+    this.hgReleaseCandidateURLs();
     for (const hgEntry of this.hgFallbackURLs.values()) URL.revokeObjectURL(hgEntry.url);
     this.hgFallbackURLs.clear();
   }
@@ -126,6 +139,86 @@ export default class HGImagePicker extends React.Component {
 
   hgCanChange = () => !this.hgWork && !this.props.disabled && !this.props.readOnly && Boolean(this.props.onChange);
 
+  /** 系统只返回文件列表，批量导入时在页面内记录真实点选顺序。单张与替换继续直接处理。 */
+  hgOpenSelection = (hgFiles, hgReplaceKey) => {
+    if (!this.hgCanChange() || this.state.hgSelection || !hgFiles.length) return;
+    const hgPolicy = this.hgGetPolicy(); // 当前场景的候选及成品限制。
+    const hgSlots = (hgPolicy?.count ?? 0) - this.props.value.length; // 已选图片继续占用名额。
+    if (hgReplaceKey || hgFiles.length === 1 || hgSlots <= 0 || hgPolicy?.count === 1) {
+      void this.hgSelect(hgFiles, hgReplaceKey);
+      return;
+    }
+
+    const hgItems = hgFiles.slice(0, hgPolicy.count).map((hgFile) => ({ file: hgFile, preview: "" }));
+    this.setState({
+      hgSelection: { items: hgItems, order: [], slots: hgSlots, skipped: hgFiles.length - hgItems.length },
+    }, () => {
+      if (this.state.hgSelection?.items !== hgItems) return;
+      this.hgSelectionDialog.current?.showModal();
+      void this.hgLoadCandidatePreviews(hgItems, hgPolicy);
+    });
+  };
+
+  /** 先检查位图头或校验 SVG 视口，再让浏览器加载候选缩略图；无效项仍可按文件名定位。 */
+  async hgLoadCandidatePreviews(hgItems, hgPolicy) {
+    const hgURLs = this.hgCandidateURLs; // 关闭后引用失效，避免读图结束时为旧批次建立地址。
+    const hgPreviews = [];
+    for (const { file } of hgItems) {
+      let hgPreview = ""; // 只提供通过源图检查的预览；确认阶段统一反馈处理错误。
+      try {
+        const hgSource = hgValidateImageFile(file, hgPolicy);
+        let hgPreviewSource = hgSource; // 位图复用已校验的 Blob；SVG 使用已确认的视口尺寸。
+        if (hgSource.type === "image/svg+xml") hgPreviewSource = await hgPrepareSVGImage(hgSource, HG_IMAGE_MAX_EDGE);
+        else await hgReadImageSize(hgSource);
+        if (this.hgCandidateURLs !== hgURLs) return;
+        hgPreview = URL.createObjectURL(hgPreviewSource);
+        hgURLs.push(hgPreview);
+      } catch {
+        // 文件仍是候选，处理阶段统一报告校验错误以及未加入的数量。
+      }
+      if (this.hgCandidateURLs !== hgURLs) return;
+      hgPreviews.push({ file, preview: hgPreview });
+    }
+    this.setState(({ hgSelection }) => {
+      if (hgSelection?.items !== hgItems) return null;
+      return { hgSelection: { ...hgSelection, items: hgPreviews } };
+    });
+  }
+
+  /** 取消后再选会排到队尾；批量补选也只追加，保留已经点出的次序。 */
+  hgChooseCandidate = (hgIndex) => {
+    this.setState(({ hgSelection }) => {
+      if (!hgSelection) return null;
+      const { order, items, slots } = hgSelection; // 已选下标、有界候选和本次可追加数量。
+      if (order.includes(hgIndex)) {
+        return { hgSelection: { ...hgSelection, order: order.filter((hgEntry) => hgEntry !== hgIndex) } };
+      }
+      const hgAdded = hgIndex === undefined ? [...items.keys()].filter((hgEntry) => !order.includes(hgEntry)) : [hgIndex];
+      return { hgSelection: { ...hgSelection, order: [...order, ...hgAdded].slice(0, slots) } };
+    });
+  };
+
+  /** 候选缩略图和草稿预览各自拥有 URL，关闭弹窗只释放候选地址。 */
+  hgReleaseCandidateURLs() {
+    for (const hgURL of this.hgCandidateURLs) URL.revokeObjectURL(hgURL);
+    this.hgCandidateURLs = [];
+  }
+
+  hgCloseSelection = (hgEvent) => {
+    hgEvent?.preventDefault();
+    this.hgSelectionDialog.current?.close();
+    this.hgReleaseCandidateURLs();
+    this.setState({ hgSelection: null });
+  };
+
+  hgConfirmSelection = () => {
+    const hgSelection = this.state.hgSelection; // 对话框中的点选顺序是本批唯一的输入顺序。
+    if (!hgSelection?.order.length || !this.hgCanChange()) return;
+    const hgFiles = hgSelection.order.map((hgIndex) => hgSelection.items[hgIndex].file);
+    this.hgCloseSelection();
+    void this.hgSelect(hgFiles, "");
+  };
+
   /** 保证不同时解码多张；切换用途或离页会中断，并禁止迟到结果回写草稿。 */
   hgRun = async (hgAction) => {
     if (!this.hgCanChange()) return;
@@ -171,7 +264,7 @@ export default class HGImagePicker extends React.Component {
     const hgSlots = hgPolicy.count - hgCurrent.length + (hgReplace >= 0 ? 1 : 0); // 旧图和本地稿占同一业务名额。
     if (hgSlots <= 0) throw new Error(`最多选择 ${hgPolicy.count} 张图片。`);
     const hgSingle = hgPolicy.count === 1 || hgReplace >= 0;
-    const hgCandidates = hgFiles.slice(0, hgSingle ? 1 : hgSlots);
+    const hgCandidates = hgFiles.slice(0, hgSingle ? 1 : hgSlots); // 以确认后的点选顺序处理并追加。
     const hgAdded = [];
     const hgErrors = []; // 每批最多与名额同数的文件；UI 仅显示首个失败和总数。
     let hgLow = 0;
@@ -261,7 +354,9 @@ export default class HGImagePicker extends React.Component {
     const hgItem = hgImages[hgIndex];
     return (
       <div className={styles.itemFooter}>
-        {hgPolicy?.cover && hgIndex === 0 && <span className={styles.badge}>商品主图</span>}
+        {hgPolicy?.count > 1 && (
+          <span className={styles.badge}>第 {hgIndex + 1} 张{hgPolicy.cover && hgIndex === 0 && " · 商品主图"}</span>
+        )}
         {!hgDisabled && hgPolicy && (
           <div className={styles.actions}>
             {hgItem.originalFile && !hgItem.url && !hgItem.part && <button type="button" onClick={() => this.hgEditItem(hgItem)}>编辑</button>}
@@ -284,8 +379,42 @@ export default class HGImagePicker extends React.Component {
     return (
       <p className={styles.hint}>文件场景：{hgPolicy.label} · {hgPolicy.sourceMimes.map((hgMime) => hgMIMENames[hgMime]).join(" / ")}
         {" · "}原图 ≤ {hgSizeLabel(hgPolicy.sourceMax)} · {hgSize} · {this.props.value.length}/{hgPolicy.count} 张
-        {hgPolicy.sortable && " · 支持拖入文件与拖拽排序"}
+        {hgPolicy.sortable && " · 支持拖入文件，批量导入可按顺序点选，已选图片可拖拽排序"}
       </p>
+    );
+  }
+
+  renderSelection(hgPolicy) {
+    const { hgSelection } = this.state; // 无批次时不挂载对话框。
+    if (!hgSelection) return null;
+    const { items, order, slots, skipped } = hgSelection; // 候选、点击顺序、本批名额与超出候选上限的数量。
+    const hgStart = this.props.value.length; // 新图追加后的位置，从已有图片之后开始。
+    return (
+      <dialog ref={this.hgSelectionDialog} className={styles.selectionDialog} aria-label="按顺序选择图片"
+        onCancel={this.hgCloseSelection}>
+        <div className={styles.selectionContent}>
+          <p>按预览和上传的顺序点选图片，序号随点选更新。{hgPolicy?.cover && hgStart === 0 && "第 1 张为商品主图。"}</p>
+          {skipped > 0 && <p className={styles.hint}>本次有 {skipped} 张超出候选上限，可取消后重新选择。</p>}
+          <div className={styles.candidates}>
+            {items.map(({ file, preview }, hgIndex) => {
+              const hgPosition = order.indexOf(hgIndex); // -1 表示尚未选择，否则为本批次从 0 开始的顺序。
+              return (
+                <button key={hgIndex} type="button" className={styles.candidate} aria-pressed={hgPosition >= 0}
+                  disabled={hgPosition < 0 && order.length >= slots} onClick={() => this.hgChooseCandidate(hgIndex)}>
+                  {preview && <img src={preview} alt="" loading="lazy" decoding="async" />}
+                  <span>{file.name}</span>
+                  {hgPosition >= 0 && <strong>第 {hgStart + hgPosition + 1} 张</strong>}
+                </button>
+              );
+            })}
+          </div>
+          <div className={styles.actions}>
+            <button type="button" onClick={this.hgCloseSelection}>取消</button>
+            <button type="button" disabled={order.length >= Math.min(slots, items.length)} onClick={() => this.hgChooseCandidate()}>按列表顺序补选</button>
+            <button type="button" disabled={!order.length} onClick={this.hgConfirmSelection}>加入选中的 {order.length} 张</button>
+          </div>
+        </div>
+      </dialog>
     );
   }
 
@@ -306,12 +435,13 @@ export default class HGImagePicker extends React.Component {
           maxCount={hgPolicy?.count ?? 0} multiple={hgPolicy?.count > 1}
           accept={hgPolicy?.accept ?? ""} disabled={hgDisabled}
           allowDrop={Boolean(hgPolicy) && !readOnly} allowReplace={Boolean(hgPolicy) && allowReplace}
-          onFilesSelected={this.hgSelect} onRemove={this.hgRemove} onSort={hgPolicy?.sortable ? this.hgMove : undefined}
+          onFilesSelected={this.hgOpenSelection} onRemove={this.hgRemove} onSort={hgPolicy?.sortable ? this.hgMove : undefined}
           renderItemFooter={(_, hgIndex) => this.renderItemFooter(hgIndex, hgPolicy, hgDisabled)}
         />
         {hgBusy && <p role="status">正在处理图片… <button type="button" onClick={this.hgCancelWork}>取消处理</button></p>}
         {hgError && <p role="alert" className={styles.error}>{hgError}</p>}
         {hgNotice && <p role="status" className={styles.hint}>{hgNotice}</p>}
+        {this.renderSelection(hgPolicy)}
         <HGImageCrop ref={this.hgEditor} title={title} />
       </div>
     );
