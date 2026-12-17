@@ -9,6 +9,7 @@
 /*
  * @Description: 个人中心 ViewModel，集中维护左侧菜单配置与默认选中项。
  */
+import { HG_SCAN_LOCAL } from "../../personal_center/hg_scan/hg_scan_vm.js";
 
 /** 个人中心菜单 key；内容区按叶子 key 渲染，新增条目需同步补充渲染分支。 */
 export const USER_CENTER_MENU_KEYS = {
@@ -25,6 +26,7 @@ export const USER_CENTER_MENU_KEYS = {
   CONTACTS: "im_contacts", // 即时通信 → 联系人（通讯录，好友按字母分组）。
   FRIEND_REQUESTS: "im_requests", // 即时通信 → 新的朋友（好友申请接受/拒绝）。
   IM_GROUPS: "im_groups", // 即时通信 → 群组（群聊列表与群资料）。
+  SCAN: "scan", // 工具 → 扫描，进入独立本机工作台。
   SECURITY_MFA: "security_mfa", // 安全中心 → MFA 动态口令（TOTP 绑定与激活）。
   SECURITY_MFA_RECOVERY: "security_mfa_recovery", // 安全中心 → 恢复邮箱的绑定、更换及找回。
 };
@@ -73,6 +75,11 @@ export const USER_CENTER_MENU_ITEMS = [
       { key: USER_CENTER_MENU_KEYS.IM_GROUPS, label: "群组" },
     ],
   },
+  ...(HG_SCAN_LOCAL ? [{
+    key: "tools",
+    label: "工具",
+    children: [{ key: USER_CENTER_MENU_KEYS.SCAN, label: "扫描" }],
+  }] : []),
   {
     key: "security_center",
     label: "安全中心",

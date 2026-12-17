@@ -1,0 +1,14 @@
+{
+  "id": "/scan/",
+  "name": "MLC 扫描工作台",
+  "short_name": "MLC 扫描",
+  "lang": "zh-CN",
+  "start_url": "/scan/",
+  "scope": "/scan/",
+  "display": "standalone",
+  "background_color": "#102039",
+  "theme_color": "#102039",
+  "icons": [
+    { "src": "/scan/hg_scan_icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

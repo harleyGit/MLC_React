@@ -53,6 +53,11 @@ class HGUserCenterPage extends Component {
    * @param {string} key 选中的叶子节点菜单 key。
    */
   handleMenuSelect = (key) => {
+    if (key === USER_CENTER_MENU_KEYS.SCAN) {
+      // 进入独立 HTML 入口，同一地址也用于离线启动。
+      window.location.assign(ROUTE_PATH.SCAN);
+      return;
+    }
     if (key === this.getSelectedKey()) return;
     this.props.navigate(hgBuildSubMenuUrl(ROUTE_PATH.USER_CENTER, key));
   };
@@ -131,6 +136,9 @@ class HGUserCenterPage extends Component {
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.IM_GROUPS) {
       return <HGImContactsPage hgInitialFilter="groups" pageNavigator={this.props.pageNavigator} />;
+    }
+    if (selectedKey === USER_CENTER_MENU_KEYS.SCAN) {
+      return <a href={ROUTE_PATH.SCAN}>打开扫描工作台</a>;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.SECURITY_MFA) {
       return <HGSecurityCenterPage hgRecoveryUrl={hgBuildSubMenuUrl(ROUTE_PATH.USER_CENTER, USER_CENTER_MENU_KEYS.SECURITY_MFA_RECOVERY)} />;

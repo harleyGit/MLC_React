@@ -10,14 +10,32 @@
  */
 import react from "@vitejs/plugin-react-swc";
 import { defineConfig } from "vite";
+import { fileURLToPath } from "node:url";
 import domainDetectMiddleware, { domainDetectProxy } from "./proxy_until.js";
 import hgWalletDevPlugin from "./hg_wallet_dev.js";
+import hgScanBuild from "./hg_scan_build.js";
 
 // https://vite.dev/config/
 export default defineConfig({
   // BrowserRouter 使用站点根路径；深层网址直达时资源也必须从根路径加载。
   base: "/",
-  plugins: [react(), domainDetectMiddleware(), hgWalletDevPlugin()],
+  plugins: [react(), domainDetectMiddleware(), hgWalletDevPlugin(), hgScanBuild()],
+  build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        scan: fileURLToPath(new URL("./scan/index.html", import.meta.url)),
+      },
+    },
+  },
+  worker: {
+    rollupOptions: {
+      output: {
+        // 新建 Worker 从脚本 URL 选择 SW；扫描脚本必须在 /scan/ 控制范围内。
+        entryFileNames: ({ name }) => name === "hg_scan_vision" ? "scan/assets/[name]-[hash].js" : "assets/[name]-[hash].js",
+      },
+    },
+  },
   server: {
     host: "0.0.0.0",
     port: 5174,
