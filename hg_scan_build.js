@@ -118,11 +118,17 @@ export default function hgScanBuild() {
         tiff: enabled && config.env.VITE_SCAN_CODEC_TIFF === "true",
       };
     },
-    transformIndexHtml(html, { path }) {
-      if (path !== "/scan/index.html") return;
-      const content = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; " +
-        "worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
-      return [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content }, injectTo: "head-prepend" }];
+    transformIndexHtml: {
+      order: "post",
+      handler(html, { path, server }) {
+        if (path !== "/scan/index.html") return;
+        // 等 Vite 注入 React Fast Refresh，再只放行这段开发脚本的哈希。
+        const hgRefresh = server && html.match(/<script type="module">(\s*import \{ injectIntoGlobalHook \} from "\/@react-refresh";[\s\S]*?)<\/script>/)?.[1];
+        const hgScripts = hgRefresh ? `'self' 'sha256-${createHash("sha256").update(hgRefresh).digest("base64")}'` : "'self'";
+        const content = `default-src 'self'; script-src ${hgScripts}; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; ` +
+          "worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'";
+        return [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content }, injectTo: "head-prepend" }];
+      },
     },
     generateBundle: {
       order: "post",
