@@ -1,3 +1,4 @@
+import { hgIsCustomValueMode, hgValuePolicyPayload } from "../../../../components/hg_commerce_value_policy/hg_commerce_value_policy.js";
 import { hgIsAttributeEnum } from "../hg_commerce_attribute_form.js";
 
 // 每一类的首项是服务端编译的默认控件；销售规格另外使用多选作为默认。
@@ -151,11 +152,6 @@ export function hgTemplateBindingPayload(hgModel) {
       ) {
         throw hgIssue("min", `「${hgName}」的数值下限不能大于上限。`);
       }
-      if (hgNumbers.minValues > (hgNumbers.maxValues || 1)) {
-        throw hgIssue("minValues",
-          `「${hgName}」的最少选项不能超过最多选项；上限留空或填 0 时按 1 项处理。`
-        );
-      }
       const hgPolicy = hgUse.hgEnum === false ? "all" : hgRow.optionPolicy; // 非枚举不发送标准值白名单。
       const hgOptionIDs =
         hgPolicy === "whitelist" ? hgTemplateLines(hgRow.hgOptionsText) : null; // 未采用白名单不发送选项 ID。
@@ -164,8 +160,22 @@ export function hgTemplateBindingPayload(hgModel) {
       const hgCustom =
         hgUse.hgEnum !== false &&
         hgRow.hgDataType !== "reference" &&
+        !hgRow.valuePolicy &&
         Boolean(hgRow.allowCustom); // 标准引用不允许自定义。
-      if (hgUse.hgEnum && hgPolicy === "none" && !hgCustom) {
+      const hgValues = hgValuePolicyPayload(hgRow.valuePolicy); // 不发送控件中的临时数字文本。
+      const hgAllowsCustom = hgIsCustomValueMode(hgValues?.mode);
+      if (hgAllowsCustom && (
+        !Number.isInteger(hgValues.customLabelMaxLength ?? 32) ||
+        (hgValues.customLabelMaxLength ?? 32) < 1 || hgValues.customLabelMaxLength > 64 ||
+        !Number.isInteger(hgValues.maxPublishValues ?? 20) ||
+        (hgValues.maxPublishValues ?? 20) < 1 || hgValues.maxPublishValues > 20
+      )) throw hgIssue("valuePolicy", `「${hgName}」的名称长度和可选值上限必须是有效整数。`);
+      const hgConfiguredLimit = hgAllowsCustom && hgUse.hgMulti ? hgValues.maxPublishValues || 20 : 1;
+      if (hgNumbers.minValues > Math.min(hgNumbers.maxValues || hgConfiguredLimit, hgAllowsCustom ? hgValues.maxPublishValues || 20 : 20)) {
+        throw hgIssue("minValues", `「${hgName}」的最少选项不能超过该属性的取值上限。`);
+      }
+      if (hgUse.hgEnum && hgPolicy === "none" &&
+          (!hgCustom && (!hgAllowsCustom || hgValues.mode === "standard_alias" || hgValues.mappingRequired || hgValues.allowOther))) {
         throw hgIssue("optionPolicy",
           `「${hgName}」需要至少一种可用选项：请启用标准值，或在允许的枚举类型上开启自定义。`
         );
@@ -215,6 +225,7 @@ export function hgTemplateBindingPayload(hgModel) {
           inputType: hgRow.inputType || "",
           required: Boolean(hgRow.required),
           allowCustom: hgCustom,
+          ...(hgValues ? { valuePolicy: hgValues } : {}),
           filterable: Boolean(hgRow.filterable),
           searchable: Boolean(hgRow.searchable),
           hiddenInDetail: Boolean(hgRow.hiddenInDetail),

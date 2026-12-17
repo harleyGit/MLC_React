@@ -1,5 +1,5 @@
 import { hgYuanToCent } from "./hg_commerce_amount.js";
-import { hgActivePublishAttributes, hgPublishingDefinitions, hgEmptyPrivateSpecs } from "./hg_commerce_publish_attributes.js";
+import { hgActivePublishAttributes, hgPublishingDefinitions, hgEmptyPrivateSpecs, hgPublishValueChoices, hgPublishValueLimit } from "./hg_commerce_publish_attributes.js";
 import { hgGenerateSkuCombinations, hgSkuKey, hgSpecValueKey } from "../../../components/hg_sku_generator/hg_sku_generator.js";
 
 export { hgSkuKey };
@@ -11,8 +11,8 @@ export const hgDefaultSkuFields = Object.freeze({ price: "99.00", groupPrice: ""
 
 /** 值 ID 转回可读标签，不能用显示文本代替标准枚举 ID 提交。 */
 export function hgAttributeLabel(hgDefinition, hgValue) {
-  return hgDefinition?.options?.find((hgOption) => hgOption.id === hgValue)?.label
-    ?? hgDefinition?.hgPrivateValues?.find((hgOption) => hgOption.id === hgValue)?.label
+  return hgDefinition?.hgPrivateValues?.find((hgOption) => hgOption.id === hgValue)?.label
+    ?? hgDefinition?.options?.find((hgOption) => hgOption.id === hgValue)?.label
     ?? (hgValue.startsWith("custom:") ? hgValue.slice(7) : hgValue === "true" ? "是" : hgValue === "false" ? "否" : hgValue);
 }
 
@@ -30,8 +30,8 @@ export function hgBuildSkuMatrix(hgDefinitions, hgSelections, hgLimits = {}) {
     [...new Map(hgSelections[attributeId].map((hgValue) => [hgSpecValueKey(hgValue), hgValue])).values()]);
   const hgTooFew = hgDimensions.find((hgItem, hgIndex) => hgOptions[hgIndex].length < (hgItem.minValues || 0));
   if (hgTooFew) return { rows: [], problem: `${hgTooFew.name}至少选择 ${hgTooFew.minValues} 项` };
-  const hgTooMany = hgDimensions.find((hgItem, hgIndex) => hgItem.maxValues && hgOptions[hgIndex].length > hgItem.maxValues);
-  if (hgTooMany) return { rows: [], problem: `${hgTooMany.name}最多选择 ${hgTooMany.maxValues} 项` };
+  const hgTooMany = hgDimensions.find((hgItem, hgIndex) => (hgItem.maxValues || hgItem.valuePolicy) && hgOptions[hgIndex].length > hgPublishValueLimit(hgItem));
+  if (hgTooMany) return { rows: [], problem: `${hgTooMany.name}最多选择 ${hgPublishValueLimit(hgTooMany)} 项` };
   const { hgTotal, hgCombinations } = hgGenerateSkuCombinations(hgDimensions.map(
     ({ attributeId }, hgIndex) => ({ attributeId, values: hgOptions[hgIndex] })
   ), hgCombinationLimit);
@@ -53,14 +53,21 @@ export function hgPreviewSkuOptions(hgFields, hgRows, hgMakeOffer, hgSpecImage) 
       values: Object.fromEntries(hgRow.pairs.map(({ attributeId, valueId }) => [attributeId, valueId])),
     };
   });
-  const dimensions = hgFields.filter(({ attributeId }) => hgUsed.get(attributeId)?.size).map((hgField) => ({
-    attributeId: hgField.attributeId, name: hgField.name, skuDisplayStyle: hgField.skuDisplayStyle,
-    values: [...hgUsed.get(hgField.attributeId)].map((id) => ({
-      id, label: hgAttributeLabel(hgField, id),
-      hex: hgField.options?.find((hgOption) => hgOption.id === id)?.hex,
-      imageURL: hgSpecImage?.({ attributeId: hgField.attributeId, valueId: id }),
-    })),
-  }));
+  const dimensions = hgFields.filter(({ attributeId }) => hgUsed.get(attributeId)?.size).map((hgField) => {
+    const hgChoices = new Map(hgPublishValueChoices(hgField).map((hgValue) => [hgValue.id, hgValue])); // 同一 ID 优先使用商品展示名。
+    return {
+      attributeId: hgField.attributeId, name: hgField.name, skuDisplayStyle: hgField.skuDisplayStyle,
+      values: [...hgUsed.get(hgField.attributeId)].map((id) => {
+        const hgValue = hgChoices.get(id);
+        return {
+          id, label: hgValue?.label ?? hgAttributeLabel(hgField, id),
+          hex: hgValue?.hex,
+          standardLabel: hgField.options?.find((hgStandard) => hgStandard.id === hgValue?.canonicalOptionId)?.label,
+          imageURL: hgSpecImage?.({ attributeId: hgField.attributeId, valueId: id }),
+        };
+      }),
+    };
+  });
   return { dimensions, skus };
 }
 

@@ -1,6 +1,10 @@
 import React from "react";
+import HGDropdownSelector from "../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import { hgUnitDimensions } from "./hg_commerce_attribute_form.js";
-import { hgPublishAttributeControls } from "./hg_commerce_publish_attributes.js";
+import {
+  hgAllowsCustomValue, hgCustomLabelLimit, hgMappingChoices, hgNeedsStandardValue,
+  hgPublishAttributeControls, hgPublishValueChoices, hgPublishValueLimit,
+} from "./hg_commerce_publish_attributes.js";
 import styles from "./hg_commerce_studio.module.css";
 
 /** 同一套已编译字段控件供商家发布与运维试填。表单值始终由调用方按属性 ID 持有。 */
@@ -9,6 +13,9 @@ export default class HGCommerceAttributeField extends React.PureComponent {
     hgValues: [], // 有序选项 ID 或协议原始值；空数组未填。
     hgMedia: [], // 已选择的商品图片，key 为当前商品表单引用。
     hgCustom: "", // 尚未添加的自定义文本。
+    hgCustomMapping: "", // 尚未添加的自定义值所选标准项，空表示不归类。
+    hgOnCustomMapping: undefined, // 由商家或模板试填保存归类值。
+    hgDisabled: false, // 提交期间关闭下拉并阻止继续编辑。
     hgPreferredUnit: "", // 数值为空时暂存的计量单位。
   };
 
@@ -18,25 +25,40 @@ export default class HGCommerceAttributeField extends React.PureComponent {
   };
 
   renderCustom(hgMulti) {
-    const { hgDefinition, hgCustom, hgOnCustomInput, hgOnAddCustom } =
+    const { hgDefinition, hgCustom, hgOnCustomInput, hgOnAddCustom, hgCustomMapping, hgOnCustomMapping, hgDisabled } =
       this.props;
-    if (!hgDefinition.allowCustom || !hgOnAddCustom) return null;
+    if (!hgAllowsCustomValue(hgDefinition) || !hgOnAddCustom) return null;
+    const hgPolicy = hgDefinition.valuePolicy; // 历史纯文本字段不在新增区域要求归类。
+    const hgAlias = hgPolicy?.mode === "standard_alias";
+    const hgMapping = hgPolicy ? hgMappingChoices(hgDefinition) : [];
+    const hgRequired = hgNeedsStandardValue(hgDefinition);
+    const hgId = `hg-spec-mapping-${hgDefinition.attributeId}`; // 本表单同属性只渲染一个新增入口。
+    const hgEmptyLabel = hgRequired ? "请选择标准值" : "不映射标准值";
     return (
       <div className={styles.row}>
         <label className={styles.field}>
-          自定义{hgDefinition.name}
+          {hgAlias ? `${hgDefinition.name}展示别名` : `自定义${hgDefinition.name}`}
           <input
-            maxLength={Math.min(hgDefinition.maxLength || 64, 64)}
             value={hgCustom}
             onChange={(hgEvent) => hgOnCustomInput(hgEvent.target.value)}
+            maxLength={hgCustomLabelLimit(hgDefinition) * 2}
           />
         </label>
+        {!!hgMapping.length && (
+          <div className={styles.field}>
+            <label htmlFor={hgId}>归入标准值{hgRequired ? " *" : ""}</label>
+            <HGDropdownSelector id={hgId} value={hgCustomMapping} placeholder={hgEmptyLabel}
+              options={hgRequired ? hgMapping : [{ value: "", label: hgEmptyLabel }, ...hgMapping]}
+              disabled={hgDisabled} onChange={hgOnCustomMapping} />
+          </div>
+        )}
         <button
           type="button"
           className={styles.secondary}
+          disabled={hgDisabled || !hgCustom.trim() || (hgRequired && !hgCustomMapping)}
           onClick={hgOnAddCustom}
         >
-          {hgMulti ? "添加" : "使用自定义值"}
+          {hgAlias ? "保存别名" : hgMulti ? "添加自定义值" : "使用自定义值"}
         </button>
       </div>
     );
@@ -46,8 +68,7 @@ export default class HGCommerceAttributeField extends React.PureComponent {
     const { hgDefinition, hgValues, hgOnToggle, hgPrivateControls } =
       this.props;
     const hgOptions = [
-      ...(hgDefinition.options || []),
-      ...(hgDefinition.hgPrivateValues || []),
+      ...hgPublishValueChoices(hgDefinition),
       ...hgValues
         .filter((hgValue) => hgValue.startsWith("custom:"))
         .map((id) => ({ id, label: id.slice(7) })),
@@ -82,20 +103,20 @@ export default class HGCommerceAttributeField extends React.PureComponent {
         {this.renderCustom(true)}
         {hgPrivateControls}
         <small className={styles.muted}>
-          已选 {hgValues.length}/{hgDefinition.maxValues || 1}
+          已选 {hgValues.length}/{hgPublishValueLimit(hgDefinition)}
         </small>
       </fieldset>
     );
   }
 
   renderMeasurement(hgValue) {
-    const { hgDefinition, hgPreferredUnit, hgOnPreferredUnit, hgOnChange } =
+    const { hgDefinition, hgPreferredUnit, hgOnPreferredUnit, hgOnChange, hgDisabled } =
       this.props;
     const [hgNumber, hgSavedUnit] = hgValue.split(" "); // 服务端使用「数值 单位」协议。
-    const hgUnit = hgSavedUnit || hgPreferredUnit || hgDefinition.unit;
-    const hgUnits = hgUnitDimensions[hgDefinition.unitDimension]?.units || [
-      hgUnit,
-    ];
+    const hgAllowedUnits = hgDefinition.valuePolicy?.allowedUnits; // 没有白名单则沿用量纲字典。
+    const hgUnits = hgAllowedUnits?.length ? hgAllowedUnits : hgUnitDimensions[hgDefinition.unitDimension]?.units || [hgDefinition.unit];
+    const hgUnit = hgSavedUnit || (hgUnits.includes(hgPreferredUnit) ? hgPreferredUnit : hgDefinition.unit);
+    const hgChoices = hgUnits.includes(hgUnit) ? hgUnits : [hgUnit, ...hgUnits]; // 旧已填值保留，供升级后主动更正。
     return (
       <div className={styles.row}>
         <input
@@ -110,19 +131,17 @@ export default class HGCommerceAttributeField extends React.PureComponent {
             )
           }
         />
-        <select
-          aria-label={`${hgDefinition.name}单位`}
-          value={hgUnit}
-          onChange={(hgEvent) => {
-            const hgNext = hgEvent.target.value;
-            hgOnPreferredUnit(hgNext);
-            if (hgNumber) hgOnChange([`${hgNumber} ${hgNext}`]);
-          }}
-        >
-          {hgUnits.map((hgItem) => (
-            <option key={hgItem}>{hgItem}</option>
-          ))}
-        </select>
+        <div className={styles.field}>
+          <label htmlFor={`hg-attribute-unit-${hgDefinition.attributeId}`}>{hgDefinition.name}单位</label>
+          <HGDropdownSelector id={`hg-attribute-unit-${hgDefinition.attributeId}`}
+            value={hgUnit} options={hgChoices.map((value) => ({ value, label: hgUnits.includes(value) ? value : `${value}（请重新选择）` }))}
+            disabled={hgDisabled}
+            onChange={(hgNext) => {
+              if (!hgUnits.includes(hgNext)) return;
+              hgOnPreferredUnit(hgNext);
+              if (hgNumber) hgOnChange([`${hgNumber} ${hgNext}`]);
+            }} />
+        </div>
       </div>
     );
   }
@@ -131,7 +150,6 @@ export default class HGCommerceAttributeField extends React.PureComponent {
     const { hgDefinition, hgMedia } = this.props;
     const {
       inputType,
-      options = [],
       maxLength,
       min,
       max,
@@ -150,7 +168,7 @@ export default class HGCommerceAttributeField extends React.PureComponent {
               label: `商品图 ${hgIndex + 1}`,
             }))
           : [
-              ...options,
+              ...hgPublishValueChoices(hgDefinition),
               ...(hgValue.startsWith("custom:")
                 ? [{ id: hgValue, label: hgValue.slice(7) }]
                 : []),
@@ -193,7 +211,7 @@ export default class HGCommerceAttributeField extends React.PureComponent {
   }
 
   render() {
-    const { hgDefinition, hgValues, hgRenderMedia } = this.props;
+    const { hgDefinition, hgValues, hgRenderMedia, hgOnChange, hgPrivateControls, hgDisabled } = this.props;
     const { name, required, inputType, unit, attributeId } = hgDefinition;
     const hgTitle = `${name}${required ? " *" : ""}${
       unit ? `（${unit}）` : ""
@@ -222,6 +240,13 @@ export default class HGCommerceAttributeField extends React.PureComponent {
             {hgTitle}
             {hgRenderMedia(hgValue)}
           </div>
+        ) : inputType === "select" && hgDefinition.valuePolicy ? (
+          <div className={styles.field}>
+            <label htmlFor={`hg-attribute-option-${attributeId}`}>{hgTitle}</label>
+            <HGDropdownSelector id={`hg-attribute-option-${attributeId}`} value={hgValue}
+              options={[{ value: "", label: "请选择" }, ...hgPublishValueChoices(hgDefinition).map(({ id, label }) => ({ value: id, label }))]}
+              disabled={hgDisabled} onChange={(hgNext) => hgOnChange(hgNext ? [hgNext] : [])} />
+          </div>
         ) : (
           <label className={styles.field}>
             {hgTitle}
@@ -232,6 +257,7 @@ export default class HGCommerceAttributeField extends React.PureComponent {
           </label>
         )}
         {inputType === "select" && this.renderCustom(false)}
+        {inputType === "select" && hgPrivateControls}
       </div>
     );
   }

@@ -411,6 +411,7 @@ function hgSkuTemplateShape(hgAttribute) {
     minValues,
     conditions,
     allowCustom,
+    valuePolicy,
   } = hgAttribute;
   return {
     kind,
@@ -420,5 +421,6 @@ function hgSkuTemplateShape(hgAttribute) {
     minValues,
     conditions,
     allowCustom,
+    valuePolicy,
   };
 }

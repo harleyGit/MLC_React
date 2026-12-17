@@ -2,7 +2,7 @@ import React from "react";
 import HGCommerceAttributeField from "../hg_commerce_attribute_field.jsx";
 import { hgCentToYuan } from "../hg_commerce_amount.js";
 import {
-  hgActivePublishAttributes, hgEmptyPrivateSpecs, hgMakePrivateDimension, hgPrivateSpecID, hgPublishAttributeKinds, hgPublishCustomValue,
+  hgActivePublishAttributes, hgAddPublishValue, hgEmptyPrivateSpecs, hgMakePrivateDimension, hgMigratePrivateSpecs, hgPublishAttributeKinds,
   hgPublishingDefinitions, hgTogglePublishValue, hgUpgradePublishSelections,
 } from "../hg_commerce_publish_attributes.js";
 import { hgBuildSkuMatrix, hgMatchedSKU, hgPreviewSkuOptions, hgSelectedSKULabel, hgSkuFormAmounts, hgTemplateDefaults } from "../hg_commerce_sku.js";
@@ -21,6 +21,7 @@ export default class HGCommerceTemplatePreview extends React.PureComponent {
     hgPrivate: hgEmptyPrivateSpecs(), // 预览中产生的私有值，不提交或共享。
     hgDimensionName: "", // 临时输入的商品专属规格名称。
     hgCustom: {}, // 尚未添加的自定义文本。
+    hgMappings: {}, // 尚未添加值的标准归类，按属性 ID 保存。
     hgUnits: {}, // 未输入计量数值时的单位选择。
     hgEdits: {}, // SKU 组合键到模拟价格、库存及排除状态。
     hgBuyer: {}, // 买家独立选择，不反向改变商家试填。
@@ -32,14 +33,11 @@ export default class HGCommerceTemplatePreview extends React.PureComponent {
     if (hgPrevious.hgTemplate === this.props.hgTemplate) return;
     const hgNext = this.props.hgTemplate;
     this.setState(({ hgSelections, hgPrivate }) => {
-      const hgDimensions = hgNext.allowCustomDimension && !hgNext.disableSaleDimensions ? hgPrivate.dimensions : [];
-      const hgRetained = new Set([...hgNext.attributes.filter(({ kind, allowCustom }) => kind === "sale" && allowCustom), ...hgDimensions]
-        .map(({ attributeId }) => attributeId));
-      const hgNextPrivate = { dimensions: hgDimensions, values: hgPrivate.values.filter(({ attributeId }) => hgRetained.has(attributeId)) };
+      const hgNextPrivate = hgMigratePrivateSpecs(hgNext, hgPrivate);
       const hgMigrated = hgUpgradePublishSelections(hgSelections, hgPublishingDefinitions(hgNext, hgNextPrivate));
       const hgDefaults = hgTemplateDefaults(hgNext);
       for (const hgID of Object.keys(hgDefaults)) if (!Object.hasOwn(hgSelections, hgID)) hgMigrated[hgID] = hgDefaults[hgID];
-      return { hgPrivate: hgNextPrivate, hgSelections: hgMigrated, hgPage: 0, hgBuyer: {} };
+      return { hgPrivate: hgNextPrivate, hgSelections: hgMigrated, hgMappings: {}, hgPage: 0, hgBuyer: {} };
     });
   }
 
@@ -53,28 +51,30 @@ export default class HGCommerceTemplatePreview extends React.PureComponent {
     } catch (hgError) { this.setState({ hgError: hgError.message }); }
   };
 
+  /** 与真实商家使用同一组实例和归类校验；结果仅进入试填面板。 */
   hgAddCustom = (hgField) => {
     const hgID = hgField.attributeId, hgCurrent = this.state.hgSelections[hgID] || [];
     try {
-      const hgLabel = hgPublishCustomValue(hgField, hgCurrent, this.state.hgCustom[hgID] || "");
-      if (!hgLabel) return;
-      if (hgField.kind === "sale") {
-        const hgIDValue = hgPrivateSpecID("cv_");
-        this.setState(({ hgPrivate }) => ({ hgPrivate: { ...hgPrivate, values: [...hgPrivate.values, { attributeId: hgID, id: hgIDValue, label: hgLabel }] } }));
-        this.hgSelect(hgID, [...hgCurrent, hgIDValue]);
-      } else {
-        this.hgSelect(hgID, [...(hgField.inputType === "select" ? [] : hgCurrent), `custom:${hgLabel}`]);
-      }
-      this.setState(({ hgCustom }) => ({ hgCustom: { ...hgCustom, [hgID]: "" } }));
+      const hgNew = hgAddPublishValue(hgField, hgCurrent, this.state.hgCustom[hgID] || "", this.state.hgMappings[hgID]);
+      if (!hgNew) return;
+      this.setState(({ hgPrivate, hgSelections, hgCustom, hgMappings }) => ({
+        hgPrivate: hgNew.hgSpec ? { ...hgPrivate, values: [...hgPrivate.values, hgNew.hgSpec] } : hgPrivate,
+        hgSelections: { ...hgSelections, [hgID]: hgNew.hgValues },
+        hgCustom: { ...hgCustom, [hgID]: "" },
+        hgMappings: { ...hgMappings, [hgID]: "" },
+        hgPage: 0, hgBuyer: {}, hgError: "",
+      }));
     } catch (hgError) { this.setState({ hgError: hgError.message }); }
   };
 
   renderField(hgField) {
     const hgID = hgField.attributeId;
-    const { hgSelections, hgCustom, hgUnits } = this.state;
+    const { hgSelections, hgCustom, hgUnits, hgMappings } = this.state;
     return <HGCommerceAttributeField key={hgID} hgDefinition={hgField} hgValues={hgSelections[hgID]} hgCustom={hgCustom[hgID]} hgPreferredUnit={hgUnits[hgID]}
       hgOnChange={(hgValues) => this.hgSelect(hgID, hgValues)} hgOnToggle={(hgValue) => this.hgToggle(hgField, hgValue)}
       hgOnCustomInput={(hgValue) => this.setState(({ hgCustom }) => ({ hgCustom: { ...hgCustom, [hgID]: hgValue } }))}
+      hgCustomMapping={hgMappings[hgID]}
+      hgOnCustomMapping={(hgValue) => this.setState(({ hgMappings }) => ({ hgMappings: { ...hgMappings, [hgID]: hgValue } }))}
       hgOnAddCustom={() => this.hgAddCustom(hgField)}
       hgOnPreferredUnit={(hgUnit) => this.setState(({ hgUnits }) => ({ hgUnits: { ...hgUnits, [hgID]: hgUnit } }))} />;
   }

@@ -1,4 +1,6 @@
 import React from "react";
+import HGCommerceValuePolicy from "../../../../components/hg_commerce_value_policy/hg_commerce_value_policy.jsx";
+import { hgLibraryValueModes } from "../../../../components/hg_commerce_value_policy/hg_commerce_value_policy.js";
 import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import {
   hgAttributePayload,
@@ -125,6 +127,7 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
       defaultUnit: hgMeasurement ? "mm" : "",
       options: [],
       defaultValues: [],
+      valuePolicy: undefined,
       skuCapable: hgIsAttributeEnum(hgDataType) && hgDraft.skuCapable,
       filterCapable: hgDataType !== "media",
     });
@@ -314,6 +317,7 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
                       unitDimension: e.target.value,
                       defaultUnit: hgUnitDimensions[e.target.value].units[0],
                       defaultValues: [],
+                      valuePolicy: hgDraft.valuePolicy ? { mode: hgDraft.valuePolicy.mode } : undefined,
                     })
                   }
                 >
@@ -454,6 +458,25 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
     );
   }
 
+  /** 公共属性定义模式和能力，类目再决定是否及如何开放给商家。 */
+  renderValuePolicy(hgDraft, hgSaving) {
+    return (
+      <section className={`${styles.box} ${styles.stack}`}>
+        <h2>属性取值</h2>
+        <HGCommerceValuePolicy
+          hgId="hg-library-value-policy"
+          hgPolicy={hgDraft.valuePolicy}
+          hgModes={hgLibraryValueModes(hgDraft.dataType)}
+          hgUnits={hgUnitDimensions[hgDraft.unitDimension]?.units}
+          hgDefaultLabel={hgDraft.valuePolicy ? "" : "沿用字典原有规则"}
+          hgStyles={styles}
+          hgDisabled={hgSaving}
+          hgOnChange={(valuePolicy) => this.hgPatch({ valuePolicy })}
+        />
+      </section>
+    );
+  }
+
   renderForm() {
     const { hgDraft, hgSaving } = this.state; // 最新输入与服务端写入状态。
     if (!hgDraft) return null;
@@ -470,6 +493,7 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
             <div className={styles.stack}>
               {this.renderDefinition(hgDraft)}
               {this.renderCapabilities(hgDraft)}
+              {this.renderValuePolicy(hgDraft, hgSaving)}
               {this.renderDefaults(hgDraft)}
             </div>
             {this.renderPreview(hgDraft)}

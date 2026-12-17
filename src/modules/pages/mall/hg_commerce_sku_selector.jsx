@@ -37,7 +37,8 @@ export default class HGCommerceSKUSelector extends React.Component {
         <div className={styles.row}>{hgDimension.values.map((hgOption) => {
           const hgStatus = hgSKUValueState(hgOptions, hgSelection, hgDimension.attributeId, hgOption.id); // 根据当前选择验证该候选的可购买组合。
           const hgSelected = hgStatus === "selected";
-          return <button type="button" className={styles.chip} key={hgOption.id} aria-pressed={hgSelected} disabled={!hgOnChange || !!hgStateLabels[hgStatus]} onClick={() => {
+          return <button type="button" className={styles.chip} key={hgOption.id} aria-pressed={hgSelected} disabled={!hgOnChange || !!hgStateLabels[hgStatus]}
+            title={hgOption.standardLabel ? `标准归类：${hgOption.standardLabel}` : undefined} onClick={() => {
             const hgNext = { ...hgSelection }; // 点选已选项取消单维度，便于切换稀疏组合。
             if (hgSelected) delete hgNext[hgDimension.attributeId];
             hgOnChange?.(hgSelected ? hgNext : { ...hgNext, [hgDimension.attributeId]: hgOption.id });

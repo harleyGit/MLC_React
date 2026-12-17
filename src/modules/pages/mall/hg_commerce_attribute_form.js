@@ -1,3 +1,5 @@
+import { hgValuePolicyPayload } from "../../../components/hg_commerce_value_policy/hg_commerce_value_policy.js";
+
 /** 属性数据库语义类型，不等同于类目表单控件或属性角色。 */
 export const hgAttributeTypeLabels = Object.freeze({
   string: "文本", integer: "整数", decimal: "小数", boolean: "布尔值", enum: "枚举",
@@ -29,6 +31,7 @@ export function hgIsAttributeEnum(hgType) { return hgType === "enum" || hgType =
 export function hgAttributePayload(hgDraft) {
   const hgEnum = hgIsAttributeEnum(hgDraft.dataType); // 只有可枚举类型可维护标准值。
   const hgMeasurement = hgDraft.dataType === "measurement"; // 仅计量提交量纲字段。
+  const hgValuePolicy = hgValuePolicyPayload(hgDraft.valuePolicy); // 省略则保留字典的历史取值行为。
   return {
     ...(hgDraft.attributeId ? { attributeId: hgDraft.attributeId, version: hgDraft.version } : {}),
     code: hgDraft.code.trim(), name: hgDraft.name.trim(), groupCode: hgDraft.groupCode, dataType: hgDraft.dataType,
@@ -36,6 +39,7 @@ export function hgAttributePayload(hgDraft) {
     description: hgDraft.description.trim(), enabled: hgDraft.enabled,
     skuCapable: hgEnum && hgDraft.skuCapable === true,
     filterCapable: hgDraft.dataType !== "media" && hgDraft.filterCapable !== false,
+    ...(hgValuePolicy ? { valuePolicy: hgValuePolicy } : {}),
     defaultValues: hgDraft.defaultValues.map((hgValue) => hgValue.trim()).filter(Boolean),
     options: hgEnum ? hgDraft.options.map(({ id, label, hex, enabled }) => ({ id: id.trim(), label: label.trim(), hex: hex.trim(), enabled })) : [],
   };

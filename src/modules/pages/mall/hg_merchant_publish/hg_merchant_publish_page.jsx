@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import HGIconPage from "../../../../components/hg_icon/hg_icon_page";
 import HGImageChoiceTile from "../../../../components/hg_image_choice_tile/hg_image_choice_tile.jsx";
 import HGSKUCodeInput from "../../../../components/hg_sku_generator/hg_sku_code_input.jsx";
@@ -16,13 +17,17 @@ import HGCommerceOfferEditor from "../hg_commerce_offer_editor.jsx";
 import { hgCommerceImageSource } from "../hg_commerce_product_content/hg_product_image_source.js";
 import {
   hgActivePublishAttributes,
+  hgAddPublishValue,
+  hgCustomLabelLimit,
   hgEmptyPrivateSpecs,
   hgMakePrivateDimension,
-  hgPrivateSpecID,
+  hgMappingChoices,
+  hgMigratePrivateSpecs,
+  hgNeedsStandardValue,
   hgPublishAttributeControls,
   hgPublishAttributeKinds,
-  hgPublishCustomValue,
   hgPublishingDefinitions,
+  hgSpecValueProblem,
   hgTogglePublishValue,
   hgUpgradePublishSelections,
 } from "../hg_commerce_publish_attributes.js";
@@ -111,6 +116,7 @@ export default class HGMerchantPublishPage extends React.Component {
     hgDraft: hgNewPublishDraft(), // 单个商品编辑快照。
     hgBatch: { ...hgNewBatch }, // 未手调的新 SKU 默认价格、拼单价和库存。
     hgCustom: {}, // 每个允许自定义的属性尚未添加的文本，键为属性 ID。
+    hgCustomMapping: {}, // 每个尚未添加的值显式选中的标准 ID；空表示未选。
     hgDimensionName: "", // 尚未新建的商品专属规格名称。
     hgMeasureUnits: {}, // 未输入数值时用户选择的单位；已有实际值直接从快照恢复。
     hgPlans: [], // 已启用的本店会员权益方案列表；实物不使用。
@@ -175,6 +181,8 @@ export default class HGMerchantPublishPage extends React.Component {
         hgSaved: null,
         hgPending: null,
         hgDraft: hgNewPublishDraft(),
+        hgCustom: {},
+        hgCustomMapping: {},
         hgBatch: { ...hgNewBatch },
         hgVersion: 0,
         hgStep: 0,
@@ -666,32 +674,7 @@ export default class HGMerchantPublishPage extends React.Component {
   hgApplyTemplateUpgrade = () => {
     const { hgLatestTemplate, hgDraft } = this.state; // 由用户点击明确选择升级。
     if (!hgLatestTemplate) return;
-    const hgAllowed = new Set(
-      hgLatestTemplate.attributes
-        .filter((hgAttr) => hgAttr.kind === "sale" && hgAttr.allowCustom)
-        .map((hgAttr) => hgAttr.attributeId)
-    );
-    const hgDimensions = hgLatestTemplate.allowCustomDimension
-      ? hgDraft.customSpecs.dimensions
-      : []; // 新模板禁止自定义名称时不传旧私有维度。
-    const hgValues = hgDraft.customSpecs.values
-      .filter(
-        (hgValue) =>
-          hgAllowed.has(hgValue.attributeId) ||
-          hgDimensions.some(
-            (hgDim) => hgDim.attributeId === hgValue.attributeId
-          )
-      )
-      .map((hgValue) => {
-        const hgStandard = hgLatestTemplate.attributes.find(
-          (hgAttr) => hgAttr.attributeId === hgValue.attributeId
-        )?.options;
-        return hgValue.canonicalOptionId &&
-          !hgStandard?.some((hgItem) => hgItem.id === hgValue.canonicalOptionId)
-          ? { ...hgValue, canonicalOptionId: "" }
-          : hgValue;
-      }); // 保留私有 ID，仅清理已不被允许的公开映射。
-    const hgPrivate = { dimensions: hgDimensions, values: hgValues };
+    const hgPrivate = hgMigratePrivateSpecs(hgLatestTemplate, hgDraft.customSpecs); // 保留可沿用的实例 ID 及其 SKU 配置。
     const hgSelections = hgUpgradePublishSelections(
       hgDraft.selections,
       hgPublishingDefinitions(hgLatestTemplate, hgPrivate)
@@ -700,11 +683,12 @@ export default class HGMerchantPublishPage extends React.Component {
       hgLatestTemplate: null,
       hgTemplate: hgLatestTemplate,
       hgWorkspaceTemplate: null,
+      hgCustomMapping: {},
       hgDraft: { ...hgDraft, selections: hgSelections, customSpecs: hgPrivate },
       hgStep: 0,
       hgMatrixPage: 0,
       hgError: "",
-      hgMessage: "已切换到最新模板，请核对新增或移除的属性和规格组合。",
+      hgMessage: "已切换到最新模板，请核对属性、标准归类和规格组合。",
     });
   };
 
@@ -758,6 +742,7 @@ export default class HGMerchantPublishPage extends React.Component {
       hgTemplateLoading: Boolean(hgCategory),
       hgError: "",
       hgCustom: {},
+      hgCustomMapping: {},
       hgDimensionName: "",
       hgMeasureUnits: {},
       hgMatrixPage: 0,
@@ -857,48 +842,32 @@ export default class HGMerchantPublishPage extends React.Component {
       this.setState({ hgError: hgError.message });
     }
   };
+  /** 新值与选择同批进入工作稿；同标准归类不会合并各自的价格和库存。 */
   hgAddCustom = (hgDefinition) => {
     const hgID = hgDefinition.attributeId; // 私有值仍归属当前激活的稳定属性。
-    const hgCurrent = this.state.hgDraft.selections[hgID] || []; // 检查同属性下的自定义重复及标准名称重复。
-    let hgValue; // 通过共享规则的自定义纯文本。
+    const { hgDraft, hgCustom, hgCustomMapping } = this.state;
     try {
-      hgValue = hgPublishCustomValue(
-        hgDefinition,
-        hgCurrent,
-        this.state.hgCustom[hgID] || ""
-      );
-    } catch (hgError) {
-      this.setState({ hgError: hgError.message });
-      return;
-    }
-    if (!hgValue) return;
-    if (hgDefinition.kind === "sale") {
-      const hgKey = hgPrivateSpecID("cv_"); // 持久 ID 不依赖当前中文名称。
-      this.setState(({ hgDraft }) => ({
+      const hgNew = hgAddPublishValue(hgDefinition, hgDraft.selections[hgID] || [], hgCustom[hgID] || "", hgCustomMapping[hgID]);
+      if (!hgNew) return;
+      if (hgNew.hgSpec && hgDraft.customSpecs.values.length >= 100)
+        throw new Error("单商品最多维护 100 个自定义值。");
+      this.setState((hgState) => ({
         hgMatrixPage: 0,
+        hgCustom: { ...hgState.hgCustom, [hgID]: "" },
+        hgCustomMapping: { ...hgState.hgCustomMapping, [hgID]: "" },
+        hgError: "",
         hgDraft: {
-          ...hgDraft,
-          customSpecs: {
-            ...hgDraft.customSpecs,
-            values: [
-              ...hgDraft.customSpecs.values,
-              { attributeId: hgID, id: hgKey, label: hgValue },
-            ],
-          },
-          selections: {
-            ...hgDraft.selections,
-            [hgID]: [...(hgDraft.selections[hgID] || []), hgKey],
-          },
+          ...hgState.hgDraft,
+          customSpecs: hgNew.hgSpec ? {
+            ...hgState.hgDraft.customSpecs,
+            values: [...hgState.hgDraft.customSpecs.values, hgNew.hgSpec],
+          } : hgState.hgDraft.customSpecs,
+          selections: { ...hgState.hgDraft.selections, [hgID]: hgNew.hgValues },
         },
       }));
-    } else if (hgDefinition.inputType === "select") {
-      this.hgSelectAttribute(hgID, [`custom:${hgValue}`]);
-    } else {
-      this.hgToggleValue(hgDefinition, `custom:${hgValue}`);
+    } catch (hgError) {
+      this.setState({ hgError: hgError.message });
     }
-    this.setState((hgState) => ({
-      hgCustom: { ...hgState.hgCustom, [hgID]: "" },
-    }));
   };
 
   hgAddDimension = () => {
@@ -929,16 +898,17 @@ export default class HGMerchantPublishPage extends React.Component {
     }));
   };
 
-  hgEditPrivate = (hgID, hgPatch, hgDimension = false) =>
+  /** 使用属性和值的组合身份；不同属性的标准别名可能有相同的值 ID。 */
+  hgEditPrivate = (hgID, hgPatch, hgValueID) =>
     this.setState(({ hgDraft }) => {
-      const hgKey = hgDimension ? "dimensions" : "values"; // 维度用 attributeId，值使用单商品生成的 id。
+      const hgKey = hgValueID === undefined ? "dimensions" : "values";
       return {
         hgDraft: {
           ...hgDraft,
           customSpecs: {
             ...hgDraft.customSpecs,
             [hgKey]: hgDraft.customSpecs[hgKey].map((hgItem) =>
-              (hgDimension ? hgItem.attributeId : hgItem.id) === hgID
+              hgItem.attributeId === hgID && (hgValueID === undefined || hgItem.id === hgValueID)
                 ? { ...hgItem, ...hgPatch }
                 : hgItem
             ),
@@ -947,14 +917,15 @@ export default class HGMerchantPublishPage extends React.Component {
       };
     });
 
-  hgRemovePrivate = (hgID, hgValue) =>
+  /** 删除别名恢复标准文案；移除独立实例同时取消选择，历史 SKU 由版本库保留。 */
+  hgRemovePrivate = (hgID, hgValue, hgAlias = false) =>
     this.setState(({ hgDraft }) => ({
       hgMatrixPage: 0,
       hgDraft: {
         ...hgDraft,
         selections: {
           ...hgDraft.selections,
-          [hgID]: hgValue
+          [hgID]: hgAlias ? hgDraft.selections[hgID] || [] : hgValue
             ? (hgDraft.selections[hgID] || []).filter(
                 (hgItem) => hgItem !== hgValue
               )
@@ -967,7 +938,7 @@ export default class HGMerchantPublishPage extends React.Component {
                 (hgItem) => hgItem.attributeId !== hgID
               ),
           values: hgDraft.customSpecs.values.filter((hgItem) =>
-            hgValue ? hgItem.id !== hgValue : hgItem.attributeId !== hgID
+            hgItem.attributeId !== hgID || (hgValue && hgItem.id !== hgValue)
           ),
         },
       },
@@ -1211,6 +1182,7 @@ export default class HGMerchantPublishPage extends React.Component {
       if (hgPublishMedia(hgDraft).length > 100)
         throw new Error("同一个商品最多准备 100 张素材");
     } else if (hgStep === 3) {
+      this.hgCheckCustomValues(false);
       const hgMissing = this.hgActiveFields().find(
         (hgAttr) =>
           hgAttr.kind !== "sale" &&
@@ -1237,11 +1209,9 @@ export default class HGMerchantPublishPage extends React.Component {
           `暂不支持必填控件「${hgUnsupported.name}」，请联系平台管理员`
         );
     } else if (hgStep === 4) {
-      if (
-        hgDraft.customSpecs.dimensions.some((hgItem) => !hgItem.name.trim()) ||
-        hgDraft.customSpecs.values.some((hgItem) => !hgItem.label.trim())
-      )
-        throw new Error("商品专属规格名称与规格值文案不能为空");
+      if (hgDraft.customSpecs.dimensions.some((hgItem) => !hgItem.name.trim()))
+        throw new Error("商品专属规格名称不能为空");
+      this.hgCheckCustomValues(true);
       const hgMatrix = this.hgMatrix(); // 数量超限或未选择必填规格时不能保存。
       if (hgMatrix.problem) throw new Error(hgMatrix.problem);
       if (!hgMatrix.rows.some((hgRow) => !this.hgSkuFields(hgRow).excluded))
@@ -1490,6 +1460,21 @@ export default class HGMerchantPublishPage extends React.Component {
       this.setState({ hgIssues, hgMessage: "" });
     });
 
+  /** 既有实例可编辑，送审前定位当前步骤中缺失或重复的名称及映射。 */
+  hgCheckCustomValues(hgSale) {
+    for (const hgField of this.hgActiveFields()) {
+      if ((hgField.kind === "sale") !== hgSale) continue;
+      const hgValues = hgField.hgPrivateValues || []; // 已添加的实例，包括尚未选入 SKU 的候选项。
+      const hgLimit = hgField.valuePolicy?.maxPublishValues || 20;
+      if (hgValues.length > hgLimit)
+        throw hgFieldIssue(`attributes.${hgField.attributeId}`, `「${hgField.name}」最多保留 ${hgLimit} 个自定义值`);
+      for (const hgValue of hgValues) {
+        const hgProblem = hgSpecValueProblem(hgField, hgValue);
+        if (hgProblem) throw hgFieldIssue(`attributes.${hgField.attributeId}`, `「${hgField.name}」：${hgProblem}`);
+      }
+    }
+  }
+
   /** 只使用后端持久化后的媒体 URL，绝不把 blob 地址当成资产。 */
   hgPayload = (hgMedia) => {
     const { hgDraft, hgTemplate, hgVersion } = this.state; // 版本固定，不从浏览器路由读取商品归属。
@@ -1514,7 +1499,10 @@ export default class HGMerchantPublishPage extends React.Component {
       ...hgItem,
       name: hgItem.name.trim(),
     }));
-    const hgValues = hgDraft.customSpecs.values.map((hgItem) => ({
+    const hgVisibleIDs = new Set(hgVisible.map(({ attributeId }) => attributeId));
+    const hgPolicyIDs = new Set(this.hgDefinitions().filter(({ valuePolicy }) => valuePolicy).map(({ attributeId }) => attributeId));
+    const hgValues = hgDraft.customSpecs.values.filter(({ attributeId }) =>
+      hgVisibleIDs.has(attributeId) || !hgPolicyIDs.has(attributeId)).map((hgItem) => ({
       ...hgItem,
       label: hgItem.label.trim(),
     }));
@@ -1749,7 +1737,11 @@ export default class HGMerchantPublishPage extends React.Component {
 
   /** 商家独有的私有维度维护通过插槽提供；普通字段与模板试填共用渲染。 */
   renderPrivateSpecControls(hgDefinition) {
-    const hgID = hgDefinition.attributeId;
+    const hgID = hgDefinition.attributeId; // 别名值 ID 只在其属性内唯一。
+    const hgAlias = hgDefinition.valuePolicy?.mode === "standard_alias";
+    const hgMapping = hgMappingChoices(hgDefinition);
+    const hgRequired = hgNeedsStandardValue(hgDefinition);
+    const hgDisabled = this.state.hgBusy || !!this.state.hgPending; // 提交期间关闭归类列表。
     return (
       <>
         {hgDefinition.hgPrivate && (
@@ -1760,7 +1752,7 @@ export default class HGMerchantPublishPage extends React.Component {
                 maxLength={32}
                 value={hgDefinition.name}
                 onChange={(e) =>
-                  this.hgEditPrivate(hgID, { name: e.target.value }, true)
+                  this.hgEditPrivate(hgID, { name: e.target.value })
                 }
               />
             </label>
@@ -1773,44 +1765,42 @@ export default class HGMerchantPublishPage extends React.Component {
             </button>
           </div>
         )}
+        {!!hgDefinition.hgPrivateValues?.length && hgDefinition.kind === "sale" && (
+          <small className={styles.muted}>改名、改归类会保留原 SKU。实际更换商品变体时，请移除旧值后添加新值。</small>
+        )}
         {hgDefinition.hgPrivateValues?.map((hgOption) => (
           <div className={styles.row} key={hgOption.id}>
             <label className={styles.field}>
-              自定义值文案
+              {hgAlias ? "标准值展示别名" : "自定义值名称"}
               <input
-                maxLength={Math.min(hgDefinition.maxLength || 64, 64)}
+                maxLength={hgCustomLabelLimit(hgDefinition) * 2}
                 value={hgOption.label}
                 onChange={(e) =>
-                  this.hgEditPrivate(hgOption.id, { label: e.target.value })
+                  this.hgEditPrivate(hgID, { label: e.target.value }, hgOption.id)
                 }
               />
             </label>
-            {!!hgDefinition.options?.length && (
-              <label className={styles.field}>
-                归入标准值
-                <select
+            {hgAlias ? <small className={styles.muted}>
+              标准值：{hgMapping.find(({ value }) => value === hgOption.id)?.label || hgOption.id}
+            </small> : !!hgMapping.length && (
+              <div className={styles.field}>
+                <label htmlFor={`hg-spec-existing-${hgID}-${hgOption.id}`}>归入标准值{hgRequired ? " *" : ""}</label>
+                <HGDropdownSelector
+                  id={`hg-spec-existing-${hgID}-${hgOption.id}`}
                   value={hgOption.canonicalOptionId || ""}
-                  onChange={(e) =>
-                    this.hgEditPrivate(hgOption.id, {
-                      canonicalOptionId: e.target.value,
-                    })
-                  }
-                >
-                  <option value="">不参与标准值匹配</option>
-                  {hgDefinition.options.map(({ id, label }) => (
-                    <option key={id} value={id}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  placeholder={hgRequired ? "请选择标准值" : "不映射标准值"}
+                  options={hgRequired ? hgMapping : [{ value: "", label: "不映射标准值" }, ...hgMapping]}
+                  disabled={hgDisabled}
+                  onChange={(canonicalOptionId) => this.hgEditPrivate(hgID, { canonicalOptionId }, hgOption.id)}
+                />
+              </div>
             )}
             <button
               type="button"
               className={styles.danger}
-              onClick={() => this.hgRemovePrivate(hgID, hgOption.id)}
+              onClick={() => this.hgRemovePrivate(hgID, hgOption.id, hgAlias)}
             >
-              移除此值
+              {hgAlias ? "恢复标准名称" : "移除此值"}
             </button>
           </div>
         ))}
@@ -1819,7 +1809,7 @@ export default class HGMerchantPublishPage extends React.Component {
   }
 
   renderAttribute(hgDefinition) {
-    const { hgDraft, hgCustom, hgMeasureUnits } = this.state;
+    const { hgDraft, hgCustom, hgCustomMapping, hgMeasureUnits, hgBusy, hgPending } = this.state;
     const hgID = hgDefinition.attributeId;
     return (
       <HGCommerceAttributeField
@@ -1838,6 +1828,11 @@ export default class HGMerchantPublishPage extends React.Component {
           })
         }
         hgCustom={hgCustom[hgID]}
+        hgCustomMapping={hgCustomMapping[hgID]}
+        hgOnCustomMapping={(hgValue) => this.setState((hgState) => ({
+          hgCustomMapping: { ...hgState.hgCustomMapping, [hgID]: hgValue },
+        }))}
+        hgDisabled={hgBusy || !!hgPending}
         hgPreferredUnit={hgMeasureUnits[hgID]}
         hgOnChange={(hgValues) => this.hgSelectAttribute(hgID, hgValues)}
         hgOnToggle={(hgValue) => this.hgToggleValue(hgDefinition, hgValue)}

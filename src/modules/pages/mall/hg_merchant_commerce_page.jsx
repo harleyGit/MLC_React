@@ -545,6 +545,23 @@ export default class HGMerchantCommercePage extends React.Component {
         this.setState({ hgReviewDetail: hgDetail, hgReason: "" });
     }, "请核对完整资料后作出审核决定");
 
+  /** 审核员核对同一待审快照的实际名称和标准归类。 */
+  renderReviewSpecValues(hgValues) {
+    if (!hgValues?.length) return null;
+    return (
+      <section aria-label="待审自定义属性值">
+        <h4>待审自定义属性值</h4>
+        <ul>
+          {hgValues.map(({ attributeId, attributeName, valueId, label, standardLabel }) => (
+            <li key={`${attributeId}:${valueId}`}>
+              {attributeName}：{label} · 标准归类：{standardLabel || "未映射"}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
   /** 版本、状态机及价格库存弹窗保留在人民币商家页；通用 Cell 只提供操作区。 */
   renderCardActions(hgItem, hgFrozen, hgBusy) {
     if (hgFrozen && hgItem.auditStatus !== "REJECTED") return null;
@@ -1081,7 +1098,8 @@ export default class HGMerchantCommercePage extends React.Component {
                           </p>
                         )
                       )}
-                      <ul>
+                       {this.renderReviewSpecValues(this.state.hgReviewDetail.reviewSpecValues)}
+                       <ul>
                         {(this.state.hgReviewDetail.skus || []).map((hgSKU) => (
                           <li key={hgSKU.skuId}>
                             {hgSKU.skuCode} ·{" "}

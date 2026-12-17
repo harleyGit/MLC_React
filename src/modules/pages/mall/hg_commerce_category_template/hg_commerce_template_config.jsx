@@ -1,5 +1,7 @@
 import React from "react";
 import HGHelpPopover from "../../../../components/hg_help_popover/hg_help_popover.jsx";
+import HGCommerceValuePolicy from "../../../../components/hg_commerce_value_policy/hg_commerce_value_policy.jsx";
+import { hgCategoryValueModes } from "../../../../components/hg_commerce_value_policy/hg_commerce_value_policy.js";
 import { hgAttributeTypeLabels, hgUnitDimensions } from "../hg_commerce_attribute_form.js";
 import styles from "../hg_commerce_studio.module.css";
 import HGCommerceCategoryTemplateVM from "./hg_commerce_category_template_vm.js";
@@ -177,7 +179,8 @@ export default class HGCommerceTemplateConfig extends React.PureComponent {
     const hgUnit = hgRow.unit || "";
     const hgFlags = [
       ["required", true], ["hiddenInDetail", !hgSale && !hgRow.searchable && !hgRow.filterable],
-      ["imageEnabled", hgSale], ["allowCustom", hgUse.hgEnum && hgSource?.dataType !== "reference" && hgRow.hgDataType !== "reference"],
+      ["imageEnabled", hgSale], ["allowCustom", !hgRow.valuePolicy && !hgSource?.valuePolicy &&
+        hgUse.hgEnum && hgSource?.dataType !== "reference" && hgRow.hgDataType !== "reference"],
       ["forced", !hgInline && hgRow.kind === "compliance" && hgRow.required],
       ["hgOverrideDefaults", !hgInline && hgUse.hgInput !== "media"],
     ];
@@ -210,6 +213,26 @@ export default class HGCommerceTemplateConfig extends React.PureComponent {
     </>;
   }
 
+  /** 类目的模式由字典授权，白名单和映射约束由服务端预检。 */
+  renderValuePolicy(hgDataType) {
+    const { hgRow, hgInline, hgCompiled, hgDisabled, hgOnPatch } = this.props;
+    const { hgSource } = this.state; // 当前可见字典能力，不使用其他属性的加载结果。
+    if (hgInline || !hgDataType) return null;
+    const hgLimits = hgSource?.valuePolicy;
+    return (
+      <HGCommerceValuePolicy
+        hgId={`hg-template-${hgRow.attributeId}-value-policy`}
+        hgPolicy={hgRow.valuePolicy}
+        hgLimits={hgLimits}
+        hgModes={hgCategoryValueModes(hgDataType, hgRow.kind, hgLimits?.mode)}
+        hgUnits={hgUnitDimensions[hgSource?.unitDimension || hgCompiled?.unitDimension]?.units}
+        hgStyles={styles}
+        hgDisabled={hgDisabled}
+        hgOnChange={(valuePolicy) => hgOnPatch({ valuePolicy, allowCustom: false })}
+      />
+    );
+  }
+
   render() {
     const { hgRow, hgDisabled, hgInline, hgOnRemove } = this.props;
     if (hgRow.hgInherited) return <>
@@ -225,6 +248,7 @@ export default class HGCommerceTemplateConfig extends React.PureComponent {
       {this.renderIdentity(hgUse, hgDataType)}
       {this.renderPosition()}
       {hgUse.hgEnum !== false && this.renderOptionRange()}
+      {this.renderValuePolicy(hgDataType)}
       {this.renderRules(hgUse)}
       <button type="button" className={styles.danger} onClick={hgOnRemove}>移除本层绑定</button>
     </fieldset>;
