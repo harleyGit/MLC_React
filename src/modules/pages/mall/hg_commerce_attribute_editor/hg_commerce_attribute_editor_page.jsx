@@ -4,6 +4,7 @@ import { hgLibraryValueModes } from "../../../../components/hg_commerce_value_po
 import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import {
   hgAttributePayload,
+  hgAttributeSKUType,
   hgAttributeTypeLabels,
   hgIsAttributeEnum,
   hgNewAttribute,
@@ -367,7 +368,7 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
 
   /** 这里只维护可用能力；具体角色、公开性和必填规则由类目决定。 */
   renderCapabilities(hgDraft) {
-    const hgEnum = hgIsAttributeEnum(hgDraft.dataType);
+    const hgSKUType = hgAttributeSKUType(hgDraft.dataType, hgDraft.valuePolicy); // 计量须先启用类型化输入。
     const hgMedia = hgDraft.dataType === "media";
     return (
       <section className={`${styles.box} ${styles.stack}`}>
@@ -375,13 +376,13 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
         <label className={styles.checkbox}>
           <input
             type="checkbox"
-            disabled={!hgEnum}
-            checked={hgEnum && hgDraft.skuCapable}
+            disabled={!hgSKUType}
+            checked={hgSKUType && hgDraft.skuCapable}
             onChange={(e) => this.hgPatch({ skuCapable: e.target.checked })}
           />{" "}
           允许作为 SKU 销售规格
         </label>
-        {!hgEnum && <small>只有枚举和标准引用可以成为 SKU 维度。</small>}
+        {!hgSKUType && <small>枚举、标准引用和启用类型化输入的计量属性可以成为 SKU 维度。</small>}
         <label className={styles.checkbox}>
           <input
             type="checkbox"

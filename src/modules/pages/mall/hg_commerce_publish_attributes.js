@@ -1,4 +1,5 @@
 import { hgIsCustomValueMode } from "../../../components/hg_commerce_value_policy/hg_commerce_value_policy.js";
+import { hgUnitDimensions } from "./hg_commerce_attribute_form.js";
 
 /** 转换到服务端基础单位的倍率×10，精确区分英寸、GB/GiB，不用浮点比较条件。 */
 const hgScales = {
@@ -6,6 +7,8 @@ const hgScales = {
   hour: 10n, day: 240n, W: 10n, kW: 10000n, mAh: 10n, Ah: 10000n,
   B: 10n, MB: 10000000n, GB: 10000000000n, TB: 10000000000000n, MiB: 10485760n, GiB: 10737418240n, TiB: 10995116277760n,
 };
+const hgMeasureDimensions = new Map(Object.entries(hgUnitDimensions)
+  .flatMap(([hgDimension, { units }]) => units.map((hgUnit) => [hgUnit, hgDimension]))); // 单位不能跨量纲比较。
 
 export const hgPublishAttributeKinds = Object.freeze([
   ["basic", "基础属性"], ["detail", "详情参数"], ["fulfillment", "履约属性"], ["compliance", "合规属性"],
@@ -166,6 +169,39 @@ function hgNumeric(hgAttr, hgRaw) {
     (hgAttr.dataType === "integer" && hgMatch[3])) return null;
   const hgFixed = BigInt(hgMatch[2] + (hgMatch[3] || "").padEnd(8, "0")) * (hgMatch[1] ? -1n : 1n); // 固定的小数尺度，两端以同精度比较。
   return hgFixed * (hgMeasure ? hgScales[hgUnit] : 10n);
+}
+
+/** 数值加单位的销售值使用与 Go 相同的精确基础单位分数；其他 ID 保持旧工作稿格式。 */
+export function hgMeasurementSkuValue(hgRaw) {
+  if (!hgRaw.includes(" ")) return hgRaw;
+  let hgNumerator = hgNumeric({ dataType: "measurement" }, hgRaw); // 基础单位放大 10^9，始终为整数。
+  if (hgNumerator === null) return hgRaw;
+  let hgDenominator = 1000000000n; // 分母只含质因数 2、5，约分后与 Go RatString 一致。
+  for (const hgFactor of [2n, 5n]) {
+    while (hgDenominator % hgFactor === 0n && hgNumerator % hgFactor === 0n) {
+      hgDenominator /= hgFactor;
+      hgNumerator /= hgFactor;
+    }
+  }
+  const hgDimension = hgMeasureDimensions.get(hgRaw.split(" ")[1]); // 与服务端计量字典相同。
+  const hgBase = hgDenominator === 1n ? String(hgNumerator) : `${hgNumerator}/${hgDenominator}`;
+  return `measurement:${hgDimension}:${hgBase}`;
+}
+
+/** 添加销售计量值时按白名单与基础单位检查，不用显示字符串比较范围或重复值。 */
+export function hgMeasurementSkuProblem(hgField, hgDraftValue, hgCurrent) {
+  const hgUnit = hgDraftValue.split(" ")[1]; // 选中的输入单位，范围使用模板默认单位。
+  const hgValue = hgNumeric(hgField, hgDraftValue);
+  const hgAllowed = hgField.valuePolicy?.allowedUnits;
+  if (hgValue === null || hgMeasureDimensions.get(hgUnit) !== hgField.unitDimension || (hgAllowed?.length && !hgAllowed.includes(hgUnit)))
+    return "请输入有效的非负数值并选择允许的单位。";
+  const hgBound = (hgLimit) => hgLimit == null ? null : hgNumeric(hgField, `${hgLimit.toFixed(8)} ${hgField.unit}`);
+  const hgMin = hgBound(hgField.min), hgMax = hgBound(hgField.max); // 两端按相同基础单位判断。
+  if ((hgMin !== null && hgValue < hgMin) || (hgMax !== null && hgValue > hgMax))
+    return "数值超出类目允许的范围。";
+  if (hgCurrent.some((hgExisting) => hgNumeric(hgField, hgExisting) === hgValue))
+    return "已存在等量规格，无需重复添加。";
+  return "";
 }
 
 /** 只计算服务端已经检查的依赖图；缺少或隐藏的源值不激活任何条件。 */

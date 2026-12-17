@@ -14,7 +14,7 @@ const hgControlsByType = Object.freeze({
   media: ["media"],
   object: ["object"],
 });
-const hgMultiInputs = ["multi_select", "color_select"]; // 只有这两类控件允许选多项，并可作为销售规格。
+const hgMultiInputs = ["multi_select", "color_select"]; // 枚举多选控件；计量仅在销售角色允许录入多个值。
 
 /** null 表示旧草稿尚不知道字典类型；空数组表示当前角色和已知类型不兼容。 */
 export function hgTemplateControls(hgDataType, hgKind) {
@@ -22,6 +22,7 @@ export function hgTemplateControls(hgDataType, hgKind) {
     ? hgControlsByType[hgDataType]
     : null;
   if (hgKind !== "sale") return hgControls;
+  if (hgDataType === "measurement") return hgControls;
   return hgControls
     ? hgControls.filter((hgInput) => hgMultiInputs.includes(hgInput))
     : hgMultiInputs;
@@ -31,11 +32,11 @@ export function hgTemplateControls(hgDataType, hgKind) {
 export function hgTemplateFieldUse(hgRow, hgDataType = hgRow.hgDataType) {
   const hgControls = hgTemplateControls(hgDataType, hgRow.kind); // 字典及角色允许的显式覆盖控件。
   const hgInput = hgRow.inputType || hgControls?.[0] || ""; // 未覆盖时推导实际控件；空表示暂时未知或不兼容。
-  const hgMulti = hgMultiInputs.includes(hgInput); // 选项数仅在多选类控件编辑。
+  const hgMulti = hgMultiInputs.includes(hgInput) || (hgRow.kind === "sale" && hgInput === "measurement");
   const hgEnum = hgDataType
     ? hgIsAttributeEnum(hgDataType)
     : hgInput
-    ? hgMulti || hgInput === "select"
+    ? hgMultiInputs.includes(hgInput) || hgInput === "select"
     : undefined;
   const hgNumeric = hgInput === "measurement" || hgInput === "number"; // 范围按当前显示单位解释。
   const hgTextLimit =

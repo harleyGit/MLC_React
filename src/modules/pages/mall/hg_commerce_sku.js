@@ -1,8 +1,11 @@
 import { hgYuanToCent } from "./hg_commerce_amount.js";
-import { hgActivePublishAttributes, hgPublishingDefinitions, hgEmptyPrivateSpecs, hgPublishValueChoices, hgPublishValueLimit } from "./hg_commerce_publish_attributes.js";
-import { hgGenerateSkuCombinations, hgSkuKey, hgSpecValueKey } from "../../../components/hg_sku_generator/hg_sku_generator.js";
+import { hgActivePublishAttributes, hgPublishingDefinitions, hgEmptyPrivateSpecs, hgMeasurementSkuValue, hgPublishValueChoices, hgPublishValueLimit } from "./hg_commerce_publish_attributes.js";
+import { HGCreateSkuSpecKey, hgGenerateSkuCombinations, hgSkuKey as hgDraftSkuKey, hgSpecValueKey } from "../../../components/hg_sku_generator/hg_sku_generator.js";
 
-export { hgSkuKey };
+/** 草稿值先使用兼容工作稿的键；保存时服务端把每款转换成当前商品的规格实例组合。 */
+export function hgSkuKey(hgPairs) {
+  return hgDraftSkuKey(hgPairs.map((hgPair) => ({ ...hgPair, valueId: hgMeasurementSkuValue(hgPair.valueId) })));
+}
 
 export const hgSkuLimit = 500; // 服务端允许的最大规范化 SKU 数。
 export const hgPhysicalType = "PHYSICAL"; // 兼容现有人民币实物类型协议。
@@ -27,7 +30,7 @@ export function hgBuildSkuMatrix(hgDefinitions, hgSelections, hgLimits = {}) {
   const hgCombinationLimit = hgLimits.maxSkuCount || hgSkuLimit;
   if (hgDimensions.length > hgDimensionLimit) return { rows: [], problem: `最多启用 ${hgDimensionLimit} 个销售规格维度` };
   const hgOptions = hgDimensions.map(({ attributeId }) =>
-    [...new Map(hgSelections[attributeId].map((hgValue) => [hgSpecValueKey(hgValue), hgValue])).values()]);
+    [...new Map(hgSelections[attributeId].map((hgValue) => [hgSpecValueKey(hgMeasurementSkuValue(hgValue)), hgValue])).values()]);
   const hgTooFew = hgDimensions.find((hgItem, hgIndex) => hgOptions[hgIndex].length < (hgItem.minValues || 0));
   if (hgTooFew) return { rows: [], problem: `${hgTooFew.name}至少选择 ${hgTooFew.minValues} 项` };
   const hgTooMany = hgDimensions.find((hgItem, hgIndex) => (hgItem.maxValues || hgItem.valuePolicy) && hgOptions[hgIndex].length > hgPublishValueLimit(hgItem));
@@ -39,6 +42,7 @@ export function hgBuildSkuMatrix(hgDefinitions, hgSelections, hgLimits = {}) {
   return { rows: hgCombinations.map((hgPairs) => ({
     key: hgSkuKey(hgPairs),
     pairs: hgPairs,
+    codePairs: hgPairs.map((hgPair) => ({ ...hgPair, valueId: hgMeasurementSkuValue(hgPair.valueId) })),
     label: hgPairs.map(({ attributeId, valueId }) => hgAttributeLabel(hgSale.find((hgItem) => hgItem.attributeId === attributeId), valueId)).join(" / ") || "默认规格",
   })), problem: "" };
 }
@@ -112,17 +116,28 @@ export function hgSkuFormAmounts(hgFields) {
   return { priceCent: hgPrice, ...(hgGroup != null ? { groupPriceCent: hgGroup } : {}), initialStock: hgFields.stockInitialized ? 0 : Number(hgStockText) };
 }
 
-/** 按维度逐项比较，不把不同属性上的同名值误匹配在一起。 */
+/** 线上使用实例组合键匹配价格；旧商品与还没有实例 ID 的预览按原始值逐维比较。 */
 export function hgMatchedSKU(hgOptions, hgSelection) {
   if (!hgOptions || Object.keys(hgSelection).length !== hgOptions.dimensions.length) return null;
-  return hgOptions.skus.find((hgSKU) => hgOptions.dimensions.every(({ attributeId }) => hgSelection[attributeId] === hgSKU.values[attributeId])) ?? null;
+  const hgKey = HGCreateSkuSpecKey(Object.entries(hgSelection).map(([attributeId, specValueId]) => ({ attributeId, specValueId })));
+  return hgOptions.skus.find((hgSKU) => hgSKU.specKey
+    ? hgSKU.specKey === hgKey
+    : hgOptions.dimensions.every(({ attributeId }) => hgSelection[attributeId] === hgSKU.values[attributeId])) ?? null;
+}
+
+/** 已落库规格实例优先；兼容旧响应及尚未保存的工作台预览。 */
+export function hgSKUOptionID(hgOption) {
+  return hgOption.specValueId || hgOption.id;
 }
 
 /** 同一候选需与一个 SKU 同时匹配；库存不足、停用与不存在不能混为一类。 */
 export function hgSKUValueState(hgOptions, hgSelection, hgAttributeID, hgValueID) {
   if (hgSelection[hgAttributeID] === hgValueID) return "selected";
   const hgNext = Object.entries({ ...hgSelection, [hgAttributeID]: hgValueID }); // 将新选项替换到同一维度。
-  const hgMatches = hgOptions.skus.filter((hgSKU) => hgNext.every(([hgID, hgValue]) => hgSKU.values[hgID] === hgValue)); // 至多扫描本商品 500 款。
+  const hgMatches = hgOptions.skus.filter((hgSKU) => {
+    const hgValues = hgSKU.specValueIds || hgSKU.values; // 至多扫描本商品 500 款。
+    return hgNext.every(([hgID, hgValue]) => hgValues[hgID] === hgValue);
+  });
   if (hgMatches.some((hgSKU) => hgSKU.available && !hgSKU.disabled)) return "available";
   if (hgMatches.some((hgSKU) => !hgSKU.disabled)) return "sold_out";
   return hgMatches.length ? "disabled" : "nonexistent";
@@ -132,15 +147,16 @@ export function hgSKUValueState(hgOptions, hgSelection, hgAttributeID, hgValueID
 export function hgRestoreSKUSelection(hgOptions, hgPreferredSKU = "") {
   const hgID = hgPreferredSKU || hgOptions?.defaultSkuId; // 未指定时才使用服务端默认款。
   const hgSKU = hgOptions?.skus?.find((hgItem) => hgItem.skuId === hgID);
+  const hgValues = hgSKU?.specValueIds || hgSKU?.values || {}; // 旧商品没有实例 ID，默认款没有可选维度。
   if (hgPreferredSKU && (!hgSKU || !hgSKU.available || hgSKU.disabled)) {
-    return { values: hgSKU?.values || {}, notice: "刚才选中的规格已售罄或停售，请重新选择。" };
+    return { values: hgValues, notice: "刚才选中的规格已售罄或停售，请重新选择。" };
   }
-  return { values: hgSKU?.values || {}, notice: "" };
+  return { values: hgValues, notice: "" };
 }
 
 /** 用户选中的规格按模板顺序显示。 */
 export function hgSelectedSKULabel(hgOptions, hgSelection) {
-  return hgOptions?.dimensions.map((hgDimension) => hgDimension.values.find((hgItem) => hgItem.id === hgSelection[hgDimension.attributeId])?.label).filter(Boolean).join(" / ") || "";
+  return hgOptions?.dimensions.map((hgDimension) => hgDimension.values.find((hgItem) => hgSKUOptionID(hgItem) === hgSelection[hgDimension.attributeId])?.label).filter(Boolean).join(" / ") || "";
 }
 
 /** 只把业务 SKU ID 放到 URL，刷新、分享及后退均可恢复选择。 */

@@ -1,7 +1,7 @@
 import React from "react";
 import HGAdaptiveImage from "../../../components/hg_image/hg_adaptive_image.jsx";
 import { hgCommerceImageSource } from "./hg_commerce_product_content/hg_product_image_source.js";
-import { hgSKUValueState } from "./hg_commerce_sku.js";
+import { hgSKUOptionID, hgSKUValueState } from "./hg_commerce_sku.js";
 import styles from "./hg_commerce_studio.module.css";
 
 const hgStateLabels = { sold_out: "售罄", disabled: "已停售", nonexistent: "无此组合" }; // 灰色项同时显示文本原因，不能只靠颜色区分。
@@ -35,13 +35,14 @@ export default class HGCommerceSKUSelector extends React.Component {
       {hgOptions.dimensions.map((hgDimension) => <fieldset className={styles.fieldset} key={hgDimension.attributeId}>
         <legend>{hgDimension.name}</legend>
         <div className={styles.row}>{hgDimension.values.map((hgOption) => {
-          const hgStatus = hgSKUValueState(hgOptions, hgSelection, hgDimension.attributeId, hgOption.id); // 根据当前选择验证该候选的可购买组合。
+          const hgValueID = hgSKUOptionID(hgOption); // 优先用商品规格实例匹配，不用标准色系。
+          const hgStatus = hgSKUValueState(hgOptions, hgSelection, hgDimension.attributeId, hgValueID);
           const hgSelected = hgStatus === "selected";
-          return <button type="button" className={styles.chip} key={hgOption.id} aria-pressed={hgSelected} disabled={!hgOnChange || !!hgStateLabels[hgStatus]}
+          return <button type="button" className={styles.chip} key={hgValueID} aria-pressed={hgSelected} disabled={!hgOnChange || !!hgStateLabels[hgStatus]}
             title={hgOption.standardLabel ? `标准归类：${hgOption.standardLabel}` : undefined} onClick={() => {
             const hgNext = { ...hgSelection }; // 点选已选项取消单维度，便于切换稀疏组合。
             if (hgSelected) delete hgNext[hgDimension.attributeId];
-            hgOnChange?.(hgSelected ? hgNext : { ...hgNext, [hgDimension.attributeId]: hgOption.id });
+            hgOnChange?.(hgSelected ? hgNext : { ...hgNext, [hgDimension.attributeId]: hgValueID });
           }}>{hgOptionDecoration(hgDimension, hgOption, hgOptions.imageMedia, hgResolveSource)}{hgOption.label}
             {hgStateLabels[hgStatus] ? ` · ${hgStateLabels[hgStatus]}` : ""}</button>;
         })}</div>

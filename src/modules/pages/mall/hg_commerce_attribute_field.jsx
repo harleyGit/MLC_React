@@ -3,7 +3,7 @@ import HGDropdownSelector from "../../../components/hg_dropdown_selector/hg_drop
 import { hgUnitDimensions } from "./hg_commerce_attribute_form.js";
 import {
   hgAllowsCustomValue, hgCustomLabelLimit, hgMappingChoices, hgNeedsStandardValue,
-  hgPublishAttributeControls, hgPublishValueChoices, hgPublishValueLimit,
+  hgMeasurementSkuProblem, hgPublishAttributeControls, hgPublishValueChoices, hgPublishValueLimit,
 } from "./hg_commerce_publish_attributes.js";
 import styles from "./hg_commerce_studio.module.css";
 
@@ -18,6 +18,8 @@ export default class HGCommerceAttributeField extends React.PureComponent {
     hgDisabled: false, // 提交期间关闭下拉并阻止继续编辑。
     hgPreferredUnit: "", // 数值为空时暂存的计量单位。
   };
+
+  state = { hgMeasurementInput: "" }; // 当前尚未添加的销售计量值；不进入商品草稿或 SKU 矩阵。
 
   hgChangeSingle = (hgEvent) => {
     const hgValue = hgEvent.target.value; // 枚举使用 ID，数值保留十进制文本。
@@ -109,8 +111,8 @@ export default class HGCommerceAttributeField extends React.PureComponent {
     );
   }
 
-  renderMeasurement(hgValue) {
-    const { hgDefinition, hgPreferredUnit, hgOnPreferredUnit, hgOnChange, hgDisabled } =
+  renderMeasurement(hgValue, hgOnChange = this.props.hgOnChange) {
+    const { hgDefinition, hgPreferredUnit, hgOnPreferredUnit, hgDisabled } =
       this.props;
     const [hgNumber, hgSavedUnit] = hgValue.split(" "); // 服务端使用「数值 单位」协议。
     const hgAllowedUnits = hgDefinition.valuePolicy?.allowedUnits; // 没有白名单则沿用量纲字典。
@@ -124,6 +126,7 @@ export default class HGCommerceAttributeField extends React.PureComponent {
           type="text"
           inputMode="decimal"
           maxLength={25}
+          disabled={hgDisabled}
           value={hgNumber}
           onChange={(hgEvent) =>
             hgOnChange(
@@ -143,6 +146,34 @@ export default class HGCommerceAttributeField extends React.PureComponent {
             }} />
         </div>
       </div>
+    );
+  }
+
+  /** 销售计量允许添加多个值；普通计量属性继续使用单值控件。 */
+  renderMeasurementSpec(hgTitle) {
+    const { hgDefinition, hgValues, hgOnChange, hgDisabled } = this.props;
+    const hgInput = this.state.hgMeasurementInput; // 未添加前不触发价格矩阵重算。
+    const hgProblem = hgInput && hgMeasurementSkuProblem(hgDefinition, hgInput, hgValues);
+    const hgLimit = hgPublishValueLimit(hgDefinition); // 类目限制的可售候选数。
+    return (
+      <fieldset className={`${styles.fieldset} ${styles.box} ${styles.stack}`} data-hg-publish-field={`attributes.${hgDefinition.attributeId}`}>
+        <legend>{hgTitle}</legend>
+        <div className={styles.row}>
+          {hgValues.map((hgValue) => (
+            <button key={hgValue} type="button" className={styles.chip} disabled={hgDisabled}
+              aria-label={`移除${hgDefinition.name} ${hgValue}`} onClick={() => hgOnChange(hgValues.filter((hgItem) => hgItem !== hgValue))}>
+              {hgValue} ×
+            </button>
+          ))}
+        </div>
+        {this.renderMeasurement(hgInput, ([hgValue]) => this.setState({ hgMeasurementInput: hgValue || "" }))}
+        <button type="button" className={styles.secondary} disabled={hgDisabled || !hgInput || !!hgProblem || hgValues.length >= hgLimit}
+          onClick={() => {
+            hgOnChange([...hgValues, hgInput]);
+            this.setState({ hgMeasurementInput: "" });
+          }}>添加{hgDefinition.name}规格</button>
+        <small className={styles.muted} role="status">{hgProblem || `已选 ${hgValues.length}/${hgLimit}`}</small>
+      </fieldset>
     );
   }
 
@@ -224,6 +255,8 @@ export default class HGCommerceAttributeField extends React.PureComponent {
       );
     if (["multi_select", "color_select"].includes(inputType))
       return this.renderMulti(hgTitle);
+    if (inputType === "measurement" && hgDefinition.kind === "sale")
+      return this.renderMeasurementSpec(hgTitle);
     const hgValue = hgValues[0] || ""; // 单值控件由相同协议读取首项。
     return (
       <div

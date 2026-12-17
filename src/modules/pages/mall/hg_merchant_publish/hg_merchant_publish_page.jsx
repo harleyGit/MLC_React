@@ -2341,7 +2341,7 @@ export default class HGMerchantPublishPage extends React.Component {
           <>
             <td>
               <HGSKUCodeInput
-                hgPairs={hgRow.pairs}
+                hgPairs={hgRow.codePairs}
                 hgHash={hgHashSkuCode}
                 hgCode={hgData.code}
                 hgLocked={Boolean(hgData.id)}

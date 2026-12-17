@@ -1,4 +1,4 @@
-import { hgIsAttributeEnum } from "../hg_commerce_attribute_form.js";
+import { hgAttributeSKUType } from "../hg_commerce_attribute_form.js";
 import { hgPublishAttributeKinds } from "../hg_commerce_publish_attributes.js";
 import {
   hgReadTemplateRules,
@@ -230,7 +230,7 @@ export const hgTemplateDirty = (hgEditor) =>
 export function hgTemplateCanUseSKU(hgSource) {
   return (
     hgSource &&
-    hgIsAttributeEnum(hgSource.dataType) &&
+    hgAttributeSKUType(hgSource.dataType, hgSource.valuePolicy) &&
     hgSource.skuCapable !== false
   );
 }

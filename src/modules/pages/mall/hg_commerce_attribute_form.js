@@ -27,6 +27,11 @@ export function hgNewAttribute() {
 
 export function hgIsAttributeEnum(hgType) { return hgType === "enum" || hgType === "reference"; }
 
+/** 字典允许枚举、标准引用及显式启用类型化输入的计量属性成为销售规格。 */
+export function hgAttributeSKUType(hgType, hgPolicy) {
+  return hgIsAttributeEnum(hgType) || (hgType === "measurement" && hgPolicy?.mode === "typed_value");
+}
+
 /** 明确挑选写入字段，不将表格摘要、权限或本地行身份回传。 */
 export function hgAttributePayload(hgDraft) {
   const hgEnum = hgIsAttributeEnum(hgDraft.dataType); // 只有可枚举类型可维护标准值。
@@ -37,7 +42,7 @@ export function hgAttributePayload(hgDraft) {
     code: hgDraft.code.trim(), name: hgDraft.name.trim(), groupCode: hgDraft.groupCode, dataType: hgDraft.dataType,
     unitDimension: hgMeasurement ? hgDraft.unitDimension : "", defaultUnit: hgMeasurement ? hgDraft.defaultUnit : "",
     description: hgDraft.description.trim(), enabled: hgDraft.enabled,
-    skuCapable: hgEnum && hgDraft.skuCapable === true,
+    skuCapable: hgAttributeSKUType(hgDraft.dataType, hgValuePolicy) && hgDraft.skuCapable === true,
     filterCapable: hgDraft.dataType !== "media" && hgDraft.filterCapable !== false,
     ...(hgValuePolicy ? { valuePolicy: hgValuePolicy } : {}),
     defaultValues: hgDraft.defaultValues.map((hgValue) => hgValue.trim()).filter(Boolean),

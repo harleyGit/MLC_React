@@ -10,6 +10,15 @@ export function hgSkuKey(hgPairs) {
   ]).sort(([hgA], [hgB]) => hgA < hgB ? -1 : hgA > hgB ? 1 : 0));
 }
 
+/** 已落库的买家规格键，与 Go 一样按属性 ID 字典序排列，空规格使用 default。 */
+export function HGCreateSkuSpecKey(hgSpecs) {
+  if (!hgSpecs.length) return "default";
+  return [...hgSpecs]
+    .sort((hgLeft, hgRight) => hgLeft.attributeId < hgRight.attributeId ? -1 : hgLeft.attributeId > hgRight.attributeId ? 1 : 0)
+    .map(({ attributeId, specValueId }) => `${attributeId}:${specValueId}`)
+    .join("|");
+}
+
 /** 先确认组合上限，再按维度显示顺序展开；无维度仍有一个默认款。 */
 export function hgGenerateSkuCombinations(hgDimensions, hgLimit) {
   const hgTotal = hgDimensions.reduce((hgCount, { values }) => hgCount * values.length, 1);
