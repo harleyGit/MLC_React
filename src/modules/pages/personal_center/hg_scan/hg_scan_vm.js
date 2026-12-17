@@ -26,7 +26,10 @@ export const HG_SCAN_DRAFT_BYTES = 150 * 1024 * 1024;
 export const HG_SCAN_HISTORY_LIMIT = 12;
 export const HG_SCAN_LOCAL = import.meta.env?.VITE_SCAN_LOCAL !== "false";
 export const HG_SCAN_AUTO_CAPTURE = import.meta.env?.VITE_SCAN_AUTO_CAPTURE === "true";
-export const HG_SCAN_PIPELINE = "scan-web-v1";
+export const HG_SCAN_CLOUD = import.meta.env?.VITE_SCAN_CLOUD === "true";
+export const HG_SCAN_OCR = import.meta.env?.VITE_SCAN_OCR === "true";
+export const HG_SCAN_PIPELINE = "scan-web-v2"; // OpenCV 4.12 透视采样，从同一份不可变原图重新生成。
+export const HG_SCAN_LEGACY_PIPELINE = "scan-web-v1"; // 早期浏览器几何版；重开时需本人确认后另存。
 export const HG_SCAN_MODES = Object.freeze({
   original: { label: "原貌", strength: 0 },
   document: { label: "彩色文档", strength: 0.8 },

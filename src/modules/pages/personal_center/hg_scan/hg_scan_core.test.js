@@ -81,6 +81,23 @@ test("导入探测使用实际字节，拒绝伪造尺寸和动图", async () =>
   assert.equal(renamed.supportedLocal, false);
 });
 
+test("HEIF 探测允许 64 位媒体数据盒，但拒绝截断或错误的盒长", async () => {
+  const box = (name, ...parts) => {
+    const body = new Blob(parts);
+    const size = new DataView(new ArrayBuffer(4));
+    size.setUint32(0, body.size + 8);
+    return new Blob([size.buffer, name, body]);
+  };
+  const flags = new Uint8Array(4);
+  const size = new Uint8Array([0, 0, 0, 32, 0, 0, 0, 48]);
+  const ftyp = box("ftyp", "heic", flags, "mif1");
+  const meta = box("meta", flags, box("iprp", box("ipco", box("ispe", flags, size))));
+  const extended = (bytes) => new Blob([Uint8Array.of(0, 0, 0, 1), "mdat", new Uint8Array(4), Uint8Array.of(0, 0, 0, bytes)]);
+  const actual = await hgProbeScanInput(new Blob([ftyp, meta, extended(16)]));
+  assert.deepEqual([actual.mime, actual.width, actual.height], ["image/heic", 32, 48]);
+  assert.equal((await hgProbeScanInput(new Blob([ftyp, meta, extended(24)]))).supportedLocal, false);
+});
+
 test("系统分享在当前点击栈提交已准备的真实 File；取消不会变成保存成功", async () => {
   const blob = new Blob(["%PDF-1.4\n%%EOF\n"], { type: "application/pdf" });
   await assert.rejects(hgPrepareScanFile(blob, "scan.png"));

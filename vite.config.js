@@ -26,13 +26,20 @@ export default defineConfig({
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         scan: fileURLToPath(new URL("./scan/index.html", import.meta.url)),
       },
+      output: {
+        assetFileNames: ({ names }) => names.includes("pdf.worker.min.mjs")
+          ? "scan/assets/hg_scan_pdf_worker-[hash][extname]" : "assets/[name]-[hash][extname]",
+      },
     },
   },
   worker: {
     rollupOptions: {
       output: {
         // 新建 Worker 从脚本 URL 选择 SW；扫描脚本必须在 /scan/ 控制范围内。
-        entryFileNames: ({ name }) => name === "hg_scan_vision" ? "scan/assets/[name]-[hash].js" : "assets/[name]-[hash].js",
+        entryFileNames: ({ name }) => {
+          if (name.startsWith("hg_scan_codec_")) return "scan/codecs/[name]-[hash].js";
+          return name === "hg_scan_vision" ? "scan/assets/[name]-[hash].js" : "assets/[name]-[hash].js";
+        },
       },
     },
   },

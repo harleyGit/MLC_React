@@ -1,7 +1,7 @@
-import { hgFullQuad, hgProjectQuad, hgScanDimensions, hgUnit } from "./hg_scan_geometry.js";
+import { hgFullQuad, hgScanDimensions, hgUnit } from "./hg_scan_geometry.js";
 import { HG_SCAN_INPUT_PIXELS, hgCheckScanImageSize, hgProbeScanInput } from "./hg_scan_image.js";
 import { hgAssemblePDF, hgPrepareScanFile } from "./hg_scan_output.js";
-import { hgDetectScanEdges } from "./hg_scan_edges.js";
+import { hgDetectScanCV, hgWarpScanCV } from "./hg_scan_opencv.js";
 
 /** 创建只在 Worker 内短期持有的 sRGB 像素画布。 */
 function hgCanvas(width, height) {
@@ -24,7 +24,7 @@ async function hgDecode(blob, info) {
     return bitmap;
   } catch (error) {
     if (error instanceof DOMException) {
-      throw new Error(info.needsDecoder ? "当前浏览器无法解码此照片，请用相机拍摄或转为 JPEG。" : "无法解码图片，请选择完整的静态图片。");
+      throw new Error(info.needsDecoder ? "当前浏览器无法解码此照片，请使用可选格式扩展、用相机拍摄或转为 JPEG。" : "无法解码图片，请选择完整的静态图片。");
     }
     throw error;
   }
@@ -44,14 +44,18 @@ function hgDrawSample(bitmap, edge) {
 /** 低分辨率静态检测与缩略图；照片模式由调用方保留全幅。 */
 async function hgInspectImage(source) {
   const info = await hgProbeScanInput(source);
-  if (!info.supportedLocal && !info.needsDecoder) return { info };
+  if (info.mime === "application/pdf" || (!info.supportedLocal && !info.needsDecoder)) return { info };
   const bitmap = await hgDecode(source, info);
   try {
     const width = bitmap.width;
     const height = bitmap.height;
     const [sample, ctx] = hgDrawSample(bitmap, 640);
-    const detection = hgDetectScanEdges(ctx.getImageData(0, 0, sample.width, sample.height));
-    sample.width = sample.height = 0;
+    let detection;
+    try {
+      detection = await hgDetectScanCV(ctx.getImageData(0, 0, sample.width, sample.height));
+    } finally {
+      sample.width = sample.height = 0;
+    }
     const [thumb] = hgDrawSample(bitmap, 144);
     try {
       return { info: { ...info, width, height, supportedLocal: true, requiresPack: null, reason: "" },
@@ -70,54 +74,12 @@ async function hgGuide(source) {
   try {
     const [sample, ctx] = hgDrawSample(bitmap, 640);
     try {
-      return hgDetectScanEdges(ctx.getImageData(0, 0, sample.width, sample.height));
+      return await hgDetectScanCV(ctx.getImageData(0, 0, sample.width, sample.height));
     } finally {
       sample.width = sample.height = 0;
     }
   } finally {
     bitmap.close();
-  }
-}
-
-/** 反向双线性采样合并透视、缩放与四分之一圈旋转，透明像素使用预乘颜色混合。 */
-function hgWarp(source, dest, corners, rotation) {
-  const [a, b, c, d, e, f, g, h] = hgProjectQuad(corners);
-  const { width: sw, height: sh, data: from } = source;
-  const { width, height, data: to } = dest;
-  const maps = {
-    0: [0, 1, 0, 0, 0, 1], 90: [0, 0, 1, 1, -1, 0],
-    180: [1, -1, 0, 1, 0, -1], 270: [1, 0, -1, 0, 1, 0],
-  };
-  const [u0, ux, uy, v0, vx, vy] = maps[rotation]; // 由目标归一坐标回映到矫正但未旋转的方形。
-  for (let y = 0, index = 0; y < height; y++) {
-    const uBase = u0 + uy * y / (height - 1);
-    const vBase = v0 + vy * y / (height - 1);
-    for (let x = 0; x < width; x++, index += 4) {
-      const u = uBase + ux * x / (width - 1);
-      const v = vBase + vx * x / (width - 1);
-      const weight = g * u + h * v + 1;
-      const px = hgUnit((a * u + b * v + c) / weight) * (sw - 1);
-      const py = hgUnit((d * u + e * v + f) / weight) * (sh - 1);
-      const sx = Math.floor(px);
-      const sy = Math.floor(py);
-      const dx = px - sx;
-      const dy = py - sy;
-      const left = (sy * sw + sx) * 4;
-      const right = left + (sx + 1 < sw ? 4 : 0);
-      const down = sy + 1 < sh ? sw * 4 : 0;
-      const wa = (1 - dx) * (1 - dy) * from[left + 3];
-      const wb = dx * (1 - dy) * from[right + 3];
-      const wc = (1 - dx) * dy * from[left + down + 3];
-      const wd = dx * dy * from[right + down + 3];
-      const alpha = wa + wb + wc + wd;
-      if (!alpha) continue;
-      for (let channel = 0; channel < 3; channel++) {
-        const l = left + channel;
-        const r = right + channel;
-        to[index + channel] = (from[l] * wa + from[r] * wb + from[l + down] * wc + from[r + down] * wd) / alpha;
-      }
-      to[index + 3] = alpha;
-    }
   }
 }
 
@@ -226,7 +188,7 @@ async function hgRenderImage({ source, page, type = "image/png", quality = 0.94,
       pixels = ctx.getImageData(0, 0, width, height);
     } else {
       pixels = ctx.createImageData(width, height);
-      hgWarp(sampleContext.getImageData(0, 0, sample.width, sample.height), pixels, page.corners, page.rotation);
+      await hgWarpScanCV(sampleContext.getImageData(0, 0, sample.width, sample.height), pixels, page.corners, page.rotation);
     }
     const original = preview ? await sample.convertToBlob({ type: "image/png" }) : null;
     sample.width = sample.height = 0;

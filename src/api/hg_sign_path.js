@@ -19,6 +19,7 @@ const HG_SIGN_STRIP_PREFIXES = [
   "/api/v1/mall",
   "/api/v1/commerce", // 生产 CNY 商品独立模块；缺失会导致 commerce 全部请求签名路径与后端不一致而被拒。
   "/api/v1/media", // 与 Go 媒体模块 StripPrefix 对齐；盘点请求须按 /admin/assets/list 验签。
+  "/api/v1/scan", // 扫描服务先 StripPrefix，再使用同一套签名校验。
   "/api/v1/test",
   "/auth",
   "/user",

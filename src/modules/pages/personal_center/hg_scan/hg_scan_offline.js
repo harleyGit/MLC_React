@@ -1,7 +1,7 @@
 import { hgRecordScanBuild } from "./hg_scan_drafts.js";
 
 /** 向实际控制本页的扫描 Service Worker 请求验证，不把浏览器 ready 等同于离线就绪。 */
-function hgOfflineMessage(controller, scanOffline, id) {
+function hgOfflineMessage(controller, scanOffline, id, pack) {
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel();
     const timer = setTimeout(() => {
@@ -12,10 +12,10 @@ function hgOfflineMessage(controller, scanOffline, id) {
       clearTimeout(timer);
       channel.port1.close();
       if (data.error) reject(new Error(data.error));
-      else resolve(data.id);
+      else resolve(data);
     };
     try {
-      controller.postMessage({ scanOffline, id }, [channel.port2]);
+      controller.postMessage({ scanOffline, id, pack }, [channel.port2]);
     } catch (error) {
       clearTimeout(timer);
       channel.port1.close();
@@ -71,8 +71,10 @@ export async function hgCheckScanOffline(engine, signal, install, db) {
     controller = await hgWaitForScanController(sw, registration);
   }
   signal.throwIfAborted();
-  const id = await hgOfflineMessage(controller, install ? "repair" : "inspect");
+  const { id } = await hgOfflineMessage(controller, install ? "repair" : "inspect");
   await engine.run("selfCheck", {}, { signal });
+  const { hgSelfCheckScanPDF } = await import("./hg_scan_pdf.js");
+  await hgSelfCheckScanPDF(signal);
   signal.throwIfAborted();
   if (db) {
     await hgRecordScanBuild(db, id);
@@ -80,5 +82,12 @@ export async function hgCheckScanOffline(engine, signal, install, db) {
     await hgOfflineMessage(controller, "confirmed", id);
   }
   return id;
+}
+
+/** 扩展资源只能由当前 /scan/ 构建下载；读取状态既不创建草稿，也不发送图像。 */
+export function hgScanCodecPack(action, kind) {
+  const controller = hgScanController();
+  if (!controller) return Promise.reject(new Error("请先准备基础离线包。"));
+  return hgOfflineMessage(controller, action, undefined, kind);
 }
 

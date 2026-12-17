@@ -5,16 +5,20 @@ import HGScanCapture from "../../../../components/hg_scan/hg_scan_capture.jsx";
 import HGScanCrop from "../../../../components/hg_scan/hg_scan_crop.jsx";
 import HGScanPages from "../../../../components/hg_scan/hg_scan_pages.jsx";
 import HGScanExport from "../../../../components/hg_scan/hg_scan_export.jsx";
+import HGScanPDFEditor from "../../../../components/hg_scan/hg_scan_pdf_editor.jsx";
+import HGScanCloud from "../../../../components/hg_scan/hg_scan_cloud.jsx";
+import HGScanCodecs from "../../../../components/hg_scan/hg_scan_codecs.jsx";
 import styles from "../../../../components/hg_scan/hg_scan.module.css";
 import { HGScanEngine } from "./hg_scan_engine.js";
 import {
-  HG_SCAN_DRAFT_BYTES, HG_SCAN_MAX_PAGES, HG_SCAN_MODES, HG_SCAN_PIPELINE,
+  HG_SCAN_CLOUD, HG_SCAN_DRAFT_BYTES, HG_SCAN_LEGACY_PIPELINE, HG_SCAN_MAX_PAGES, HG_SCAN_MODES, HG_SCAN_PIPELINE,
   hgChangeScanHistory, hgCreateScanPage, hgScanSourceKeys, hgUsesMobileShare,
 } from "./hg_scan_vm.js";
 import { HG_SCAN_PAPER_MM, hgPaperPoints, hgScanDimensions } from "./hg_scan_geometry.js";
 import { hgAssemblePDF, hgPrepareScanFile, HG_SCAN_PDF_BYTES } from "./hg_scan_output.js";
 import { hgDeleteScanDrafts, hgListScanDrafts, hgOpenScanDrafts, hgReadScanDraft, hgSaveScanDraft } from "./hg_scan_drafts.js";
 import { hgCheckScanOffline } from "./hg_scan_offline.js";
+import { HG_SCAN_CODECS } from "./hg_scan_codecs.js";
 
 const hgModes = Object.entries(HG_SCAN_MODES).map(([value, mode]) => ({ value, label: mode.label }));
 const hgPapers = [{ value: "source", label: "原比例" }, ...Object.keys(HG_SCAN_PAPER_MM).map((value) => ({ value, label: value })),
@@ -221,7 +225,7 @@ export default class HGScanPage extends React.Component {
     this.hgAction = { kind, controller };
     this.setState({ busy: kind, error: "" });
     try {
-      await task(controller.signal);
+      return await task(controller.signal);
     } catch (error) {
       if (this.hgMounted && !controller.signal.aborted) this.setState({ error: error.message });
     } finally {
@@ -229,6 +233,10 @@ export default class HGScanPage extends React.Component {
       if (this.hgMounted) this.setState({ busy: "" });
     }
   }
+
+  /** PDF 编辑与格式扩展复用工作台的独占预算，避免和大图导出同时分配像素。 */
+  hgPDFWork = (task) => this.hgRun("pdf", task);
+  hgCodecWork = (task) => this.hgRun("codec", task);
 
   /** 新建草稿和另存副本使用独立 UUID；临时会话不落盘。 */
   hgSetDraft(temporary, id = crypto.randomUUID(), version = 0, committed = null) {
@@ -330,6 +338,8 @@ export default class HGScanPage extends React.Component {
           if (result.info.mime === "application/pdf") {
             const tail = await file.slice(-4096).text();
             if (!/%%EOF[\s\0]*$/u.test(tail)) throw new Error("PDF 文件未完整结束，无法作为原件交付。");
+            const { hgValidateScanPDF } = await import("./hg_scan_pdf.js");
+            await hgValidateScanPDF(file, signal);
           } else if (!result.info.supportedLocal) {
             throw new Error(result.info.reason);
           }
@@ -438,15 +448,22 @@ export default class HGScanPage extends React.Component {
       await this.hgWrites;
       const { record, sources } = await hgReadScanDraft(this.hgDB, this.props.scope, id);
       signal.throwIfAborted();
-      if ([record.history.pages, ...record.history.undo, ...record.history.redo].flat().some((page) => page.pipeline !== HG_SCAN_PIPELINE)) {
+      const retained = [record.history.pages, ...record.history.undo, ...record.history.redo].flat();
+      if (retained.some(({ pipeline }) => pipeline !== HG_SCAN_PIPELINE && pipeline !== HG_SCAN_LEGACY_PIPELINE)) {
         throw new Error("这份草稿使用了不同版本的图像引擎，请用创建时的版本打开。");
       }
+      const needsNewEngine = retained.some(({ pipeline }) => pipeline === HG_SCAN_LEGACY_PIPELINE);
+      if (needsNewEngine && !window.confirm("这份草稿来自旧版图像引擎。是否保留四角和原件，用新版重新渲染并另存本机副本？")) return;
+      const upgrade = (pages) => pages.map((page) => ({ ...page, pipeline: HG_SCAN_PIPELINE }));
+      const history = needsNewEngine ? {
+        pages: upgrade(record.history.pages), undo: record.history.undo.map(upgrade), redo: record.history.redo.map(upgrade),
+      } : record.history;
       this.hgResetDocument();
-      this.hgRevision = Math.max(0, ...[record.history.pages, ...record.history.undo, ...record.history.redo]
-        .flat().map((page) => page.revision));
-      this.hgSetDraft(false, record.id, record.version, record.history);
+      this.hgRevision = Math.max(0, ...retained.map((page) => page.revision));
+      if (needsNewEngine) this.hgSetDraft(false);
+      else this.hgSetDraft(false, record.id, record.version, history);
       for (const [pageId, source] of sources) this.hgSetSource(pageId, source);
-      this.hgPublish(record.history, "", false);
+      this.hgPublish(history, "", needsNewEngine);
     });
   };
 
@@ -495,6 +512,30 @@ export default class HGScanPage extends React.Component {
     this.setState({ prepared: null });
   };
 
+  /** 仅在用户同意上传副本后，从选中的源图预先烘焙方向和裁切，保留后续云端增强参数。 */
+  hgCloudCopy = async (page, source, signal) => {
+    signal.throwIfAborted();
+    if (this.hgAction || !this.hgHistory.pages.some((candidate) => candidate === page)) throw new Error("扫描页已变更，请重新确认云端范围。");
+    const abort = () => {
+      if (this.hgAction?.kind === "cloud-copy") this.hgAction.controller.abort();
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      const result = await this.hgRun("cloud-copy", (localSignal) => this.hgEngine.run("render", {
+        source, page: { ...page, mode: "original", strength: 0 }, type: "image/png",
+        maxEdge: Math.max(...hgScanDimensions(page)),
+      }, { signal: localSignal, pageId: page.pageId, revision: page.revision }));
+      signal.throwIfAborted();
+      if (!result) throw new Error("没有生成可上传的副本。");
+      return result;
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
+  };
+
+  /** 只返回草稿已存的不可变源 Blob；云端面板不会改写它。 */
+  hgCloudSource = (pageId) => this.hgSources.get(pageId)?.blob;
+
   /** 拍摄的高清核对区同样从不可变原件重采样，且仅用于当前页修订。 */
   hgRenderDetail = () => {
     const page = this.hgActivePage();
@@ -530,7 +571,14 @@ export default class HGScanPage extends React.Component {
       let bytes = 0;
       const type = format === "png" ? "image/png" : "image/jpeg";
       for (const [offset, { page, source }] of snapshot.entries()) {
-        if (!source || page.mime === "application/pdf") throw new Error("此范围包含无法合并的 PDF 或缺失原件。");
+        if (!source) throw new Error("此范围包含缺失原件。");
+        if (page.mime === "application/pdf") {
+          if (format !== "pdf") throw new Error("含 PDF 原生页的范围须选 PDF 输出。");
+          bytes += source.size;
+          if (bytes > HG_SCAN_PDF_BYTES) throw new Error("合并范围超出本机 PDF 体积上限。");
+          rendered.push({ pdf: source });
+          continue;
+        }
         const maxEdge = quality === "compact" ? 1800 : Math.max(...hgScanDimensions(page));
         const result = await this.hgEngine.run("render", {
           source, page, type, maxEdge, quality: quality === "compact" ? 0.85 : page.mode === "photo" ? 0.95 : 0.94,
@@ -544,7 +592,11 @@ export default class HGScanPage extends React.Component {
           files.push(await hgPrepareScanFile(result.blob, `scan-${String(first + offset).padStart(2, "0")}.${format === "png" ? "png" : "jpg"}`));
         }
       }
-      if (format === "pdf") files.push(await hgPrepareScanFile(hgAssemblePDF(rendered), `scan-${first}-${last}.pdf`));
+      if (format === "pdf") {
+        const blob = rendered.some((part) => part.pdf)
+          ? await (await import("./hg_scan_pdf.js")).hgMergeScanPDF(rendered, signal) : hgAssemblePDF(rendered);
+        files.push(await hgPrepareScanFile(blob, `scan-${first}-${last}.pdf`));
+      }
       signal.throwIfAborted();
       this.setState({ prepared: files });
     });
@@ -582,7 +634,7 @@ export default class HGScanPage extends React.Component {
           <button type="button" disabled={!historyFlags.undo || busy === "import"} onClick={() => this.hgUndo()}>撤销</button>
           <button type="button" disabled={!historyFlags.redo || busy === "import"} onClick={() => this.hgUndo(true)}>重做</button>
         </div>
-        <p className={styles.muted}>也可拖入多张图片或粘贴截图。每个输入上限 40 MiB，图片最大 1300 万像素。PDF 支持原件直出。</p>
+        <p className={styles.muted}>也可拖入多张图片或粘贴截图。每个输入上限 40 MiB，图片最大 1300 万像素。PDF 可在本机预览、选页或导出原件。</p>
         {banner && <p role="status">{banner}</p>}
         {error && <p className={styles.error} role="alert">{error}</p>}
         {issues.length > 0 && <div role="alert" className={styles.error}><p>以下文件未导入：</p><ul>
@@ -651,10 +703,9 @@ export default class HGScanPage extends React.Component {
 
   renderEditor(page) {
     const { preview, editor, detail, detailPoint, busy } = this.state;
-    if (page.mime === "application/pdf") return (
-      <section className={styles.panel}><h2>PDF 原件</h2><p>{page.name}</p>
-        <p>选中此项的页码后准备 PDF 原件，可以在浏览器预览或交给系统分享。工作台不修改原件内容。</p></section>
-    );
+    if (page.mime === "application/pdf") return <HGScanPDFEditor key={page.pageId} name={page.name}
+      source={this.hgSources.get(page.pageId)?.blob} availablePages={HG_SCAN_MAX_PAGES - this.state.pages.length}
+      onImport={this.hgImport} onWork={this.hgPDFWork} disabled={!!busy} />;
     return (
       <section className={styles.panel} aria-label="图像编辑">
         <h2>图像编辑 <small>{page.width} × {page.height} px</small></h2>
@@ -703,6 +754,12 @@ export default class HGScanPage extends React.Component {
         {this.renderIntake()}
         {camera && <HGScanCapture onCapture={(file, note) => this.hgImport([file], note)} onClose={() => this.setState({ camera: false })} />}
         {this.renderDrafts()}
+        {Object.keys(HG_SCAN_CODECS).length > 0 && <HGScanCodecs offline={this.state.offline}
+          availablePages={HG_SCAN_MAX_PAGES - pages.length} disabled={!!busy || camera}
+          online={this.state.online} onImport={this.hgImport} onWork={this.hgCodecWork} />}
+        {HG_SCAN_CLOUD && <HGScanCloud scope={this.props.scope} db={this.hgDB} pages={pages} active={page}
+          getSource={this.hgCloudSource} onPrepareCopy={this.hgCloudCopy} onImport={this.hgImport}
+          online={this.state.online} disabled={!!busy || camera} />}
         {!camera && page && (
           <div className={styles.workspace}>
             <HGScanPages pages={pages} active={active} thumbnails={this.hgThumbs} onSelect={this.hgSelect}

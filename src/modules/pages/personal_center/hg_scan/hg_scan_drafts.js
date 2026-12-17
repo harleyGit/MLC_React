@@ -36,6 +36,24 @@ export function hgRecordScanBuild(db, id) {
     hgIDBResult(tx.objectStore("settings").put(id, "activeBuild")));
 }
 
+/** 云端凭据不落盘。仅保存需恢复或清理的短期作业和上传 UUID，并绑定本地档案。 */
+export function hgScanCloudReceipt(db, scope, receipt, expected = "") {
+  const key = ["scanCloudReceipt", scope];
+  const read = receipt === undefined;
+  return hgDraftTransaction(db, ["settings"], read ? "readonly" : "readwrite", async (tx) => {
+    const store = tx.objectStore("settings");
+    const current = await hgIDBResult(store.get(key));
+    if (read) return current;
+    if (current?.key !== undefined && current.key !== (receipt?.key || expected) && current.expires > Date.now()) {
+      throw new Error("另一标签页有本机云端回执，请先恢复或清除该批副本。");
+    }
+    if (current?.key === receipt?.key && current?.cleanup && receipt && !receipt.cleanup) {
+      throw new Error("此批已请求删除，不能用迟到的任务回执恢复。");
+    }
+    return hgIDBResult(receipt ? store.put(receipt, key) : store.delete(key));
+  });
+}
+
 const hgIDBResult = (request) => new Promise((resolve, reject) => {
   request.onsuccess = () => resolve(request.result);
   request.onerror = () => reject(request.error);

@@ -89,8 +89,7 @@ export default class HGScanExport extends React.Component {
   renderOptions(range, selected, pdfSource) {
     const { format, quality } = this.state;
     const hasPDF = selected.some((page) => page.mime === "application/pdf");
-    const unsupportedMix = hasPDF && !pdfSource;
-    const canPrepare = !!range && !unsupportedMix && !this.props.busy;
+    const canPrepare = !!range && !this.props.busy;
     const paper = selected.find((page) => page.mime !== "application/pdf");
     const size = paper && hgPaperPoints(paper.paper, ...hgScanDimensions(paper), paper.customPaper)
       .map((point) => (point * 25.4 / 72).toFixed(1)).join(" × ");
@@ -110,7 +109,7 @@ export default class HGScanExport extends React.Component {
           )}
         </div>
         {!range && <p role="alert">请输入有效页码或连续范围，例如 1-5。</p>}
-        {unsupportedMix && <p role="alert">请单独选择一份 PDF 原件。当前版本不合并、选页或栅格化导入的 PDF。</p>}
+        {hasPDF && !pdfSource && <p>按工作台顺序合并为 PDF。普通 PDF 保留原生页与文字，签名、密码、表单或复杂结构须单独导出原件。</p>}
         {pdfSource ? <p>直接交付字节未改动的 PDF 原件，可能仍包含原有元数据、签名、附件或表单。</p> : (
           <>
             {format === "pdf" && paper && <p>范围内首张纸型：{size} mm{paper.paper === "source" ? "（按 200 ppi 估算）" : ""}。
@@ -119,7 +118,7 @@ export default class HGScanExport extends React.Component {
             {format === "png" && <p className={styles.muted}>原貌或照片模式可保留透明背景，纸张滤镜会合成白底。</p>}
           </>
         )}
-        <button type="button" disabled={!canPrepare} data-primary onClick={() => this.props.onPrepare(range, pdfSource ? "pdf" : format, quality)}>
+        <button type="button" disabled={!canPrepare} data-primary onClick={() => this.props.onPrepare(range, hasPDF ? "pdf" : format, quality)}>
           {this.props.preparing ? "正在准备文件…" : pdfSource ? "准备 PDF 原件" : "准备导出文件"}
         </button>
       </>

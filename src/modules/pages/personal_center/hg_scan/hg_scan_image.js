@@ -142,10 +142,16 @@ async function hgHEIFInfo(blob, header) {
   inspect(0, bytes.length, 0);
   let offset = 0; // 查遍顶层盒，拒绝还带影片/序列的容器。
   for (let count = 0; offset + 8 <= blob.size && count < 128; count++) {
-    const entry = await hgBytes(blob, offset, 8);
-    const size = new DataView(entry.buffer).getUint32(0);
-    if (size < 8 || offset + size > blob.size) break;
-    if (hgText(entry, 4, 4) === "moov") return { animated: true };
+    const entry = await hgBytes(blob, offset, 16);
+    const type = hgText(entry, 4, 4);
+    const header = new DataView(entry.buffer);
+    const shortSize = header.getUint32(0);
+    const extended = shortSize === 1;
+    if (extended && (entry.length < 16 || header.getUint32(8) !== 0)) break;
+    // 接受合法 64 位盒长，以及以 EOF 结束、未声明长度的末尾媒体数据盒。
+    const size = extended ? header.getUint32(12) : shortSize || (type === "mdat" ? blob.size - offset : 0);
+    if (size < (extended ? 16 : 8) || offset + size > blob.size) break;
+    if (type === "moov") return { animated: true };
     offset += size;
   }
   return { mime, width: offset === blob.size ? width : 0, height };
@@ -164,8 +170,11 @@ export async function hgProbeScanInput(blob) {
   } else if (hgText(head, 0, 4) === "RIFF" && hgText(head, 8, 4) === "WEBP") {
     info = { mime: "image/webp", ...(await hgWebPInfo(blob, head)) };
   } else if (hgText(head, 0, 5) === "%PDF-") {
-    return { mime: "application/pdf", supportedLocal: false, requiresPack: "PDF.js", supportsRemote: false,
-      reason: "此版本可查看和分享 PDF 原件，暂不支持选页或增强。", pageCountKnown: false };
+    return { mime: "application/pdf", supportedLocal: true, requiresPack: null, supportsRemote: true,
+      reason: "", pageCountKnown: false };
+  } else if (hgHas(head, [73, 73, 42, 0]) || hgHas(head, [77, 77, 0, 42])) {
+    return { mime: "image/tiff", supportedLocal: false, requiresPack: "TIFF", supportsRemote: true,
+      reason: "需使用 TIFF 扩展选择要转换的页，或先在设备上另存 PNG。", pageCountKnown: false };
   } else if (hgText(head, 4, 4) === "ftyp") {
     info = await hgHEIFInfo(blob, head);
   }
@@ -173,8 +182,8 @@ export async function hgProbeScanInput(blob) {
     return { supportedLocal: false, requiresPack: null, supportsRemote: false, reason: "暂不处理动图或照片序列，请先选取静态帧。", pageCountKnown: false };
   }
   if (info && !info.width) {
-    return { supportedLocal: false, requiresPack: "HEIF", supportsRemote: false,
-      reason: "无法确认这张 HEIF/AVIF 的尺寸，请转为 JPEG 或 PNG 后导入。", pageCountKnown: false };
+    return { mime: info.mime, supportedLocal: false, requiresPack: "HEIF", supportsRemote: true,
+      reason: "本机无法确认 HEIF/AVIF 的尺寸，请转为 JPEG 或 PNG 后导入。", pageCountKnown: false };
   }
   if (!info) {
     return { supportedLocal: false, requiresPack: null, supportsRemote: false,
@@ -183,5 +192,5 @@ export async function hgProbeScanInput(blob) {
   hgCheckScanImageSize(info.width, info.height);
   const needsDecoder = ["image/heic", "image/avif"].includes(info.mime);
   return { ...info, supportedLocal: !needsDecoder, needsDecoder, requiresPack: needsDecoder ? "HEIF" : null,
-    supportsRemote: false, reason: needsDecoder ? "正在验证本机解码能力。" : "", pageCountKnown: true };
+    supportsRemote: true, reason: needsDecoder ? "正在验证本机解码能力。" : "", pageCountKnown: !needsDecoder };
 }

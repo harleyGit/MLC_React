@@ -123,7 +123,7 @@ class NetAPI {
   // request 统一合并 token、公共 header 和业务 header，并根据请求体生成签名后发起请求。
   // 这里会避免给 GET / HEAD 塞 body，防止浏览器或服务端对请求语义判断出错。
   // businessEnvelope 默认 false 保留旧 Accept；开启后识别 v2 的 data、业务码和 trace_id。
-  async request({ url, method = "GET", headers = {}, body, timeout = 5000, _hasRetried = false, skipAuthRefresh = false, signal, responseType = "json", maxResponseBytes = 4 * 1024 * 1024, validateRequest, businessEnvelope = false }) {
+  async request({ url, method = "GET", headers = {}, body, timeout = 5000, _hasRetried = false, skipAuthRefresh = false, signal, responseType = "json", maxResponseBytes = 4 * 1024 * 1024, validateRequest, businessEnvelope = false, privateRequest = false }) {
     validateRequest?.();
     signal?.throwIfAborted();
     // 浏览器原生 API，专门用来手动中断异步请求（fetch、DOM 事件监听、流式读取等），搭配 fetch 的 signal 属性使用。
@@ -179,7 +179,7 @@ class NetAPI {
         method: upperMethod,
         headers: mergedHeaders,
         signal: controller.signal,
-        ...(responseType === "bytes" ? { redirect: "error", cache: "no-store" } : {}),
+        ...(privateRequest || responseType === "bytes" ? { redirect: "error", cache: "no-store" } : {}),
       };
 
       if (requestBody !== undefined) {
@@ -213,7 +213,7 @@ class NetAPI {
             timeout,
             _hasRetried,
             _accessToken: authHeaders.Authorization,
-            signal, responseType, maxResponseBytes, validateRequest, businessEnvelope,
+            signal, responseType, maxResponseBytes, validateRequest, businessEnvelope, privateRequest,
           });
         }
 
@@ -229,6 +229,7 @@ class NetAPI {
           message:
             errorData?.message || response.statusText || "HTTP 请求失败",
           tid: hgV2 ? errorData?.trace_id : errorData?.tid,
+          ...(privateRequest ? { retryAfter: response.headers.get("Retry-After") } : {}),
           ...(hgV2 ? { errorKey: errorData?.error } : {}),
         };
       }
@@ -259,6 +260,7 @@ class NetAPI {
       const { code, message, result, tid, timestamp } = data;
 
       if (this.isTokenInvalidCode(code)) {
+        if (skipAuthRefresh) throw { type: "AUTH_ERROR", status: 401, code, message };
         return this.handle401({
           url,
           method: upperMethod,
@@ -267,7 +269,7 @@ class NetAPI {
           timeout,
           _hasRetried,
           _accessToken: authHeaders.Authorization,
-          signal, responseType, maxResponseBytes, validateRequest, businessEnvelope,
+          signal, responseType, maxResponseBytes, validateRequest, businessEnvelope, privateRequest,
         });
       }
 
