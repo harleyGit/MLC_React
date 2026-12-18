@@ -1,10 +1,11 @@
 .page {
-    width: 100vw;
-    height: 100vh;
+    width: 100%;
+    min-height: calc(var(--hg-visual-height, var(--hg-viewport-height)) - var(--hg-safe-top) - var(--hg-safe-bottom));
     display: flex;
     align-items: center;
     justify-content: center;
     background: #f5f7fa;
+    padding: var(--hg-page-padding);
   }
 
   .card {
@@ -75,12 +76,17 @@
 
   .actions {
     display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     justify-content: space-between;
     margin-top: 16px;
   }
 
   .link {
-    color: #1677ff;
+    color: var(--hg-color-primary-active, #0958d9);
+    border: 0;
+    background: transparent;
+    padding: 0;
     cursor: pointer;
     font-size: 14px;
   }
@@ -88,11 +94,21 @@
   .link:hover {
     text-decoration: underline;
   }
+
+  /* 登录文字与白底、白字与登录按钮都要达到普通文本对比度。 */
+  .card .submit, .card .submit:hover, .card .submit:active {
+    background: var(--hg-color-primary-active, #0958d9);
+    border-color: var(--hg-color-primary-active, #0958d9);
+    color: #fff;
+  }
+
+  @media (max-width: 767.98px), (pointer: coarse) {
+    .card .submit, .actions .link { min-height: var(--hg-touch-target); }
+  }
   
   /* 📱 移动端适配 */
-  @media (max-width: 480px) {
+  @media (max-width: 479.98px) {
     .card {
-      margin: 0 16px;
       padding: 24px 20px;
       border-radius: 10px;
     }

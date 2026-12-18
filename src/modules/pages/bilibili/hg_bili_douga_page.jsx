@@ -5,6 +5,9 @@ import withRouter from "../../../utils/WithRouter";
 import { getDougaTags, getVideoList, normalizeVideoListItem } from "./hg_bili_api";
 import styles from "./hg_bili_douga.module.css";
 import HGBiliContentPageVM from "./video_detail/hg_bili_content_page_vm";
+import { withResponsive } from "../../hg_responsive/hg_responsive_hooks";
+
+const HG_VIDEO_FEED_PAGES = 3; // 手机连续追加最多三页，随后显式翻页，避免无限挂载封面。
 
 /**
  * B 站动画区页面。
@@ -33,9 +36,17 @@ class BiliDougaPage extends React.Component {
       cursorByPage: { 1: "" },
       // 后端复合游标，格式由后端定义，前端只透传，不解析或转成数字。
       nextCursor: "",
+      hgFeed: [], // 手机当前内容流，与桌面的当页数据共享响应。
+      hgFeedPages: 1, // 初始列表计一页，最多 HG_VIDEO_FEED_PAGES。
+      hgListError: "", // 网络或列表协议失败后停自动追加，允许显式重试。
     };
     this.requestSequence = 0;
     this.unmounted = false;
+    this.hgFeedEnd = React.createRef(); // 手机自动加载边界；桌面无尺寸。
+    this.hgFeedObserver = null; // 离开页面断开，预防旧观察回调请求。
+    this.hgScrollIntent = false; // 只在用户滚过文档后自动加载下一页。
+    this.hgAppending = false; // 同一游标最多一个在途追加。
+    this.hgLastFailedPage = null; // 最近失败请求的标签、游标和追加模式，重试不改变查询含义。
   }
 
   /**
@@ -43,11 +54,38 @@ class BiliDougaPage extends React.Component {
    */
   componentDidMount() {
     this.loadInitialData();
+    if (typeof IntersectionObserver !== "undefined") {
+      this.hgFeedObserver = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting && this.hgScrollIntent && this.props.responsive &&
+            this.state.hgFeedPages < HG_VIDEO_FEED_PAGES && !this.state.hgListError)
+          void this.hgLoadMore();
+      }, { rootMargin: "120px 0px" });
+      this.hgFeedObserver.observe(this.hgFeedEnd.current);
+      window.addEventListener("scroll", this.hgNoteScroll, { passive: true });
+    }
   }
 
   componentWillUnmount() {
     this.unmounted = true;
+    this.hgFeedObserver?.disconnect();
+    window.removeEventListener("scroll", this.hgNoteScroll);
   }
+
+  /** 触达内容流末端前至少发生过实际滚动，单纯旋转设备不触发下一页。 */
+  hgNoteScroll = () => { this.hgScrollIntent = window.scrollY > 0; };
+
+  /** 在已有游标基础上追加或继续下一组；加载失败保留已读卡片及游标。 */
+  hgLoadMore = async () => {
+    const { loading, nextCursor, hasMore, activeTag, page, pageSize, hgFeedPages } = this.state;
+    if (loading || !hasMore || !nextCursor || this.hgAppending || this.unmounted) return;
+    this.hgAppending = true;
+    this.hgScrollIntent = false;
+    try {
+      await this.fetchVideoList(activeTag, nextCursor, page + 1, pageSize, hgFeedPages < HG_VIDEO_FEED_PAGES);
+    } finally {
+      this.hgAppending = false;
+    }
+  };
 
   /**
    * 加载顶部频道标签，再按系统保留的“推荐”加载首屏视频。
@@ -70,10 +108,12 @@ class BiliDougaPage extends React.Component {
    * @param {string} cursor - 后端 nextCursor，空字符串表示首页。
    * @param {number} page - 当前前端页码，仅用于保存 cursor 映射。
    * @param {number} pageSize - 当前每页条数，切换后必须重建 cursor 链。
+   * @param {boolean} append - 手机流内追加；普通翻页以及新一组均重置流内容。
    */
-  fetchVideoList = async (tag = "推荐", cursor = "", page = 1, pageSize = this.state.pageSize) => {
+  fetchVideoList = async (tag = "推荐", cursor = "", page = 1, pageSize = this.state.pageSize, append = false) => {
     const sequence = ++this.requestSequence;
-    this.setState({ loading: true });
+    this.hgLastFailedPage = null;
+    this.setState({ loading: true, hgListError: "" });
     try {
       const response = await getVideoList(cursor, pageSize, tag === "推荐" ? "" : tag);
       if (this.unmounted || sequence !== this.requestSequence) return;
@@ -90,6 +130,8 @@ class BiliDougaPage extends React.Component {
           }
           return {
             videos,
+            hgFeed: append ? [...new Map([...state.hgFeed, ...videos].map((video) => [video.id, video])).values()] : videos,
+            hgFeedPages: append ? state.hgFeedPages + 1 : 1,
             loading: false,
             hasMore: Boolean(response.hasMore),
             nextCursor: response.nextCursor || "",
@@ -100,16 +142,17 @@ class BiliDougaPage extends React.Component {
           };
         });
       } else {
+        this.hgLastFailedPage = [tag, cursor, page, pageSize, append];
         this.setState({
-          videos: [],
-          hasMore: false,
-          nextCursor: "",
+          hgListError: "视频列表不可用，请重试。",
         });
       }
     } catch (error) {
       if (!this.unmounted && sequence === this.requestSequence) {
+        this.hgLastFailedPage = [tag, cursor, page, pageSize, append];
         console.error("获取视频列表失败:", error);
         this.setState((state) => ({
+          hgListError: "视频列表读取失败，请重试。",
           hasMore: state.videos.length > 0 ? state.hasMore : false,
           nextCursor: state.videos.length > 0 ? state.nextCursor : "",
         }));
@@ -279,7 +322,8 @@ class BiliDougaPage extends React.Component {
    * 渲染列表视图。
    */
   renderListView = () => {
-    const { videos, loading, page, pageSize, jumpPage, cursorByPage } = this.state;
+    const { videos, loading, page, pageSize, jumpPage, cursorByPage, hgFeed, hgListError, hgFeedPages, hasMore } = this.state;
+    const isMobile = this.props.responsive;
     const availablePages = this.getAvailablePages();
     const maxAvailablePage = availablePages[availablePages.length - 1] || 1;
 
@@ -290,12 +334,23 @@ class BiliDougaPage extends React.Component {
 
         {/* 视频网格 */}
         <HGVideoGridPage
-          videos={videos}
+          videos={isMobile ? hgFeed : videos}
           onVideoClick={this.handleVideoClick}
           loading={loading}
           hasMore={false}
           columns={5}
         />
+        {hgListError && <p role="alert">{hgListError}{" "}
+          <button type="button" onClick={() => {
+            const failure = this.hgLastFailedPage; // 重试失败的页及筛选条件。
+            if (failure) void this.fetchVideoList(...failure);
+          }}>重新读取</button>
+        </p>}
+        <div ref={this.hgFeedEnd} className={styles.feedEnd}>
+          {isMobile && hasMore && <button type="button" onClick={this.hgLoadMore} disabled={loading}>
+            {hgFeedPages < HG_VIDEO_FEED_PAGES ? "加载更多视频" : "浏览下一组视频"}
+          </button>}
+        </div>
         <div className={styles.pagination}>
           <label className={styles.pageSizeControl}>
             每页
@@ -363,5 +418,5 @@ class BiliDougaPage extends React.Component {
   }
 }
 
-const WrappedBiliDougaPage = withRouter(BiliDougaPage);
+const WrappedBiliDougaPage = withRouter(withResponsive(BiliDougaPage, (snapshot) => snapshot.isMobile));
 export default WrappedBiliDougaPage;

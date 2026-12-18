@@ -6,6 +6,8 @@ import { hgCentToYuan } from "./hg_commerce_amount.js";
 import { hgMembershipType, hgWithSkuId } from "./hg_commerce_sku.js";
 import styles from "./hg_commerce_studio.module.css";
 
+const hgCartKey = (item) => `${item.productId}:${item.skuId}`; // 同商品不同 SKU 的条目独立。
+
 /** 购物车不预占库存；正式支付未开通，模拟流程按 SKU 单独结算。 */
 export default class HGCommerceCartPage extends React.Component {
   state = {
@@ -14,6 +16,7 @@ export default class HGCommerceCartPage extends React.Component {
     hgBusy: false, // 数量修改期间禁止重复请求。
     hgError: "", // 查询或写入错误，空表示无阻塞。
     hgFormalEnabled: false, // 只有服务端已装配正式渠道才显示实物结算。
+    hgCheckoutKey: "", // 手机用户选中的单个结算条目；缺省取第一个可结算条目。
   };
   hgSequence = 0; // 每次载入和卸载使旧响应失效。
   hgFlight = false; // 快速点击使用同一写门闩。
@@ -60,13 +63,22 @@ export default class HGCommerceCartPage extends React.Component {
     }
   };
 
-  renderItem(hgItem) {
+  /** 正式/模拟结算依旧按 SKU 单独跳转，服务器重新计算金额和库存。 */
+  hgCheckoutLink = (item) => {
+    if (!item.available) return null;
+    const debug = import.meta.env.MODE === "debug";
+    if (!debug && (!this.state.hgFormalEnabled || item.productType === hgMembershipType)) return null;
+    const path = debug ? ROUTE_PATH.COMMERCE_DEBUG_TRADE : ROUTE_PATH.COMMERCE_CHECKOUT;
+    const query = new URLSearchParams({ productId: item.productId, quantity: String(item.quantity) });
+    return { href: hgWithSkuId(`${path}?${query}`, item), title: debug ? "模拟结算" : "正式结算" };
+  };
+
+  renderItem(hgItem, hgCheckoutItem) {
     const hgMember = hgItem.productType === hgMembershipType;
     const hgProductLink = hgWithSkuId(ROUTE_PATH.COMMERCE_DETAIL.replace(":productId", encodeURIComponent(hgItem.productId)), hgItem);
-    const hgDebugLink = hgWithSkuId(`${ROUTE_PATH.COMMERCE_DEBUG_TRADE}?productId=${encodeURIComponent(hgItem.productId)}&quantity=${hgItem.quantity}`, hgItem);
-    const hgCheckoutLink = hgWithSkuId(`${ROUTE_PATH.COMMERCE_CHECKOUT}?productId=${encodeURIComponent(hgItem.productId)}&quantity=${hgItem.quantity}`, hgItem); // 结算页重新报价。
+    const checkout = this.hgCheckoutLink(hgItem);
     const hgSpecs = Object.values(hgItem.specs || {}).join(" / ") || "默认规格";
-    return <article key={`${hgItem.productId}:${hgItem.skuId}`} className={`${styles.surface} ${styles.row} ${styles.split}`}>
+    return <article key={hgCartKey(hgItem)} className={`${styles.surface} ${styles.row} ${styles.split} ${styles.cartItem}`}>
       <div className={styles.stack}>
         <h2>{hgItem.title || "商品已下架"}</h2>
         <p className={styles.muted}>{hgSpecs} · {hgItem.available ? "可选购" : "当前不可购买或库存不足"}</p>
@@ -77,15 +89,33 @@ export default class HGCommerceCartPage extends React.Component {
           {Array.from({ length: hgMember ? 1 : 10 }, (_, hgIndex) => hgIndex + 1).map((hgAmount) => <option key={hgAmount}>{hgAmount}</option>)}
         </select></label>
         {hgItem.title && <Link to={hgProductLink} className={styles.secondary}>商品详情</Link>}
-        {hgItem.available && import.meta.env.MODE === "debug" && <Link to={hgDebugLink} className={styles.primary}>模拟结算</Link>}
-        {hgItem.available && this.state.hgFormalEnabled && !hgMember && <Link to={hgCheckoutLink} className={styles.primary}>正式结算</Link>}
+        {checkout && <>
+          <Link to={checkout.href} className={`${styles.primary} ${styles.cartDesktopCheckout}`}>{checkout.title}</Link>
+          <label className={styles.cartChoice}>
+            <input type="radio" name="hg-cart-checkout" checked={hgCheckoutItem === hgItem}
+              onChange={() => this.setState({ hgCheckoutKey: hgCartKey(hgItem) })} />
+            结算此商品
+          </label>
+        </>}
         <button type="button" className={styles.danger} disabled={this.state.hgBusy} onClick={() => this.hgSetQuantity(hgItem, 0)}>移除</button>
       </div>
     </article>;
   }
 
+  /** 底栏只操作所选 SKU；购物车没有跨商品合并下单协议。 */
+  renderCheckoutBar(item) {
+    const checkout = item && this.hgCheckoutLink(item);
+    if (!checkout) return null;
+    return <aside className={styles.cartCheckoutBar} aria-label="购物车结算">
+      <span>{item.title} · {item.quantity} 件</span>
+      <Link to={checkout.href} className={styles.primary}>{checkout.title}</Link>
+    </aside>;
+  }
+
   render() {
     const { hgItems, hgLoading, hgError } = this.state;
+    const checkoutItems = hgItems.filter(this.hgCheckoutLink); // 依实时可售状态筛选，移除后不会残留失效入口。
+    const checkoutItem = checkoutItems.find((item) => hgCartKey(item) === this.state.hgCheckoutKey) ?? checkoutItems[0];
     return <main className={`${styles.studio} ${styles.detailPage}`} aria-label="人民币商城购物车">
       <header className={styles.hero}><div><span className={styles.eyebrow}>MLC 商城</span><h1>我的购物车</h1><p className={styles.muted}>添加商品不会占用库存，结算以实时价格及库存为准。</p></div>
         <nav className={styles.row} aria-label="购物车导航">
@@ -94,8 +124,9 @@ export default class HGCommerceCartPage extends React.Component {
         </nav>
       </header>
       {hgError && <p role="alert" className={styles.error}>{hgError} <button type="button" className={styles.secondary} onClick={this.hgLoad}>重新读取</button></p>}
-      {hgLoading ? <p role="status" className={styles.surface}>正在读取购物车…</p> : hgItems.length ? hgItems.map((hgItem) => this.renderItem(hgItem)) :
+      {hgLoading ? <p role="status" className={styles.surface}>正在读取购物车…</p> : hgItems.length ? hgItems.map((hgItem) => this.renderItem(hgItem, checkoutItem)) :
         !hgError && <p className={styles.surface}>暂未添加商品，可在详情选中规格后加入。</p>}
+      {!hgLoading && this.renderCheckoutBar(checkoutItem)}
     </main>;
   }
 }

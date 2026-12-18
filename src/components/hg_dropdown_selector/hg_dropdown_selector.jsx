@@ -1,4 +1,6 @@
 import React from "react";
+import HGModalPage from "../hg_modal/hg_modal_page";
+import { withResponsive } from "../../modules/hg_responsive/hg_responsive_hooks";
 import styles from "./hg_dropdown_selector.module.css";
 
 /**
@@ -46,13 +48,14 @@ class HGDropdownSelector extends React.Component {
     };
     this.containerRef = React.createRef(); // 用于判断点击和焦点是否离开下拉。
     this.triggerRef = React.createRef(); // 键盘取消或完成单选后归还焦点。
+    this.optionsRef = React.createRef(); // 选项可能 Portal 到手机弹窗，仍可用箭头键访问。
   }
 
   /**
    * 生命周期挂载：监听外部点击以关闭下拉。
    */
   componentDidMount() {
-    document.addEventListener("mousedown", this.handleOutsideClick);
+    document.addEventListener("pointerdown", this.handleOutsideClick);
   }
 
   /** 进入禁用状态时关闭列表，解禁后需要重新打开。 */
@@ -66,16 +69,17 @@ class HGDropdownSelector extends React.Component {
    * 生命周期卸载：移除外部点击监听。
    */
   componentWillUnmount() {
-    document.removeEventListener("mousedown", this.handleOutsideClick);
+    document.removeEventListener("pointerdown", this.handleOutsideClick);
   }
 
   /**
    * 处理外部点击：点击组件外部时关闭下拉。
-   * @param {MouseEvent} event 鼠标事件。
+   * @param {PointerEvent} event 鼠标或触控事件。
    */
   handleOutsideClick = (event) => {
     if (
       this.state.open &&
+      !this.props.responsive &&
       this.containerRef.current &&
       !this.containerRef.current.contains(event.target)
     ) {
@@ -85,7 +89,7 @@ class HGDropdownSelector extends React.Component {
 
   /** Tab 移出组件后收起列表，组件内的焦点切换保持展开。 */
   handleBlur = (event) => {
-    if (this.state.open && !event.currentTarget.contains(event.relatedTarget)) {
+    if (this.state.open && !this.props.responsive && !event.currentTarget.contains(event.relatedTarget)) {
       this.setState({ open: false });
     }
   };
@@ -111,7 +115,7 @@ class HGDropdownSelector extends React.Component {
 
   /** 忽略禁用选项；未进入列表时优先定位已选项。 */
   focusOption(offset) {
-    const options = [...(this.containerRef.current?.querySelectorAll(`.${styles.dropdownItem}:enabled`) || [])];
+    const options = [...(this.optionsRef.current?.querySelectorAll(`.${styles.dropdownItem}:enabled`) || [])];
     const index = options.indexOf(document.activeElement);
     const target = index < 0
       ? options.find((option) => option.getAttribute("aria-pressed") === "true") ?? options.at(offset > 0 ? 0 : -1)
@@ -200,11 +204,11 @@ class HGDropdownSelector extends React.Component {
    * 渲染下拉选项列表。
    * @returns {React.ReactNode} 选项列表 JSX。
    */
-  renderOptions = () => {
+  renderOptions = (hgMobile) => {
     const { options } = this.props;
 
     return (
-      <div className={styles.dropdownList}>
+      <div ref={this.optionsRef} className={hgMobile ? styles.sheetOptions : styles.dropdownList}>
         {options.map((option) => {
           const selected = this.isSelected(option.value); // 同时驱动选中样式与读屏状态。
           return (
@@ -231,6 +235,15 @@ class HGDropdownSelector extends React.Component {
     );
   };
 
+  /** 手机选项移入可滚动底栏，多选保留显式完成入口。 */
+  renderSheet = () => (
+    <HGModalPage visible title={this.props.placeholder} returnFocus={this.triggerRef.current}
+      onClose={() => this.setState({ open: false })}
+      onOk={this.props.multiple ? () => this.setState({ open: false }) : undefined} okText="完成">
+      {this.renderOptions(true)}
+    </HGModalPage>
+  );
+
   /**
    * 组件主渲染：顶部选择框 + 下拉列表。
    * @returns {React.ReactNode} 下拉选择器 JSX。
@@ -245,6 +258,7 @@ class HGDropdownSelector extends React.Component {
     const open = this.state.open && !disabled; // 禁用当次渲染即收起列表。
     const valueId = id ? `${id}-value` : undefined; // 将当前值作为带标签按钮的读屏描述。
     const showClear = allowClear && !multiple && value != null && !disabled && Boolean(onChange);
+    const hgMobile = this.props.responsive; // 窄屏切换展示容器；选择值仍由调用方持有。
 
     return (
       <div
@@ -260,6 +274,7 @@ class HGDropdownSelector extends React.Component {
           className={`${styles.selector} ${open ? styles.selectorOpen : ""} ${showClear ? styles.selectorClearable : ""}`}
           disabled={disabled}
           aria-expanded={open}
+          aria-haspopup={hgMobile ? "dialog" : undefined}
           aria-describedby={valueId}
           onClick={this.toggleDropdown}
         >
@@ -278,10 +293,11 @@ class HGDropdownSelector extends React.Component {
             ×
           </button>
         )}
-        {open && this.renderOptions()}
+        {open && (hgMobile ? this.renderSheet() : this.renderOptions(false))}
       </div>
     );
   }
 }
 
-export default HGDropdownSelector;
+const HGResponsiveDropdownSelector = withResponsive(HGDropdownSelector, (snapshot) => snapshot.isMobile);
+export default HGResponsiveDropdownSelector;

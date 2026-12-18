@@ -146,30 +146,15 @@
   background: #f2f3f5;
 }
 
-.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: grid;
-  place-items: center;
-  background: #000b;
-  padding: 20px;
-}
-.dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-end;
-  max-width: 95vw;
-  max-height: 95vh;
-  overflow: auto;
-  background: #111;
-  padding: 12px;
-  border-radius: 8px;
-}
 .largeMedia {
   display: block;
-  max-width: min(90vw, 1200px);
+  max-width: min(100%, 1200px);
   max-height: 80vh;
+  max-height: 80dvh;
+  margin-inline: auto;
   object-fit: contain;
+}
+
+@media (pointer: coarse) {
+  .ctxMenu button { min-height: var(--hg-touch-target, 44px); }
 }

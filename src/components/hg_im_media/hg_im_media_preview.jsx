@@ -1,4 +1,6 @@
 import React from "react";
+import { hgWithAbortSignals } from "../../utils/hg_abort_signals.js";
+import HGModalPage from "../hg_modal/hg_modal_page";
 import { hgIMReadMedia } from "../../modules/net_handle/hg_im_media";
 import {
   HGBounceBars,
@@ -41,8 +43,8 @@ export default class HGIMMediaPreview extends React.Component {
   hgDeleting = false; // 服务端撤销单飞，长按菜单连点不得重复请求。
   hgPressTimer = null; // 指针持续按住550ms才打开菜单，松开即取消。
   hgPressPos = { x: 0, y: 0 }; // 长按起点的视口坐标，菜单弹在按下位置。
-  hgDialog = React.createRef(); // 弹窗打开后聚焦，方便键盘关闭。
   hgRoot = React.createRef(); // 菜单外点击判定范围。
+  hgBubble = React.createRef(); // 放大弹窗关闭后聚焦原消息。
 
   constructor(hgProps) {
     super(hgProps);
@@ -59,15 +61,13 @@ export default class HGIMMediaPreview extends React.Component {
     this.hgMounted = true;
     if (this.props.autoLoad) void this.hgLoad();
     window.addEventListener("hg:im-ctx-menu", this.hgMenuBroadcast); // 打开本菜单时关闭其他气泡的菜单。
-    document.addEventListener("mousedown", this.hgDocPress); // 点击气泡外空白处关闭菜单。
+    document.addEventListener("pointerdown", this.hgDocPress); // 鼠标或触屏点按气泡外关闭菜单。
     if (this.props.message.messageType === "file" && !this.hgURL)
       void this.hgLoadMeta(); // 文件卡片尽量展示名称与大小，失败不阻塞下载。
   }
 
-  componentDidUpdate(hgPrevious, hgState) {
+  componentDidUpdate(hgPrevious) {
     if (this.props.autoLoad && !hgPrevious.autoLoad) void this.hgLoad();
-    if (this.state.hgExpanded && !hgState.hgExpanded)
-      this.hgDialog.current?.focus();
   }
 
   componentWillUnmount() {
@@ -76,7 +76,7 @@ export default class HGIMMediaPreview extends React.Component {
     this.hgController.abort();
     if (this.hgURL) URL.revokeObjectURL(this.hgURL);
     window.removeEventListener("hg:im-ctx-menu", this.hgMenuBroadcast);
-    document.removeEventListener("mousedown", this.hgDocPress);
+    document.removeEventListener("pointerdown", this.hgDocPress);
   }
 
   /** 文件卡片元数据尽力获取；审核状态缺少字段时保持占位，不冒充真实名称或大小。 */
@@ -149,16 +149,13 @@ export default class HGIMMediaPreview extends React.Component {
       ); // 命中不延长原鉴权有效期。
       const hgBlob =
         hgCached ||
-        (await hgIMReadMedia(
+        (await hgWithAbortSignals([this.hgController.signal, this.props.api.hgOptions.signal], (signal) => hgIMReadMedia(
           this.props.api,
           this.props.message.content.mediaId,
           this.props.message.messageType,
-          AbortSignal.any([
-            this.hgController.signal,
-            this.props.api.hgOptions.signal,
-          ]),
+          signal,
           (hgProgress) => this.hgMounted && this.setState({ hgProgress })
-        ));
+        )));
       if (!this.hgMounted || this.hgController.signal.aborted) return "";
       if (!hgCached)
         this.props.cache?.hgSet(this.props.message.content.mediaId, hgBlob);
@@ -385,8 +382,16 @@ export default class HGIMMediaPreview extends React.Component {
         ref={this.hgRoot}
       >
         <div
+          ref={this.hgBubble}
           className={styles.bubble}
+          role="button" tabIndex={0}
+          aria-label={this.props.message.messageType === "file" ? "下载附件" : "打开附件"}
           onClick={this.hgOpen}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            this.hgOpen();
+          }}
           onPointerDown={this.hgStartPress}
           onPointerUp={this.hgStopPress}
           onPointerLeave={this.hgStopPress}
@@ -420,36 +425,11 @@ export default class HGIMMediaPreview extends React.Component {
             )}
           </div>
         )}
-        {this.state.hgExpanded && (
-          <div
-            className={styles.overlay}
-            onMouseDown={(hgEvent) => {
-              if (hgEvent.target === hgEvent.currentTarget)
-                this.setState({ hgExpanded: false });
-            }}
-          >
-            <div
-              className={styles.dialog}
-              role="dialog"
-              aria-modal="true"
-              aria-label="放大查看附件"
-              tabIndex={-1}
-              ref={this.hgDialog}
-              onKeyDown={(hgEvent) => {
-                if (hgEvent.key === "Escape")
-                  this.setState({ hgExpanded: false });
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => this.setState({ hgExpanded: false })}
-              >
-                关闭
-              </button>
-              {this.hgExpandedBody()}
-            </div>
-          </div>
-        )}
+        <HGModalPage visible={this.state.hgExpanded} title="放大查看附件" size="xlarge"
+          mobileMode="fullscreen" onClose={() => this.setState({ hgExpanded: false })}
+          returnFocus={this.hgBubble.current}>
+          {this.state.hgExpanded && this.hgExpandedBody()}
+        </HGModalPage>
       </section>
     );
   }

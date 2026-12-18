@@ -1,5 +1,5 @@
 .gallery { width: 100%; max-width: 560px; min-width: 0; margin-inline: auto; display: grid; align-content: start; gap: 12px; }
-.main { position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 8px; }
+.main { position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 8px; touch-action: pan-y pinch-zoom; }
 .main img { transform-origin: var(--hg-zoom-at, center); cursor: zoom-in; }
 
 @media (hover: hover) and (pointer: fine) {
@@ -59,3 +59,15 @@
 }
 .viewerViewport[data-zoomed="true"] { touch-action: none; cursor: grab; }
 .viewerImage, .viewerImage > div { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+@media (max-width: 767.98px) {
+  .controls button, .openPreview { min-height: var(--hg-touch-target); }
+  .viewer {
+    width: 100%;
+    max-width: 100%;
+    max-height: var(--hg-viewport-height, 100dvh);
+    padding: max(8px, var(--hg-safe-top)) max(8px, var(--hg-safe-right))
+      max(8px, var(--hg-safe-bottom)) max(8px, var(--hg-safe-left));
+  }
+  .viewerBar { gap: 4px; }
+}

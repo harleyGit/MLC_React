@@ -1,5 +1,6 @@
 import React from "react";
 import { createPortal } from "react-dom";
+import { hgVisualStore } from "../../modules/hg_responsive/hg_viewport_store.js";
 import styles from "./hg_help_popover.module.css";
 
 const hgViewportInset = 12; // 气泡到视口边缘的安全距离（px），与样式最大宽度一致。
@@ -44,6 +45,7 @@ export default class HGHelpPopover extends React.Component {
   hgTriggerRef = React.createRef(); // 问号锚点；未挂载时为空。
   hgPanelRef = React.createRef(); // 实际浮层；关闭时为空。
   hgHoverTimer = null; // 正在等待的悬浮关闭计时器；无等待时为空。
+  hgStopViewport = null; // 只给当前打开的说明监听可视区。
 
   componentDidUpdate(hgPreviousProps, hgPreviousState) {
     const { hgMode } = this.state; // 监听只在可见期间存在；由预览切换为固定不重复注册。
@@ -69,7 +71,11 @@ export default class HGHelpPopover extends React.Component {
     document[hgMethod]("focusin", this.hgHandleOutside);
     document[hgMethod]("keydown", this.hgHandleKeyDown);
     window[hgMethod]("scroll", this.hgPosition, true);
-    window[hgMethod]("resize", this.hgPosition);
+    if (hgOpen) this.hgStopViewport = hgVisualStore.subscribe(this.hgPosition);
+    else {
+      this.hgStopViewport?.();
+      this.hgStopViewport = null;
+    }
   };
 
   hgHandleOutside = (hgEvent) => {
@@ -144,18 +150,22 @@ export default class HGHelpPopover extends React.Component {
       return;
     }
 
-    const { clientWidth: hgWidth, clientHeight: hgHeight } = document.documentElement; // 不含滚动条的视口尺寸（px）。
+    const { clientWidth: hgWidth, clientHeight: hgHeight } = document.documentElement; // 布局视口尺寸（px）。
+    const visual = hgVisualStore.getSnapshot(); // 键盘或页面放大时限制在实际可见的一侧。
+    const hgTop = visual.offsetTop;
+    const hgBottom = Math.min(hgHeight, hgTop + visual.height);
+    const hgVisibleRight = Math.min(hgWidth, visual.offsetLeft + visual.width);
     const hgRect = hgTrigger.getBoundingClientRect(); // 问号相对视口的位置。
-    if (hgRect.bottom <= 0 || hgRect.top >= hgHeight || hgRect.right <= 0 || hgRect.left >= hgWidth) {
+    if (hgRect.bottom <= hgTop || hgRect.top >= hgBottom || hgRect.right <= visual.offsetLeft || hgRect.left >= hgVisibleRight) {
       this.hgClose();
       return;
     }
 
-    const hgBelow = hgHeight - hgRect.bottom - hgAnchorGap - hgViewportInset; // 下方可用空间（px）。
-    const hgAbove = hgRect.top - hgAnchorGap - hgViewportInset; // 上方可用空间（px）。
+    const hgBelow = hgBottom - hgRect.bottom - hgAnchorGap - hgViewportInset; // 下方可用空间（px）。
+    const hgAbove = hgRect.top - hgTop - hgAnchorGap - hgViewportInset; // 上方可用空间（px）。
     const hgPanelWidth = hgPanel.offsetWidth; // CSS 已根据视口限制气泡宽度。
     const hgOpenBelow = hgPanel.firstElementChild.scrollHeight + 2 <= hgBelow || hgBelow >= hgAbove; // 先判断下方能否容纳正文和双侧边框。
-    const hgLeft = Math.max(hgViewportInset, Math.min(hgRect.right - hgPanelWidth, hgWidth - hgViewportInset - hgPanelWidth)); // 靠右对齐，避免超出视口。
+    const hgLeft = Math.max(visual.offsetLeft + hgViewportInset, Math.min(hgRect.right - hgPanelWidth, hgVisibleRight - hgViewportInset - hgPanelWidth));
     const hgArrow = Math.max(10, Math.min(hgRect.left + hgRect.width / 2 - hgLeft, hgPanelWidth - 10)); // 箭头指向问号并避开圆角。
     hgPanel.style.left = `${hgLeft}px`;
     hgPanel.style.top = hgOpenBelow ? `${hgRect.bottom + hgAnchorGap}px` : "";
@@ -185,7 +195,7 @@ export default class HGHelpPopover extends React.Component {
     const { title, description, example, copyText, copyLabel } = this.props;
     const { hgCopyNotice } = this.state;
     const hgHasDescription = description != null && description !== ""; // 没有正文时不生成无效 ARIA 引用。
-    const hgPortalRoot = this.hgTriggerRef.current?.closest("dialog[open]") || document.body;
+    const hgPortalRoot = this.hgTriggerRef.current?.closest("dialog[open], [aria-modal=true]") || document.body;
     return createPortal(
       <div
         id={this.hgPanelID}

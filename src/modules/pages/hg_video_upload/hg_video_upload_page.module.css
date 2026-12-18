@@ -121,6 +121,15 @@
   display: none;
 }
 
+@media (max-width: 767.98px) {
+  .headerBar { flex-wrap: wrap; gap: 8px; }
+  .processWrap { flex-wrap: wrap; gap: 8px; }
+  .processLine { min-width: 8px; margin: 0; }
+  .processItem { white-space: normal; }
+  .uploadBox { min-height: 220px; padding: var(--hg-page-padding); }
+  .uploadButton { min-height: var(--hg-touch-target); max-width: 100%; }
+}
+
 .tips {
   margin-top: 14px;
   padding: 10px 12px;

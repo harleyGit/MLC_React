@@ -2,9 +2,10 @@ import NetManager from "./HttpManagerV1";
 import { joinApiURL } from "./hg_api_url";
 
 const env = import.meta.env;
+// 开发走 Vite 代理；未提供部署域名时走站点同源，避免手机请求自身 localhost。
 const defaultBaseURL = env.DEV
   ? ""
-  : env.VITE_API_BASE || env.VITE_API_URL || "http://localhost:8080";
+  : env.VITE_API_BASE || env.VITE_API_URL || "";
 
 class HGNetManager {
   constructor(baseURL = defaultBaseURL) {

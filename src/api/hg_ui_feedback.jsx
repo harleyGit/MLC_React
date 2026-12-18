@@ -13,30 +13,21 @@ import { logout } from '../modules/auth/hg_auth';
  * 错误提示（红）
  */
 export function showError(msg) {
-  message.error({
-    content: msg,
-    duration: 3,
-  });
+  message.error(msg, 3000);
 }
 
 /**
  * 警告提示（黄）
  */
 export function showWarning(msg) {
-  message.warning({
-    content: msg,
-    duration: 3,
-  });
+  message.warning(msg, 3000);
 }
 
 /**
  * 成功提示（绿，可选）
  */
 export function showSuccess(msg) {
-  message.success({
-    content: msg,
-    duration: 2,
-  });
+  message.success(msg, 2000);
 }
 
 

@@ -54,6 +54,7 @@ class HGTooltipPage extends React.Component {
    */
   handleMouseEnter = () => {
     const { delay = 200 } = this.props;
+    clearTimeout(this.showTimer);
     if (this.hideTimer) {
       clearTimeout(this.hideTimer);
       this.hideTimer = null;
@@ -72,6 +73,7 @@ class HGTooltipPage extends React.Component {
       clearTimeout(this.showTimer);
       this.showTimer = null;
     }
+    clearTimeout(this.hideTimer);
     this.hideTimer = setTimeout(() => {
       this.setState({ visible: false });
     }, delay);
@@ -155,13 +157,24 @@ class HGTooltipPage extends React.Component {
         className={`${styles.tooltipWrapper} ${className}`}
         style={style}
         ref={this.triggerRef}
-        onMouseEnter={this.handleMouseEnter}
-        onMouseLeave={this.handleMouseLeave}
+        onPointerEnter={(event) => { if (event.pointerType === "mouse") this.handleMouseEnter(); }}
+        onPointerLeave={(event) => { if (event.pointerType === "mouse") this.handleMouseLeave(); }}
+        onFocus={this.handleMouseEnter}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) this.handleMouseLeave(); }}
+        onPointerUp={(event) => {
+          // 图标按钮照常执行；只读提示允许触屏点按查看。
+          if (event.pointerType === "touch" && !event.target.closest("button, a, input")) {
+            this.handleMouseEnter();
+            clearTimeout(this.hideTimer);
+            this.hideTimer = setTimeout(this.handleMouseLeave, 3000);
+          }
+        }}
       >
         {children}
         {visible && (
           <div
             ref={this.tooltipRef}
+            role="tooltip"
             className={`${styles.tooltip} ${styles[`tooltip-${this.props.placement || "top"}`]} ${tooltipClassName}`}
             style={this.getTooltipStyle()}
           >

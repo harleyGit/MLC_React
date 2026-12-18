@@ -11,9 +11,14 @@
   --cm-hg-dt-color-hover: blue;
 }
 
-#root {
-  width: 100%;
-  min-height: 100vh;
+.App {
+  background-color: #f0f2f5;
+}
+
+/* 独立路由由这一层消化安全区；带导航的页面由主布局分别处理。 */
+.hg-standalone {
+  min-height: var(--hg-viewport-height);
+  padding: var(--hg-safe-top) var(--hg-safe-right) var(--hg-safe-bottom) var(--hg-safe-left);
 }
 
 .logo {

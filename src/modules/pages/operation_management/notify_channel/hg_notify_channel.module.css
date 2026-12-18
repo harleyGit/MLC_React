@@ -305,8 +305,8 @@
   flex-wrap: wrap;
 }
 
-.sendToolbar > * { flex-shrink: 0; }
-.sendToolbar .cardExtraText { flex-shrink: 1; }
+.sendToolbar > * { flex-shrink: 0; min-width: 0; max-width: 100%; }
+.sendToolbar .cardExtraText, .sendToolbar .fieldHint { flex-shrink: 1; }
 
 .sendGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .sendGrid label { display: grid; gap: 7px; color: #344056; font-size: 13px; font-weight: 600; }
@@ -325,12 +325,12 @@
   font-size: 13px;
 }
 
-.fieldHint { color: #8a94a7; font-size: 12px; font-weight: 400; line-height: 1.6; }
+.fieldHint { color: #8a94a7; font-size: 12px; font-weight: 400; line-height: 1.6; overflow-wrap: anywhere; }
 .fieldGroupTitle { color: #344056; font-size: 13px; font-weight: 600; }
 
 .variableGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap: 12px;
   margin: 8px 0;
 }

@@ -2,7 +2,7 @@
   position: fixed;
   left: 50%;
   z-index: 1300;
-  max-width: min(560px, calc(100vw - 32px));
+  max-width: min(560px, calc(100% - 32px - var(--hg-safe-left, 0px) - var(--hg-safe-right, 0px)));
   pointer-events: none;
   opacity: 0;
   transform: translate3d(-50%, -8px, 0);
@@ -15,7 +15,7 @@
 }
 
 .positionTop {
-  top: 24px;
+  top: calc(var(--hg-visual-top, 0px) + max(24px, var(--hg-safe-top, 0px)));
 }
 
 .positionCenter {
@@ -28,7 +28,7 @@
 }
 
 .positionBottom {
-  bottom: 32px;
+  bottom: calc(var(--hg-keyboard-inset, 0px) + max(32px, var(--hg-safe-bottom, 0px)));
   transform: translate3d(-50%, 8px, 0);
 }
 

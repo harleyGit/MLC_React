@@ -63,6 +63,7 @@ class HGMessageCenterPage extends Component {
       imLoading: false, // 私信接口请求中的状态；不与通知列表 loading 混用。
       messagesByConversation: {},
       activeConversationId: "",
+      hgShowChat: false, // 手机只有主动点选会话后才打开私信面板。
       composerText: "",
       sending: false,
       conversationKeyword: "",
@@ -541,14 +542,14 @@ class HGMessageCenterPage extends Component {
     HGMessageCenterVM.createConversation(peerId)
       .then((result) => {
         if (!this.hgMounted) return;
-        this.setState({ peerIdInput: "", activeConversationId: result?.conversationId || "" }, this.loadIMConversations);
+        this.setState({ peerIdInput: "", activeConversationId: result?.conversationId || "", hgShowChat: true }, this.loadIMConversations);
       })
       .catch((error) => { if (this.hgMounted) this.setState({ imLoading: false }); message.error(error?.message || "创建单聊失败"); });
   };
 
   /** 选中会话：清本地未读并向服务端上报已读位置。 */
   handleSelectConversation = (conversationId) => {
-    this.setState({ activeConversationId: conversationId }, () => {
+    this.setState({ activeConversationId: conversationId, hgShowChat: true }, () => {
       if (HGMessageCenterVM.isRemote()) this.loadIMHistory(false);
       this.reportReadAndResetUnread();
       this.scrollMessageAreaToBottom();
@@ -590,7 +591,7 @@ class HGMessageCenterPage extends Component {
 
   /** Enter 发送、Shift+Enter 换行，与主流 IM 客户端一致。 */
   handleComposerKeyDown = (event) => {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       this.handleSendMessage();
     }
@@ -598,7 +599,8 @@ class HGMessageCenterPage extends Component {
 
   /** 发送私信：clientMsgId 负责幂等；local 模式只追加带 local 标记的气泡。 */
   handleSendMessage = () => {
-    const { composerText, activeConversationId } = this.state;
+    const { composerText, activeConversationId, sending } = this.state;
+    if (sending || this.hgSendInFlight) return;
     const text = composerText.trim();
     if (!text) {
       message.warning("请输入消息内容");
@@ -644,6 +646,7 @@ class HGMessageCenterPage extends Component {
       return;
     }
 
+    this.hgSendInFlight = true; // 移动键盘与发送按钮同时触发时，仍只提交一个命令。
     this.setState({ sending: true });
     HGMessageCenterVM.sendMessage({ conversationId: activeConversationId, clientMsgId, messageType: "text", content: { text } })
       .then((result) => {
@@ -669,7 +672,8 @@ class HGMessageCenterPage extends Component {
         // 失败不丢弃草稿，clientMsgId 保留以便安全重试。
         this.setState({ sending: false });
         message.error(error?.message || "消息发送失败，可重试（幂等键未变更）");
-      });
+      })
+      .finally(() => { this.hgSendInFlight = false; });
   };
 
   /* ================= 通知偏好 ================= */
@@ -1196,6 +1200,9 @@ class HGMessageCenterPage extends Component {
     return (
       <div className={styles.chatWindow}>
         <div className={styles.chatHeader}>
+          <button type="button" className={styles.chatBack} onClick={() => this.setState({ hgShowChat: false })}>
+            返回会话
+          </button>
           <div className={styles.chatHeaderMain}>
             <strong>{conversation.peer.name}</strong>
             <span>{conversation.peer.subtitle}</span>
@@ -1250,7 +1257,7 @@ class HGMessageCenterPage extends Component {
 
   /** 私信视图：会话列表 + 聊天窗口。 */
   renderImView = () => (
-    <section className={`${styles.panel} ${styles.imPanel}`}>
+    <section className={`${styles.panel} ${styles.imPanel} ${this.state.hgShowChat && this.state.activeConversationId ? styles.showChat : ""}`}>
       {this.renderConversationList()}
       {this.renderChatWindow()}
     </section>

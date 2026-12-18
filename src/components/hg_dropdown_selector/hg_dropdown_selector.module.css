@@ -1,6 +1,7 @@
 .container {
   position: relative;
   width: 100%;
+  min-width: 0;
 }
 
 .selector {
@@ -119,4 +120,12 @@
   color: #00aeec;
   font-size: 14px;
   font-weight: 600;
+}
+
+.sheetOptions .dropdownItem { min-height: var(--hg-touch-target, 44px); }
+.sheetOptions .dropdownItem > span { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 767.98px) {
+  .selector { min-height: var(--hg-touch-target, 44px); }
+  .selectorClearable { padding-inline-end: 48px; }
+  .clearButton { inset-inline-end: 0; width: 44px; min-height: 44px; }
 }

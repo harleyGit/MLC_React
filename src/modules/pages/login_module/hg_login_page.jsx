@@ -335,6 +335,7 @@ class HGLoginPage extends Component {
             htmlType="submit"
             loading={this.state.loading}
             block
+            className={styles.submit}
           >
             登录
           </HGButtonPage>
@@ -360,15 +361,15 @@ class HGLoginPage extends Component {
           {this.renderLoginForm()}
 
           <div className={styles.actions}>
-            <span className={styles.link} onClick={() => this.handleRegister(HGRegisterType.PHONE)}>
+            <button type="button" className={styles.link} onClick={() => this.handleRegister(HGRegisterType.PHONE)}>
               手机注册
-            </span>
-            <span className={styles.link} onClick={() => this.handleRegister(HGRegisterType.EMAIL)}>
+            </button>
+            <button type="button" className={styles.link} onClick={() => this.handleRegister(HGRegisterType.EMAIL)}>
               邮箱注册
-            </span>
-            <span className={styles.link} onClick={this.handleForgetPassword}>
+            </button>
+            <button type="button" className={styles.link} onClick={this.handleForgetPassword}>
               忘记密码？
-            </span>
+            </button>
           </div>
         </div>
       </div>

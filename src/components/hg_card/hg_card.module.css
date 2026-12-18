@@ -2,6 +2,7 @@
 
 /* ===== 卡片容器 ===== */
 .card {
+  min-width: 0;
   background: #fff;
   border: 1px solid #e8e8e8;
   border-radius: 4px;
@@ -41,4 +42,12 @@
 /* ===== 卡片内容 ===== */
 .cardBody {
   padding: 24px;
+  min-width: 0;
+}
+
+@media (max-width: 767.98px) {
+  .cardHeader { flex-wrap: wrap; gap: 8px; padding: var(--hg-page-padding, 12px); }
+  .cardTitle { white-space: normal; overflow-wrap: anywhere; }
+  .cardExtra { min-width: 0; max-width: 100%; margin: 0; }
+  .cardBody { padding: var(--hg-page-padding, 12px); }
 }

@@ -116,7 +116,8 @@ class VideoCard extends React.PureComponent {
               className={styles.coverImage}
               src={video.cover}
               alt={video.title}
-              loading="lazy"
+              loading={this.props.hgPriority ? "eager" : "lazy"}
+              decoding="async"
               referrerPolicy="no-referrer"
               onError={this.handleCoverError}
             />
@@ -272,14 +273,15 @@ class HGVideoGridPage extends React.Component {
       return <div className={styles.emptyText}>暂无视频</div>;
     }
 
-    const gridStyle = layout === "grid" ? { gridTemplateColumns: `repeat(${columns}, 1fr)` } : {};
+    const gridStyle = layout === "grid" ? { "--hg-video-columns": columns } : {};
 
     return (
       <div className={`${styles.videoGrid} ${layout === "horizontal" ? styles.videoGridHorizontal : ""}`} style={gridStyle}>
-        {videos.map((video) => (
+        {videos.map((video, index) => (
           <VideoCard
             key={video.id}
             video={video}
+            hgPriority={index < 2}
             layout={layout}
             onClick={this.handleVideoClick}
             onAuthorClick={this.handleAuthorClick}

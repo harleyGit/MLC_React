@@ -11,23 +11,17 @@ import { RouterProvider } from "react-router";
 import "./App.css";
 import HGRouter from "./modules/router/hg_router";
 import { HGIAMAccessProvider } from "./modules/iam/hg_iam_provider";
+import { HGResponsiveProvider } from "./modules/hg_responsive/hg_responsive";
 
 class App extends Component {
-  constructor(props) {
-    super(props);
-    this.state = {
-      current: "home",
-    };
-  }
-
   render() {
     return (
-      <div
-        className="App"
-        style={{ backgroundColor: "#f0f2f5", minHeight: "100vh" }}
-      >
-        {/* 直接用 RouterProvider，不需要包裹 div */}
-        <HGIAMAccessProvider><RouterProvider router={HGRouter} /></HGIAMAccessProvider>
+      <div className="App">
+        <HGResponsiveProvider>
+          <HGIAMAccessProvider>
+            <RouterProvider router={HGRouter} />
+          </HGIAMAccessProvider>
+        </HGResponsiveProvider>
       </div>
     );
   }

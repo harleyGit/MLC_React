@@ -1,4 +1,5 @@
 import React from "react";
+import HGAdaptiveFilter from "../../../../components/hg_layout/hg_adaptive_filter.jsx";
 import { hgCentToYuan } from "../hg_commerce_amount.js";
 import { hgSelectedSKULabel } from "../hg_commerce_sku.js";
 import HGCommerceSKUSelector from "../hg_commerce_sku_selector.jsx";
@@ -41,8 +42,9 @@ export default class HGCommercePurchasePanel extends React.PureComponent {
   }
 
   render() {
-    const { hgProduct, hgQuantity, hgOnQuantity, hgActions, hgMaxQuantity = 10 } = this.props;
+    const { hgProduct, hgQuantity, hgOnQuantity, hgActions, hgMaxQuantity = 10, hgPreview, hgOptions, hgSelection } = this.props;
     const hgDelivery = hgProduct.presentation?.delivery; // 旧实物版本缺少时展示交易端默认提示。
+    const hgLabel = hgSelectedSKULabel(hgOptions, hgSelection); // 手机规格入口显示当前选择，规格仍由详情页保存。
     return <section className={`${styles.stack} ${detail.purchase}`} aria-label="商品规格与价格">
       <span className={styles.eyebrow}>{hgProduct.shopName || "MLC 商城"}</span>
       <h1>{hgProduct.title}</h1>
@@ -51,7 +53,10 @@ export default class HGCommercePurchasePanel extends React.PureComponent {
         {hgProduct.presentation.sellingPoints.map((hgText, hgIndex) => <li key={`${hgIndex}-${hgText}`}>{hgText}</li>)}
       </ul>}
       {this.renderPrice()}
-      {this.renderSKU()}
+      {hgPreview ? this.renderSKU() :
+        <HGAdaptiveFilter title="选择商品规格" buttonLabel={hgLabel ? `已选：${hgLabel}` : "选择商品规格"}>
+          <div className={styles.stack}>{this.renderSKU()}</div>
+        </HGAdaptiveFilter>}
       <div className={styles.stack} aria-label="履约方式">
         {hgProduct.productType === "MEMBERSHIP_CARD" ? <p>数字权益，无需物流配送。</p> : (
           <p>{hgDelivery ? `${hgDelivery.dispatchRegion}发货 · 预计 ${hgDelivery.dispatchDays} 天内发货` : "实物配送，以订单确认页为准。"}</p>

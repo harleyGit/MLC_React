@@ -1,6 +1,7 @@
 /* 侧边栏菜单组件样式 */
 .sideMenuWrap {
   width: 220px;
+  flex: 0 0 220px;
   min-height: 100%;
   background: #fff;
   border-right: 1px solid #f0f0f0;
@@ -22,4 +23,16 @@
 
 .sideMenuItem {
   font-size: 14px;
+}
+
+.compact { min-width: 0; }
+.openButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--hg-touch-target, 44px);
+  border: 1px solid #dce4f0;
+  padding: 0 12px;
+  background: #fff;
+  color: #1f2c4a;
 }

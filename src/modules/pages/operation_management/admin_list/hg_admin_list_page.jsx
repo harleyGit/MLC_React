@@ -1063,6 +1063,7 @@ class HGAdminListPage extends Component {
             columns: this.getColumns(),
             dataSource: data,
             loading: loading,
+            mobileMode: "card",
             pagination: {
               ...pagination,
               showSizeChanger: !keyword,

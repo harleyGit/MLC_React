@@ -12,7 +12,7 @@
 .overview {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: clamp(400px, 40cqw, 560px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 32px;
   padding: 24px;
@@ -24,21 +24,21 @@
 .purchase { min-width: 0; }
 .lower {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 24px;
   min-width: 0;
 }
 
-@container (max-width: 1052px) {
-  .lower { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 1053px) {
+  .lower { grid-template-columns: var(--hg-sidebar-width, 240px) minmax(0, 1fr); }
 }
 
-@container (max-width: 852px) {
-  .overview { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 853px) {
+  .overview { grid-template-columns: clamp(400px, 40cqw, 560px) minmax(0, 1fr); }
 }
 
-@media (max-width: 600px) {
-  .page { width: calc(100% - 24px); gap: 16px; }
-  .overview { padding: 12px; gap: 16px; }
+@media (max-width: 767.98px) {
+  .page { width: 100%; gap: var(--hg-content-gap); }
+  .overview { padding: var(--hg-page-padding); gap: var(--hg-content-gap); }
 }

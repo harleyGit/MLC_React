@@ -1,4 +1,5 @@
 import React from "react";
+import { hgWithAbortSignals } from "../../utils/hg_abort_signals.js";
 import styles from "./hg_scan.module.css";
 
 /**
@@ -36,8 +37,7 @@ export default class HGScanPDFEditor extends React.Component {
     this.hgJob = controller;
     this.setState({ pending: true, error: "" });
     try {
-      return await this.props.onWork(async (workspace) => {
-        const signal = AbortSignal.any([controller.signal, workspace]);
+      return await this.props.onWork((workspace) => hgWithAbortSignals([controller.signal, workspace], async (signal) => {
         try {
           const helpers = await import("../../modules/pages/personal_center/hg_scan/hg_scan_pdf.js");
           signal.throwIfAborted();
@@ -48,7 +48,7 @@ export default class HGScanPDFEditor extends React.Component {
             this.setState({ error: error.message || "本机 PDF 处理失败。", askingPassword: error.name === "ScanPDFPassword" });
           }
         }
-      });
+      }));
     } finally {
       this.hgJob = null;
       if (!controller.signal.aborted) this.setState({ pending: false });

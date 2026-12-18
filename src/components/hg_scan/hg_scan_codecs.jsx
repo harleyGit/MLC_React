@@ -1,4 +1,5 @@
 import React from "react";
+import { hgWithAbortSignals } from "../../utils/hg_abort_signals.js";
 import { HG_SCAN_CODECS, hgRunScanCodec } from "../../modules/pages/personal_center/hg_scan/hg_scan_codecs.js";
 import { hgScanCodecPack } from "../../modules/pages/personal_center/hg_scan/hg_scan_offline.js";
 import { HG_SCAN_DRAFT_BYTES } from "../../modules/pages/personal_center/hg_scan/hg_scan_vm.js";
@@ -49,14 +50,13 @@ export default class HGScanCodecs extends React.Component {
     this.hgTask = controller;
     this.setState({ busy: true, error: "" });
     try {
-      return await this.props.onWork(async (workspace) => {
-        const signal = AbortSignal.any([controller.signal, workspace]);
+      return await this.props.onWork((workspace) => hgWithAbortSignals([controller.signal, workspace], async (signal) => {
         try {
           return await task(signal);
         } catch (error) {
           if (!signal.aborted) this.setState({ error: error.message });
         }
-      });
+      }));
     } finally {
       this.hgTask = null;
       if (!controller.signal.aborted) this.setState({ busy: false });

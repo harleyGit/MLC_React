@@ -8,6 +8,7 @@
  */
 import React from "react";
 import { createPortal } from "react-dom";
+import { hgVisualStore } from "../../modules/hg_responsive/hg_viewport_store.js";
 import styles from "./hg_tree_select.module.css";
 
 let hgTreeSelectGroupSequence = 0; // 单选 radio 组序号；不同选择器不可互相取消选中。
@@ -155,32 +156,48 @@ class HGTreeSelectPage extends React.Component {
     this.hgRadioGroupName = `hg-tree-select-${++hgTreeSelectGroupSequence}`; // 同一组件的选项共享原生 radio 组。
   }
 
-  componentDidMount() {
-    document.addEventListener("mousedown", this.handleOutsideClick);
-    window.addEventListener("resize", this.updateDropdownPosition);
+  componentDidUpdate(_previousProps, previousState) {
+    if (this.state.open === previousState.open) return;
+    if (!this.state.open) {
+      this.hgStopPosition();
+      return;
+    }
+    document.addEventListener("pointerdown", this.handleOutsideClick);
     window.addEventListener("scroll", this.updateDropdownPosition, true);
+    this.hgViewportStop = hgVisualStore.subscribe(this.updateDropdownPosition);
+    this.updateDropdownPosition();
   }
 
   componentWillUnmount() {
-    document.removeEventListener("mousedown", this.handleOutsideClick);
-    window.removeEventListener("resize", this.updateDropdownPosition);
-    window.removeEventListener("scroll", this.updateDropdownPosition, true);
+    this.hgStopPosition();
   }
+
+  /** 仅浮层打开时跟踪锚点，关闭或卸载后同步解除。 */
+  hgStopPosition = () => {
+    document.removeEventListener("pointerdown", this.handleOutsideClick);
+    window.removeEventListener("scroll", this.updateDropdownPosition, true);
+    this.hgViewportStop?.();
+    this.hgViewportStop = null;
+  };
 
   /**
    * 根据选择框视口位置计算浮层坐标，浮层挂载到 body 后不受弹窗滚动容器裁切。
    */
   updateDropdownPosition = () => {
     const anchor = this.containerRef.current;
-    if (!anchor) return;
+    if (!anchor || !this.state.open) return;
     const rect = anchor.getBoundingClientRect();
+    const visual = hgVisualStore.getSnapshot(); // 键盘出现后优先在锚点上方使用剩余空间。
+    const availableBelow = visual.offsetTop + visual.height - rect.bottom - 8;
+    const availableAbove = rect.top - visual.offsetTop - 8;
+    const opensAbove = availableBelow < 150 && availableAbove > availableBelow;
     this.setState({
       dropdownStyle: {
-        position: "fixed",
-        top: rect.bottom + 4,
-        left: rect.left,
-        width: rect.width,
-        boxSizing: "border-box",
+        "--hg-tree-top": opensAbove ? "auto" : `${rect.bottom + 4}px`,
+        "--hg-tree-bottom": opensAbove ? `${window.innerHeight - rect.top + 4}px` : "auto",
+        "--hg-tree-left": `${Math.max(0, rect.left)}px`,
+        "--hg-tree-width": `${Math.min(rect.width, visual.width)}px`,
+        "--hg-tree-available": `${Math.max(80, opensAbove ? availableAbove : availableBelow)}px`,
       },
     });
   };
@@ -237,9 +254,7 @@ class HGTreeSelectPage extends React.Component {
   handleToggleOpen = () => {
     const { disabled } = this.props;
     if (disabled) return;
-    const open = !this.state.open;
-    if (open) this.updateDropdownPosition();
-    this.setState({ open });
+    this.setState((state) => ({ open: !state.open }));
   };
 
   /** 只读选择框支持键盘查看；展开和收起不改变选中值。 */
@@ -528,9 +543,10 @@ class HGTreeSelectPage extends React.Component {
             className={`${dropdownClassName_} ${styles.dropdownPortal}`}
             style={this.state.dropdownStyle}
           >
+            <button type="button" className={styles.compactClose} onClick={() => this.setState({ open: false })}>完成</button>
             {this.renderTree()}
           </div>,
-          document.body
+          this.containerRef.current?.closest("dialog[open], [aria-modal=true], [data-hg-preserved-access]") || document.body
         )}
       </div>
     );

@@ -235,3 +235,29 @@
   .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .detailLayout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.cartChoice, .cartCheckoutBar { display: none; }
+
+@media (max-width: 767.98px) {
+  .cartItem { flex-direction: column; align-items: stretch; overflow-wrap: anywhere; }
+  .cartItem .cartDesktopCheckout { display: none; }
+  .cartChoice, .cartCheckoutBar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--hg-touch-target);
+  }
+  .cartChoice { cursor: pointer; }
+  .cartCheckoutBar {
+    justify-content: space-between;
+    position: sticky;
+    bottom: var(--hg-safe-bottom);
+    z-index: 3;
+    padding: 8px;
+    background: var(--hg-color-surface);
+    border: 1px solid var(--hg-color-border);
+    border-radius: 8px;
+  }
+  .cartCheckoutBar span { min-width: 0; overflow-wrap: anywhere; }
+  .cartCheckoutBar a { flex-shrink: 0; min-height: var(--hg-touch-target); }
+}

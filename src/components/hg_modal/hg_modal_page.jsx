@@ -8,6 +8,7 @@
  */
 
 import React from "react";
+import { hgActivateDialog } from "../../modules/hg_responsive/hg_dialog_stack.js";
 import styles from "./hg_modal.module.css";
 
 /**
@@ -37,6 +38,8 @@ class HGModalPage extends React.Component {
     children: undefined,
     /** 默认允许关闭；控制关闭图标、遮罩点击及 Escape。 */
     closable: true,
+    /** 默认允许遮罩关闭；明确为 false 时仅保留显式关闭及 Escape。 */
+    maskClosable: true,
     /** 关闭请求回调，默认 undefined；父级需将 visible 改为 false。 @type {Function|undefined} */
     onClose: undefined,
     /** 确认回调，默认 undefined 不执行提交。 @type {Function|undefined} */
@@ -55,43 +58,81 @@ class HGModalPage extends React.Component {
     size: "default",
     /** 弹窗附加样式类，默认空字符串。 */
     className: "",
+    /** 桌面显示为居中 dialog 或右侧 drawer。 @type {"dialog"|"drawer"} */
+    desktopMode: "dialog",
+    /** 手机显示为 bottom-sheet、fullscreen 或居中 dialog。 @type {"bottom-sheet"|"fullscreen"|"dialog"} */
+    mobileMode: "bottom-sheet",
+    /** 无标题时供辅助技术使用的名称；有标题时优先使用字符串标题。 */
+    ariaLabel: "弹窗",
+    /** 指定关闭后归还焦点的元素；缺省使用打开前的焦点。 @type {HTMLElement|null|undefined} */
+    returnFocus: undefined,
   };
+
+  hgPanelRef = React.createRef(); // 当前弹窗焦点边界；隐藏时为 null。
+  hgReleaseDialog = null; // 按实际打开/关闭状态成对释放滚动与焦点。
+  hgAccessObserver = null; // 编辑页暂时失去可见权限时解除后台滚动锁。
+  hgReturnFocus = null; // 本次打开时的原触发控件，权限复核结束仍沿用。
 
   /**
    * 处理遮罩层点击。
    * @param {React.MouseEvent} e 鼠标事件。
    */
   handleOverlayClick = (e) => {
-    const { closable = true, onClose } = this.props;
-    if (closable && e.target === e.currentTarget && onClose) {
+    const { closable = true, maskClosable = true, onClose } = this.props;
+    if (closable && maskClosable && e.target === e.currentTarget && onClose) {
       onClose();
     }
   };
 
-  /**
-   * 处理键盘 Esc 按下。
-   * @param {KeyboardEvent} e 键盘事件。
-   */
-  handleKeyDown = (e) => {
+  /** 仅栈顶可关闭弹窗响应 Escape。 */
+  hgClose = () => {
     const { closable = true, onClose } = this.props;
-    if (closable && e.key === "Escape" && onClose) {
-      onClose();
-    }
+    if (!closable || !onClose) return false;
+    onClose();
+    return true;
   };
 
-  /**
-   * 生命周期挂载：监听键盘事件。
-   */
   componentDidMount() {
-    document.addEventListener("keydown", this.handleKeyDown);
+    this.hgSyncDialog();
   }
 
-  /**
-   * 生命周期卸载：移除键盘事件监听。
-   */
-  componentWillUnmount() {
-    document.removeEventListener("keydown", this.handleKeyDown);
+  componentDidUpdate(prevProps) {
+    if (prevProps.visible !== this.props.visible) this.hgSyncDialog();
   }
+
+  componentWillUnmount() {
+    this.hgStopDialog();
+  }
+
+  /** 隐藏的实例不注册 Escape，也不持有页面滚动锁。 */
+  hgSyncDialog = () => {
+    this.hgStopDialog();
+    const panel = this.hgPanelRef.current;
+    if (!this.props.visible || !panel) return;
+    this.hgReturnFocus = this.props.returnFocus || document.activeElement;
+    const boundary = panel.closest("[data-hg-preserved-access]"); // 仅保留草稿的 IAM 包装层需要观察。
+    const update = () => {
+      if (!boundary?.hasAttribute("inert")) {
+        this.hgReleaseDialog ??= hgActivateDialog(panel, this.hgClose, this.hgReturnFocus);
+        return;
+      }
+      this.hgReleaseDialog?.();
+      this.hgReleaseDialog = null;
+    };
+    if (boundary && typeof MutationObserver !== "undefined") {
+      this.hgAccessObserver = new MutationObserver(update);
+      this.hgAccessObserver.observe(boundary, { attributes: true, attributeFilter: ["inert"] });
+    }
+    update();
+  };
+
+  /** 路由销毁和显隐变化共用清理，避免过期观察器重新锁住文档。 */
+  hgStopDialog = () => {
+    this.hgAccessObserver?.disconnect();
+    this.hgAccessObserver = null;
+    this.hgReleaseDialog?.();
+    this.hgReleaseDialog = null;
+  };
 
   /**
    * 渲染头部。
@@ -105,7 +146,7 @@ class HGModalPage extends React.Component {
       <div className={styles.header}>
         {title && <h3 className={styles.title}>{title}</h3>}
         {closable && (
-          <button type="button" className={styles.closeBtn} onClick={onClose}>
+          <button type="button" className={styles.closeBtn} aria-label="关闭弹窗" onClick={onClose}>
             <CloseIcon />
           </button>
         )}
@@ -149,16 +190,20 @@ class HGModalPage extends React.Component {
   };
 
   render() {
-    const { visible, size = "default", className = "", children } = this.props;
+    // 显示档位只影响样式，窗口变化时保留已经挂载的表单控件。
+    const { visible, size = "default", className = "", children, desktopMode, mobileMode, title, ariaLabel } = this.props;
 
     if (!visible) return null;
 
     const sizeClass = styles[`size${size.charAt(0).toUpperCase() + size.slice(1)}`] || styles.sizeDefault;
     const contentClass = [styles.content, sizeClass, className].filter(Boolean).join(" ");
 
+    // 保留在调用者 DOM 下；鉴权复核、原生 dialog 和表单事件仍覆盖整棵子树。
     return (
-      <div className={styles.overlay} onClick={this.handleOverlayClick}>
-        <div className={contentClass}>
+      <div className={styles.overlay} data-desktop-mode={desktopMode} data-mobile-mode={mobileMode}
+        onClick={this.handleOverlayClick}>
+        <div className={contentClass} role="dialog" aria-modal="true"
+          aria-label={typeof title === "string" && title ? title : ariaLabel} tabIndex={-1} ref={this.hgPanelRef}>
           {this.renderHeader()}
           <div className={styles.body}>
             {children}

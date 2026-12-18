@@ -20,8 +20,9 @@
 .breadcrumbCurrent { color: #14313a; font-weight: 700; }
 .separator { margin: 0 8px; color: #a9b6ba; }
 
-@media (max-width: 820px) {
-  .platform { grid-template-columns: 1fr; }
-  .sidebar { position: static; }
-  .content { padding: 16px; }
+@media (max-width: 1023.98px) {
+  .platform { grid-template-columns: minmax(0, 1fr); min-height: var(--hg-page-height, 0px); }
+  .sidebar { position: static; padding-bottom: var(--hg-page-padding); }
+  .sidebar > :last-child { margin-inline: var(--hg-page-padding); }
+  .content { padding: var(--hg-page-padding); }
 }

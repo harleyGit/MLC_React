@@ -1,4 +1,5 @@
 import React from "react";
+import HGAdaptiveFilter from "../../../components/hg_layout/hg_adaptive_filter";
 import HGDropdownSelector from "../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import {
   hgTableColumns,
@@ -508,7 +509,7 @@ export default class HGCommerceAttributesPage extends React.Component {
         {this.renderDelete()}
         {this.renderReferences()}
         <section className={`${styles.surface} ${styles.stack}`}>
-          {this.renderToolbar()}
+           <HGAdaptiveFilter title="筛选商品属性">{this.renderToolbar()}</HGAdaptiveFilter>
           {this.renderTable()}
         </section>
       </main>

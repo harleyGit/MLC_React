@@ -1,8 +1,16 @@
 .page {
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  min-height: var(--hg-page-height, var(--hg-viewport-height));
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   justify-content: center;
   background: #f5f7fa;
+}
+
+@media (max-width: 767.98px) {
+  .page { flex-direction: column; }
+  .page button { max-width: 100%; min-height: var(--hg-touch-target); }
 }

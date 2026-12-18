@@ -1,7 +1,7 @@
 .dialog {
   box-sizing: border-box;
-  width: min(520px, calc(100vw - 24px));
-  max-height: 92dvh;
+  width: min(520px, calc(100% - 24px - var(--hg-safe-left, 0px) - var(--hg-safe-right, 0px)));
+  max-height: calc(var(--hg-viewport-height, 100vh) - var(--hg-safe-top, 0px) - var(--hg-safe-bottom, 0px) - 16px);
   padding: 0;
   overflow: auto;
   border: 1px solid var(--color-border);
@@ -116,4 +116,8 @@
 .dialog :focus-visible {
   outline: 2px solid var(--color-border-focus);
   outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .dialog button, .dialog select { min-height: var(--hg-touch-target, 44px); }
 }

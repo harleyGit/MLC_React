@@ -1,0 +1,35 @@
+:root {
+  --hg-viewport-height: 100vh;
+  --hg-page-padding: 12px;
+  --hg-content-gap: 12px;
+  --hg-content-max-width: 1600px;
+  --hg-header-height: 48px;
+  --hg-tabbar-height: 52px;
+  --hg-sidebar-width: 240px;
+  --hg-touch-target: 44px;
+  --hg-safe-top: env(safe-area-inset-top, 0px);
+  --hg-safe-right: env(safe-area-inset-right, 0px);
+  --hg-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --hg-safe-left: env(safe-area-inset-left, 0px);
+}
+
+@supports (height: 100dvh) {
+  :root { --hg-viewport-height: 100dvh; }
+}
+
+/* 与 HG_BREAKPOINTS.MD/LG 同步；布局测试会对断点两侧检查样式及 JS。 */
+@media (min-width: 768px) {
+  :root {
+    --hg-page-padding: 20px;
+    --hg-content-gap: 16px;
+    --hg-header-height: 56px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --hg-page-padding: 24px;
+    --hg-content-gap: 20px;
+    --hg-header-height: 64px;
+  }
+}

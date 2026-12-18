@@ -6,7 +6,7 @@
   position: relative;
   border-top: 1px solid #e5e6eb;
   background: #f7f8fa;
-  max-height: 45vh;
+  max-height: calc(var(--hg-visual-height, var(--hg-viewport-height, 100vh)) * .45);
   overflow-y: auto;
 }
 
@@ -136,7 +136,7 @@
 /* 表情网格 */
 .emojiGrid {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 4px;
 }
 
@@ -245,4 +245,12 @@
   color: #ffffff;
   font-size: 12px;
   white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+  .inputBar { gap: 4px; padding: 6px; }
+  .toolButton, .sendButton, .holdButton, .input { min-height: var(--hg-touch-target); }
+  .toolButton { width: var(--hg-touch-target); padding: 0; }
+  .sendButton { padding-inline: 8px; }
+  .emojiGrid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
 }

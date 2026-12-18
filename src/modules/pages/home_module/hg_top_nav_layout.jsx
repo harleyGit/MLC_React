@@ -16,6 +16,8 @@ import {
   HGLayoutPage as Layout,
 } from "../../../components/hg_layout/hg_layout_page";
 import HGMenuPage from "../../../components/hg_menu/hg_menu_page";
+import HGIconPage from "../../../components/hg_icon/hg_icon_page";
+import HGModalPage from "../../../components/hg_modal/hg_modal_page";
 import { hgMessage as message } from "../../../components/hg_message/hg_message_page";
 import { PAGE } from "../../../components/hg_navigation/hg_page_registry";
 import { HG_STORES } from "../../../infrastructure/database/HGDatabaseSchema";
@@ -29,6 +31,7 @@ import { hgUserRepository } from "../../../modules/user/HGUserRepository";
 import { logout } from "../../auth/hg_auth";
 import { hgRevokeIMDevice } from "../../auth/hg_im_device";
 import { ROUTE_PATH } from "../../router/hg_router_path";
+import { HG_OPERATION_ROUTE_PERMISSIONS } from "../../router/hg_route_layout";
 import { hgIMOwner, hgIMSessionID } from "../../storage/hg_im_session";
 import HGUserProfileStorage from "../../storage/hg_user_profile_storage";
 import {
@@ -52,10 +55,12 @@ class HGTopNavLayout extends Component {
     this.state = {
       current: this.getCurrentPage(), // 当前高亮 Tab；直达无明确归属的路径时为空，不默认高亮 Chat。
       showUserDropdown: false, // 头像浮层显示状态，不再修改页面的 Tab 归属。
+      hgNavigationOpen: false, // 手机菜单或平板抽屉是否打开。
       hgChatFailed: false, // 仅当前账号实时连接最终失败时标红；消息操作在断线时失败关闭。
       hgProfile: HGUserProfileStorage.getUserProfile(), // 当前标签页展示资料；null 时才读取 IndexedDB。
     };
-    this.avatarMenuRef = React.createRef();
+    this.avatarMenuRef = React.createRef(); // 顶栏头像和列表的外部点击范围。
+    this.hgNavTrigger = React.createRef(); // Safari 触屏不会自动聚焦按钮，关闭抽屉时显式归还。
   }
 
   /**
@@ -64,7 +69,7 @@ class HGTopNavLayout extends Component {
   componentDidMount() {
     // 监听路由变化（通过 props.location 由 HOC 提供）
     this.updateCurrentPage();
-    document.addEventListener("mousedown", this.handleDocumentClick);
+    document.addEventListener("pointerdown", this.handleDocumentClick);
     this.hgMounted = true;
     this.hgUnsubscribeProfile = hgLocalDataService.subscribe(
       HG_STORES.USERS,
@@ -82,6 +87,10 @@ class HGTopNavLayout extends Component {
   componentDidUpdate(prevProps) {
     if (prevProps.location !== this.props.location) {
       this.updateCurrentPage();
+      this.setState({ showUserDropdown: false, hgNavigationOpen: false });
+    } else if (!prevProps.hgDesktop && this.props.hgDesktop && this.state.hgNavigationOpen) {
+      this.hgCloseNavigation();
+    } else if (prevProps.hgDesktop && !this.props.hgDesktop && this.state.showUserDropdown) {
       this.setState({ showUserDropdown: false });
     }
   }
@@ -94,7 +103,7 @@ class HGTopNavLayout extends Component {
     this.hgUnsubscribeProfile?.();
     window.removeEventListener(HG_IM_CONNECTION_EVENT, this.hgOnChatConnection);
     window.removeEventListener("hg:auth-changed", this.hgResetChatConnection);
-    document.removeEventListener("mousedown", this.handleDocumentClick);
+    document.removeEventListener("pointerdown", this.handleDocumentClick);
   }
 
   /**
@@ -171,7 +180,7 @@ class HGTopNavLayout extends Component {
 
   /**
    * 点击页面其他区域时关闭头像下拉浮层。
-   * @param {MouseEvent} event 文档级鼠标事件。
+   * @param {PointerEvent} event 文档级鼠标或触摸事件。
    * 约束：若点击点不在头像浮层容器内则强制关闭。
    */
   handleDocumentClick = (event) => {
@@ -326,12 +335,50 @@ class HGTopNavLayout extends Component {
     }
   };
 
-  /**
-   * 渲染顶部导航菜单。
-   * @param {string} current 当前选中的菜单 key。
-   * @returns {React.ReactNode} 顶部菜单节点。
-   */
-  renderTopMenu = (current) => {
+  /** 各布局复用同一套一级入口及 IAM 条件，路由守卫仍负责准入。 */
+  hgNavItems = () => {
+    const hgAllowed = (permission) => this.context?.status === "ready" &&
+      hgEvaluateAccess(this.context.snapshot, { permission }).allowed;
+    return [
+      { key: "home", path: ROUTE_PATH.HOME, title: "Chat", mobileTitle: "聊天", icon: "home" },
+      { key: "products", path: ROUTE_PATH.PRODUCTS, title: "商品", icon: "dashboard" },
+      { key: "message", path: ROUTE_PATH.MESSAGE_CENTER, title: "消息中心", mobileTitle: "消息", icon: "mail" },
+      ...(HG_OPERATION_ROUTE_PERMISSIONS.some(hgAllowed)
+        ? [{ key: "operation", path: ROUTE_PATH.OPERATION_MANAGEMENT, title: "运维管理", icon: "admin" }]
+        : []),
+      ...(hgAllowed(HG_PERMISSIONS.CRAWLER_READ)
+        ? [{ key: "crawler", path: ROUTE_PATH.CRAWLER_PLATFORM, title: "采集平台", icon: "tree" }]
+        : []),
+      { key: "test_module", path: ROUTE_PATH.TEST_MODULE, title: "测试模块", icon: "table" },
+      { key: "bili_douga", path: ROUTE_PATH.BILI_DOUGA, title: "B站动画", icon: "video" },
+      { key: "profile", path: ROUTE_PATH.USER_CENTER, title: "个人中心", mobileTitle: "我的", icon: "user" },
+    ];
+  };
+
+  /** 各入口共享连接故障提示及选中态；桌面仍由 HGMenuPage 处理点击。 */
+  renderNavLink = (item, current, variant) => {
+    const hgFailed = item.key === "home" && this.state.hgChatFailed && this.hgConnectionOwner === hgIMOwner();
+    const hgActive = current === item.key ||
+      (item.key === "profile" && variant === "tab" && ["avatar", "personal_center"].includes(current));
+    return (
+      <Link
+        key={item.key}
+        to={item.path}
+        className={[styles.menuLink, hgFailed && styles.menuLinkFailed].filter(Boolean).join(" ")}
+        aria-current={hgActive ? "page" : undefined}
+        onClick={variant === "top" ? undefined : () => {
+          this.handleClick(item);
+          if (variant === "drawer") this.hgCloseNavigation();
+        }}
+      >
+        {variant !== "top" && <HGIconPage className={styles.navIcon} type={item.icon} />}
+        {variant === "tab" ? item.mobileTitle || item.title : item.title}
+      </Link>
+    );
+  };
+
+  /** PC 保留横向菜单及选中动画。 */
+  renderTopMenu = (current, items = this.hgNavItems()) => {
     return (
       <HGMenuPage
         theme="dark"
@@ -339,116 +386,7 @@ class HGTopNavLayout extends Component {
         selectedKeys={[current]}
         onClick={this.handleClick}
         className={styles.topMenu}
-        items={[
-          {
-            key: "home",
-            label: (
-              <Link
-                to={ROUTE_PATH.HOME}
-                className={`${styles.menuLink} ${
-                  this.state.hgChatFailed &&
-                  this.hgConnectionOwner === hgIMOwner()
-                    ? styles.menuLinkFailed
-                    : ""
-                }`}
-              >
-                Chat
-              </Link>
-            ),
-          },
-          {
-            key: "products",
-            label: (
-              <Link to={ROUTE_PATH.PRODUCTS} className={styles.menuLink}>
-                商品
-              </Link>
-            ),
-          },
-          {
-            key: "message",
-            label: (
-              <Link to={ROUTE_PATH.MESSAGE_CENTER} className={styles.menuLink}>
-                消息中心
-              </Link>
-            ),
-          },
-          ...(this.context?.status === "ready" &&
-          [
-            HG_PERMISSIONS.IAM_READ,
-            HG_PERMISSIONS.USER_READ,
-            HG_PERMISSIONS.OPS_METRICS_READ,
-            HG_PERMISSIONS.CRAWLER_READ,
-            HG_PERMISSIONS.IAM_GRANT,
-            HG_PERMISSIONS.OPS_FILE_READ,
-            HG_PERMISSIONS.OPS_MENU_READ,
-            HG_PERMISSIONS.OPS_TAG_READ,
-            HG_PERMISSIONS.ASSET_BALANCE_READ,
-            HG_PERMISSIONS.RECHARGE_READ,
-            HG_PERMISSIONS.MALL_REVIEW,
-            HG_PERMISSIONS.MALL_TEMPLATE_READ,
-            HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ,
-            HG_PERMISSIONS.NOTIFICATION_DELIVERY_READ,
-          ].some(
-            (permission) =>
-              hgEvaluateAccess(this.context.snapshot, { permission }).allowed
-          )
-            ? [
-                {
-                  key: "operation",
-                  label: (
-                    <Link
-                      to={ROUTE_PATH.OPERATION_MANAGEMENT}
-                      className={styles.menuLink}
-                    >
-                      运维管理
-                    </Link>
-                  ),
-                },
-              ]
-            : []),
-          ...(this.context?.status === "ready" &&
-          hgEvaluateAccess(this.context.snapshot, {
-            permission: HG_PERMISSIONS.CRAWLER_READ,
-          }).allowed
-            ? [
-                {
-                  key: "crawler",
-                  label: (
-                    <Link
-                      to={ROUTE_PATH.CRAWLER_PLATFORM}
-                      className={styles.menuLink}
-                    >
-                      采集平台
-                    </Link>
-                  ),
-                },
-              ]
-            : []),
-          {
-            key: "test_module",
-            label: (
-              <Link to={ROUTE_PATH.TEST_MODULE} className={styles.menuLink}>
-                测试模块
-              </Link>
-            ),
-          },
-          {
-            key: "bili_douga",
-            label: (
-              <Link to={ROUTE_PATH.BILI_DOUGA} className={styles.menuLink}>
-                B站动画
-              </Link>
-            ),
-          },
-          {
-            key: "profile",
-            label: (
-              <Link to={ROUTE_PATH.USER_CENTER} className={styles.menuLink}>
-                个人中心
-              </Link>
-            ),
-          },
-        ]}
+        items={items.map((item) => ({ key: item.key, label: this.renderNavLink(item, current, "top") }))}
       />
     );
   };
@@ -474,6 +412,8 @@ class HGTopNavLayout extends Component {
         <button
           type="button"
           className={avatarButtonClassName}
+          aria-label="账号菜单"
+          aria-expanded={showUserDropdown}
           onClick={this.toggleUserDropdown}
         >
           {userAvatarUrl ? (
@@ -535,18 +475,58 @@ class HGTopNavLayout extends Component {
     );
   };
 
-  /**
-   * 渲染页面头部，组合 Logo、顶部菜单和头像区域。
-   * @param {string} current 当前选中的菜单 key。
-   * @param {boolean} showUserDropdown 是否显示用户下拉菜单。
-   * @returns {React.ReactNode} 页面头部节点。
-   */
-  renderHeader = (current, showUserDropdown) => {
+  /** 关闭导航时归还焦点，页面切换也通过同一开关收起。 */
+  hgCloseNavigation = () => this.setState({ hgNavigationOpen: false });
+
+  /** 手机使用页面标题与站内返回，平板复用同一折叠入口。 */
+  renderCompactHeader = () => {
+    const { title = "MLC", backTo } = this.props.hgLayout ?? {}; // 标题和直达时的返回目标由路由提供。
+    return (
+      <div className={styles.compactHeader}>
+        {backTo && <Link className={styles.headerAction} to={backTo} aria-label="返回"
+          onClick={(event) => this.props.pageNavigator.backFromLink(event, backTo)}>
+          <HGIconPage type="arrow-left" />
+        </Link>}
+        <strong className={styles.mobileTitle}>{title}</strong>
+        <button ref={this.hgNavTrigger} type="button" className={styles.headerAction} aria-label="打开导航"
+          aria-haspopup="dialog" aria-expanded={this.state.hgNavigationOpen}
+          onClick={() => this.setState({ hgNavigationOpen: true })}>
+          <HGIconPage type="menu" />
+        </button>
+      </div>
+    );
+  };
+
+  /** 手机底栏展示高频入口；其他栏目及账号操作统一在抽屉中。 */
+  renderCompactNavigation = (current, items, showTabBar) => (
+    <>
+      {showTabBar && <nav className={styles.tabBar} aria-label="手机主导航">
+        {items.filter((item) => item.mobileTitle || item.key === "products")
+          .map((item) => this.renderNavLink(item, current, "tab"))}
+      </nav>}
+      <HGModalPage visible={this.state.hgNavigationOpen} title="站点导航" desktopMode="drawer"
+        size="small" onClose={this.hgCloseNavigation} returnFocus={this.hgNavTrigger.current}>
+        <nav className={styles.drawerLinks} aria-label="全部栏目">
+          {items.map((item) => this.renderNavLink(item, current, "drawer"))}
+          <Link className={styles.menuLink} to={ROUTE_PATH.PERSONAL_CENTER}>内容管理</Link>
+          <Link className={styles.menuLink} to={ROUTE_PATH.EDIT_USER_INFO}>账号设置</Link>
+          <button type="button" className={styles.dropdownItem} onClick={() => {
+            this.hgCloseNavigation();
+            void this.gotoLogoutPage();
+          }}>退出登录</button>
+        </nav>
+      </HGModalPage>
+    </>
+  );
+
+  /** 两种页头共享同一个 Outlet；CSS 切换不影响业务组件实例。 */
+  renderHeader = (current, showUserDropdown, items) => {
     return (
       <Header className={styles.header}>
         <div className={styles.logo} />
-        {this.renderTopMenu(current)}
+        {this.renderTopMenu(current, items)}
         {this.renderAvatarMenu(current, showUserDropdown)}
+        {this.renderCompactHeader()}
       </Header>
     );
   };
@@ -571,7 +551,7 @@ class HGTopNavLayout extends Component {
    */
   renderFooter = () => {
     return (
-      <Footer style={{ textAlign: "center", padding: "24px 0" }}>
+      <Footer className={styles.footer}>
         Ant Design ©2026
       </Footer>
     );
@@ -583,12 +563,18 @@ class HGTopNavLayout extends Component {
    */
   render() {
     const { current, showUserDropdown } = this.state;
+    const items = this.hgNavItems(); // 单次渲染复用同一授权菜单集。
+    const hgLayout = this.props.hgLayout; // 末级路由的展示元数据。
+    const showTabBar = hgLayout?.showTabBar !== false;
+    const layoutClass = [styles.layout, showTabBar && styles.layoutWithTab,
+      hgLayout?.scrollMode === "viewport" && styles.viewportLayout].filter(Boolean).join(" ");
 
     return (
-      <Layout className={styles.layout}>
-        {this.renderHeader(current, showUserDropdown)}
+      <Layout className={layoutClass}>
+        {this.renderHeader(current, showUserDropdown, items)}
         {this.renderContent()}
         {this.renderFooter()}
+        {this.renderCompactNavigation(current, items, showTabBar)}
       </Layout>
     );
   }

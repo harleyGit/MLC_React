@@ -13,7 +13,8 @@
  * @property {number} [minWidth=0] 弹性列的额外宽度下限（px，含内边距）；传 width 时忽略。
  * @property {HGTableAlign} [align=undefined] 当前列标题与内容对齐；优先级高于表格级 align；缺省继承表格 align（表格默认 center）。
  * @property {HGTableAlign} [titleAlign=undefined] 仅覆盖当前列表头对齐；缺省沿用列 align，再回退表格 align。
- * @property {(value: any, record: RecordType, index: number) => import("react").ReactNode} [render=undefined] 自定义单元格；参数依次为当前字段值、整行记录及行索引，缺省直接展示 record[dataIndex]。
+  * @property {(value: any, record: RecordType, index: number) => import("react").ReactNode} [render=undefined] 自定义单元格；参数依次为当前字段值、整行记录及行索引，缺省直接展示 record[dataIndex]。
+ * @property {{mobileLabel?: string, mobileVisible?: boolean, priority?: number}} [responsive] 卡片布局专用；缺省显示原列，字符串列名用作标签，priority 为 1 时突出主字段。
  */
 
 /**
@@ -74,6 +75,7 @@
  * @property {boolean} [animateRowReorder=false] 使用稳定 rowKey 的普通自动行高表，可在同一批行重排后播放位置过渡；虚拟表及减少动态效果模式跳过。
  * @property {((record: any, index: number) => number)|undefined} [getRowStripeIndex=undefined] 行斑马纹分组序号；缺省使用数据行索引。
  * @property {string} [className=""] 根容器附加类名；空字符串表示只用组件默认样式。
+ * @property {"scroll"|"card"} [mobileMode="scroll"] 手机渲染模式；card 复用原单元格、选中项和分页，分组/虚拟/排序模式继续局部滚动。
  */
 
 /** columns 单项运行时默认值；点击各字段可同时查看默认值与用途。 */

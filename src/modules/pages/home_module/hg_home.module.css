@@ -1,12 +1,11 @@
 /* src/modules/pages/home_module/hg_home.module.css */
 /* 聊天首页样式：左侧会话列表 + 右侧聊天内容，仿 iPad 微信双栏布局。 */
 
-/* 双栏容器：按视口高度撑满（顶部导航 64px + 页脚 70px），内部各自滚动，
-   保证总高度不超过视口，聊天输入区不会被页脚顶出屏幕外 */
+/* 保留桌面双栏；手机切换面板可见性，消息轨道和输入组件保持挂载。 */
 .container {
   display: flex;
   width: 100%;
-  height: calc(100vh - 134px);
+  height: var(--hg-page-height, calc(100vh - 134px));
   min-height: 480px;
   box-sizing: border-box;
   background: #f5f7fa;
@@ -297,21 +296,48 @@
 .connectionBar button, .historyControls button, .createForm button, .chatHeader button { margin-left: 6px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 5px; background: #f8fafc; cursor: pointer; }
 .connectionBar p { color: #b42318; margin: 6px 0 0; }
 .historyControls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 7px; font-size: 12px; }
+:global(html[data-hg-keyboard="open"]) .historyControls { display: none; }
 .createForm { display: flex; padding: 0 10px 10px; gap: 4px; }
 .createForm input { min-width: 0; width: 100%; border: 1px solid #cbd5e1; border-radius: 5px; padding: 6px; }
 .createForm button { flex-shrink: 0; margin: 0; }
 .chatHeader { flex-shrink: 0; gap: 12px; }
 .container button:disabled { opacity: .5; cursor: not-allowed; }
 .container button:focus-visible, .container input:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
-@media (max-width: 720px) {
-  .container { flex-direction: column; height: calc(100dvh - 90px); min-height: 540px; }
-  .sidebar { width: 100%; max-height: 210px; flex-shrink: 0; border-right: none; border-bottom: 1px solid #e2e8f0; }
-  .sidebarHeader { min-height: 38px; height: 38px; }
-  .searchBox { padding: 4px 10px; }
-  .conversationList { display: flex; flex-shrink: 0; min-height: 65px; overflow: auto; }
-  .conversationItem { min-width: 170px; width: 170px; padding: 6px; }
-  .conversationWrap { flex-shrink: 0; }
-  .conversationMore { top: 13px; right: 2px; }
-  .conversationMenu { position: fixed; top: auto; bottom: 20px; right: 12px; }
-  .chatMain { min-height: 0; }
+.chatHeader .chatBack, .mobileStatus { display: none; }
+.chatHeaderName { min-width: 0; overflow-wrap: anywhere; }
+.rightArea { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.callPanel:empty { display: none; }
+.callPanel { max-height: 38%; overflow: auto; }
+.chatHeader .peerButton { border: 0; background: transparent; color: inherit; font-weight: 650; overflow-wrap: anywhere; }
+.peerDetails { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; }
+.peerDetails dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 1023.98px) {
+  .container { min-height: 0; }
+  .sidebar { width: min(34%, 280px); }
+}
+
+@media (max-width: 767.98px) {
+  .container { flex-direction: column; }
+  .sidebar { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; }
+  .sidebarHeader { flex: 0 0 var(--hg-touch-target); }
+  .sidebarIconBtn, .sidebarAction, .conversationMore, .createForm button {
+    min-width: var(--hg-touch-target);
+    min-height: var(--hg-touch-target);
+  }
+  .conversationWrap .conversationItem { padding-right: 54px; }
+  .conversationMore { top: 8px; right: 4px; }
+  .conversationMenu { max-width: calc(100% - 16px); }
+  .conversationMenu button { min-height: var(--hg-touch-target); }
+  .conversationList { min-height: 0; }
+  .chatMain { display: none; min-height: 0; }
+  .rightArea { display: contents; }
+  .callPanel { order: -1; max-width: 100%; max-height: 38%; }
+  .showChat .sidebar { display: none; }
+  .showChat .chatMain { display: flex; }
+  .mobileStatus { display: block; }
+  .chatHeader { padding: 0 8px; gap: 6px; height: auto; min-height: var(--hg-touch-target); }
+  .chatHeader button { min-height: var(--hg-touch-target); margin: 0; }
+  .chatHeader .chatBack { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+  .chatHeaderName { flex: 1; }
 }

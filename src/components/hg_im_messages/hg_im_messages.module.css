@@ -106,6 +106,33 @@
   right: -4px;
 }
 
+.messageText { display: block; }
+.textActions {
+  position: absolute;
+  inset-inline-start: 100%;
+  top: 0;
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--hg-touch-target, 44px);
+  min-height: var(--hg-touch-target, 44px);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0;
+}
+.mine .textActions { inset-inline: auto 100%; }
+.bubble:hover > .textActions, .textActions:focus-visible { opacity: 1; }
+.copyPreview { overflow-wrap: anywhere; white-space: pre-wrap; }
+.copyAction { min-height: var(--hg-touch-target, 44px); }
+
+@media (pointer: coarse) {
+  .messageText { -webkit-touch-callout: none; user-select: none; }
+  .textActions { opacity: 1; }
+}
+
+:global(html[data-hg-keyboard="open"]) .list { min-height: 0; }
+
 /* 图片/视频气泡：去掉内边距，媒体容器继承同一侧气泡颜色，避免出现分层底色。 */
 .bubbleMedia {
   padding: 0;

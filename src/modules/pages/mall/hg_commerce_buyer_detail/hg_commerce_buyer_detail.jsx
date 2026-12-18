@@ -203,7 +203,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
     });
     const hgCheckout = `${ROUTE_PATH.COMMERCE_CHECKOUT}?${hgParams}`;
     return <>
-      <div className={`${styles.row} ${detail.actions}`}>
+      <div className={`${styles.row} ${detail.actions} ${hgCompact ? detail.quickActions : ""}`}>
         <button type="button" className={styles.primary} disabled={!hgCanBuy || this.state.hgCartBusy}
           onClick={this.hgAddToCart}>{this.state.hgCartBusy ? "加入中…" : "加入购物车"}</button>
         {hgCanBuy && hgFormal && <Link className={styles.secondary} to={hgCheckout}>立即购买</Link>}
@@ -218,6 +218,8 @@ export default class HGCommerceBuyerDetail extends React.Component {
         {this.state.hgCartError && <p role="alert" className={styles.error}>{this.state.hgCartError}</p>}
         {!hgFormal && <small className={styles.muted}>当前商品暂无正式支付入口。</small>}
       </>}
+      {hgCompact && (this.state.hgCartError || this.state.hgCartMessage) &&
+        <p role="status" className={detail.quickFeedback}>{this.state.hgCartError || this.state.hgCartMessage}</p>}
     </>;
   }
 

@@ -1,56 +1,8 @@
 /* 点选验证码弹窗组件样式 */
 
-.overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-}
-
 .content {
-  background: #fff;
-  border-radius: 12px;
-  padding: 24px;
-  width: 340px;
+  --hg-dialog-width: 340px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-}
-
-.title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #333;
-  margin: 0;
-}
-
-.closeBtn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px;
-  color: #999;
-  transition: color 0.2s;
-}
-
-.closeBtn:hover {
-  color: #666;
-}
-
-.closeBtn svg {
-  width: 20px;
-  height: 20px;
 }
 
 .captchaContainer {
@@ -117,6 +69,7 @@
 
 .charList {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: center;
   margin-bottom: 16px;
@@ -233,4 +186,8 @@
   font-size: 13px;
   margin-bottom: 12px;
   text-align: center;
+}
+
+@media (max-width: 767.98px) {
+  .actions button { min-height: var(--hg-touch-target, 44px); }
 }

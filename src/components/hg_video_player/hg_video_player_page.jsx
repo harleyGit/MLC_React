@@ -1,5 +1,6 @@
 import React from "react";
 import HGTooltipPage from "../hg_tooltip/hg_tooltip_page";
+import { hgLockPageScroll } from "../../modules/hg_responsive/hg_scroll_lock.js";
 import {
   buildVideoDanmakuWebSocketURL,
   createVideoDanmaku,
@@ -380,6 +381,7 @@ class HGVideoPlayerPage extends React.Component {
       isPiP: false,
     };
     this.controlsTimer = null;
+    this.hgReleaseScroll = null; // 网页全屏拥有且只释放自己的文档滚动锁。
   }
 
   componentDidMount() {
@@ -402,6 +404,8 @@ class HGVideoPlayerPage extends React.Component {
 
   componentWillUnmount() {
     this.danmakuMounted = false;
+    this.hgReleaseScroll?.();
+    this.hgReleaseScroll = null;
     this.danmakuLoadSequence += 1;
     if (this.controlsTimer) clearTimeout(this.controlsTimer);
     if (this.clickTimer) clearTimeout(this.clickTimer);
@@ -681,8 +685,9 @@ class HGVideoPlayerPage extends React.Component {
     const videoEl = this.videoRef.current;
     if (!videoEl) return;
     if (videoEl.paused) {
-      videoEl.play().catch(() => {});
-      this.setState({ isPlaying: true });
+      videoEl.play().catch(() => {
+        if (this.danmakuMounted) this.setState({ isPlaying: false });
+      });
     } else {
       videoEl.pause();
       this.setState({ isPlaying: false });
@@ -709,6 +714,15 @@ class HGVideoPlayerPage extends React.Component {
       this.togglePlay();
       this.clickTimer = null;
     }, 300);
+  };
+
+  /** 移动浏览器媒体操作须在用户手势内完成；单击无桌面双击延迟。 */
+  hgHandlePlayerClick = (event) => {
+    if (event.nativeEvent.pointerType === "touch" || window.matchMedia?.("(pointer: coarse)").matches) {
+      this.togglePlay();
+      return;
+    }
+    this.handleVideoClick(event);
   };
 
   /**
@@ -911,14 +925,22 @@ class HGVideoPlayerPage extends React.Component {
    */
   setPlayMode = (mode) => {
     const { playMode } = this.state;
-    const targetMode = mode === playMode ? PLAY_MODE.NORMAL : mode;
+    let targetMode = mode === playMode ? PLAY_MODE.NORMAL : mode;
+    if (playMode === PLAY_MODE.WEB_FULLSCREEN) {
+      this.hgReleaseScroll?.();
+      this.hgReleaseScroll = null;
+    }
+    if (playMode === PLAY_MODE.FULLSCREEN && targetMode !== PLAY_MODE.FULLSCREEN) this.exitFullscreen();
+    if (targetMode === PLAY_MODE.FULLSCREEN && !this.enterFullscreen()) {
+      // iPhone 的元素全屏 API 不可用时保留网页全屏和弹幕手势。
+      targetMode = PLAY_MODE.WEB_FULLSCREEN;
+    }
     switch (targetMode) {
       case PLAY_MODE.FULLSCREEN:
-        this.enterFullscreen();
         this.setState({ playMode: PLAY_MODE.FULLSCREEN });
         break;
       case PLAY_MODE.WEB_FULLSCREEN:
-        document.body.style.overflow = "hidden";
+        this.hgReleaseScroll = hgLockPageScroll();
         this.setState({ playMode: PLAY_MODE.WEB_FULLSCREEN });
         break;
       case PLAY_MODE.WIDE:
@@ -926,9 +948,6 @@ class HGVideoPlayerPage extends React.Component {
         break;
       case PLAY_MODE.NORMAL:
       default:
-        if (playMode === PLAY_MODE.FULLSCREEN) this.exitFullscreen();
-        if (playMode === PLAY_MODE.WEB_FULLSCREEN)
-          document.body.style.overflow = "";
         this.setState({ playMode: PLAY_MODE.NORMAL });
         break;
     }
@@ -939,17 +958,24 @@ class HGVideoPlayerPage extends React.Component {
    */
   enterFullscreen = () => {
     const el = this.playerContainerRef.current;
-    if (!el) return;
-    if (el.requestFullscreen) el.requestFullscreen();
-    else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-    else if (el.msRequestFullscreen) el.msRequestFullscreen();
+    const request = el?.requestFullscreen || el?.webkitRequestFullscreen || el?.msRequestFullscreen;
+    if (!request) return false;
+    try {
+      request.call(el)?.catch(() => {
+        if (this.danmakuMounted && this.state.playMode === PLAY_MODE.FULLSCREEN)
+          this.setPlayMode(PLAY_MODE.WEB_FULLSCREEN);
+      });
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   /**
    * 退出全屏。
    */
   exitFullscreen = () => {
-    if (document.exitFullscreen) document.exitFullscreen();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
     else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
     else if (document.msExitFullscreen) document.msExitFullscreen();
   };
@@ -1105,7 +1131,7 @@ class HGVideoPlayerPage extends React.Component {
               content={isPlaying ? "暂停" : "播放"}
               placement="top"
             >
-              <button className={styles.controlBtn} onClick={this.togglePlay}>
+              <button className={styles.controlBtn} aria-label={isPlaying ? "暂停" : "播放"} onClick={this.togglePlay}>
                 {isPlaying ? <Icon.Pause /> : <Icon.Play />}
               </button>
             </HGTooltipPage>
@@ -1409,15 +1435,18 @@ class HGVideoPlayerPage extends React.Component {
           <div
             className={styles.playerWrapper}
             onMouseMove={this.handleMouseMove}
-            onMouseDown={this.handleMouseDown}
-            onMouseUp={this.handleMouseUp}
-            onMouseLeave={this.handleMouseUp}
-            onClick={this.handleVideoClick}
+            onPointerDown={this.handleMouseDown}
+            onPointerUp={this.handleMouseUp}
+            onPointerLeave={this.handleMouseUp}
+            onPointerCancel={this.handleMouseUp}
+            onClick={this.hgHandlePlayerClick}
           >
             <video
               ref={this.videoRef}
               className={styles.videoElement}
               src={video.url || video.filePath}
+              playsInline
+              preload="metadata"
               onTimeUpdate={this.handleTimeUpdate}
               onSeeking={this.hgHandleSeeking}
               onSeeked={this.hgHandleSeeked}
@@ -1443,9 +1472,9 @@ class HGVideoPlayerPage extends React.Component {
                 className={styles.playOverlay}
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className={styles.playButton} onClick={this.togglePlay}>
+                <button type="button" className={styles.playButton} onClick={this.togglePlay} aria-label="播放视频">
                   <Icon.Play />
-                </div>
+                </button>
               </div>
             )}
 

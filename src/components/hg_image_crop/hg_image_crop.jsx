@@ -1,4 +1,5 @@
 import React from "react";
+import { hgLockPageScroll } from "../../modules/hg_responsive/hg_scroll_lock.js";
 import {
   HG_IMAGE_CANVAS_ASPECTS,
   HG_IMAGE_MAX_EDGE,
@@ -56,6 +57,9 @@ export default class HGImageCrop extends React.Component {
   };
   hgSession = null; // 当前原始文件、解码结果和取消令牌；关闭后立即释放。
   hgDrag = null; // 当前指针起点及偏移快照，空表示未拖动。
+  hgTouches = new Map(); // 预览区最多记录两根手指坐标，单位 CSS px。
+  hgPinch = null; // 双指开始时的距离和倍率，用于与缩放滑条保持同一取值范围。
+  hgUnlockScroll = null; // 原生裁剪弹窗仅持有自己的滚动锁。
   hgFrame = 0; // 等待下一帧的预览绘制任务，0 表示无。
   hgDialog = React.createRef(); // 原生 modal 提供焦点隔离和 Escape 语义。
   hgCanvas = React.createRef(); // 预览画布最长边 420px，不是输出画布。
@@ -63,7 +67,10 @@ export default class HGImageCrop extends React.Component {
   componentDidUpdate(hgPrevProps, hgPrevState) {
     if (!this.state.hgOpen) return;
     const hgDialog = this.hgDialog.current; // 本次编辑会话唯一的对话框节点。
-    if (hgDialog && !hgDialog.open) hgDialog.showModal();
+    if (hgDialog && !hgDialog.open) {
+      hgDialog.showModal();
+      this.hgUnlockScroll = hgLockPageScroll();
+    }
     if (this.state.hgReady && (!hgPrevState.hgReady || hgPrevState.hgTransform !== this.state.hgTransform)) {
       cancelAnimationFrame(this.hgFrame);
       this.hgFrame = requestAnimationFrame(this.hgPaint);
@@ -139,6 +146,10 @@ export default class HGImageCrop extends React.Component {
     if (!hgSession) return;
     this.hgSession = null;
     this.hgDrag = null;
+    this.hgTouches.clear();
+    this.hgPinch = null;
+    this.hgUnlockScroll?.();
+    this.hgUnlockScroll = null;
     cancelAnimationFrame(this.hgFrame);
     hgSession.abort.abort();
     hgSession.source?.close();
@@ -193,15 +204,36 @@ export default class HGImageCrop extends React.Component {
     offsetY: Math.max(-1, Math.min(1, hgY)),
   });
 
+  /** 单指按原坐标平移；第二根手指接管为等比例缩放。 */
   hgStartMove = (hgEvent) => {
-    if (this.state.hgSaving || this.hgDrag || hgEvent.button !== 0) return;
+    if (this.state.hgSaving || hgEvent.button !== 0) return;
+    const point = { x: hgEvent.clientX, y: hgEvent.clientY };
+    if (hgEvent.pointerType === "touch") {
+      if (this.hgTouches.size >= 2) return;
+      this.hgTouches.set(hgEvent.pointerId, point);
+    } else if (this.hgDrag || this.hgTouches.size) return;
     hgEvent.currentTarget.focus({ preventScroll: true });
     hgEvent.currentTarget.setPointerCapture?.(hgEvent.pointerId);
-    const { offsetX, offsetY } = this.state.hgTransform;
-    this.hgDrag = { id: hgEvent.pointerId, x: hgEvent.clientX, y: hgEvent.clientY, offsetX, offsetY };
+    const { offsetX, offsetY, zoom } = this.state.hgTransform;
+    if (this.hgTouches.size === 2) {
+      const [first, second] = this.hgTouches.values();
+      this.hgPinch = { distance: Math.max(1, Math.hypot(first.x - second.x, first.y - second.y)), zoom };
+      this.hgDrag = null;
+      return;
+    }
+    this.hgDrag = { id: hgEvent.pointerId, ...point, offsetX, offsetY };
   };
 
   hgMove = (hgEvent) => {
+    if (this.hgTouches.has(hgEvent.pointerId)) {
+      this.hgTouches.set(hgEvent.pointerId, { x: hgEvent.clientX, y: hgEvent.clientY });
+      if (this.hgPinch) {
+        const [first, second] = this.hgTouches.values();
+        const distance = Math.hypot(first.x - second.x, first.y - second.y);
+        this.hgChange({ zoom: Math.max(0.5, Math.min(2, this.hgPinch.zoom * distance / this.hgPinch.distance)) });
+        return;
+      }
+    }
     const hgDrag = this.hgDrag;
     if (!hgDrag || hgDrag.id !== hgEvent.pointerId) return;
     const hgBounds = hgEvent.currentTarget.getBoundingClientRect(); // 实时屏幕尺寸仅用于换算本次移动量。
@@ -211,6 +243,15 @@ export default class HGImageCrop extends React.Component {
 
   hgEndMove = (hgEvent) => {
     if (this.hgDrag?.id === hgEvent.pointerId) this.hgDrag = null; // 浏览器在 pointerup/cancel 自动释放捕获。
+    if (this.hgTouches.delete(hgEvent.pointerId) && this.hgPinch) {
+      this.hgPinch = null;
+      const [remaining] = this.hgTouches.entries();
+      if (remaining) {
+        const [id, point] = remaining;
+        const { offsetX, offsetY } = this.state.hgTransform;
+        this.hgDrag = { id, ...point, offsetX, offsetY };
+      }
+    }
   };
 
   hgMoveByKeyboard = (hgEvent) => {
@@ -252,7 +293,8 @@ export default class HGImageCrop extends React.Component {
     return (
       <div
         className={styles.cropViewport}
-        style={{ aspectRatio: hgLayout.width / hgLayout.height, width: `min(100%, 420px, ${48 * hgLayout.width / hgLayout.height}vh)` }}
+        style={{ aspectRatio: hgLayout.width / hgLayout.height,
+          width: `min(100%, 420px, calc(var(--hg-viewport-height, 100vh) * ${0.48 * hgLayout.width / hgLayout.height}))` }}
         tabIndex={0}
         aria-label="图片编辑区域，可拖动图片或使用方向键移动"
         onPointerDown={this.hgStartMove} onPointerMove={this.hgMove}

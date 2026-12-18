@@ -24,6 +24,10 @@
 }
 .top button:focus-visible { outline: 2px solid var(--color-border-focus, #1677ff); outline-offset: 2px; }
 
+@media (max-width: 767.98px) {
+  .top button { min-height: var(--hg-touch-target); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .top button { transition: none; }
 }

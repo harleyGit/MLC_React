@@ -234,3 +234,9 @@
     gap: 10px;
   }
 }
+.feedEnd { display: none; }
+
+@media (max-width: 767.98px) {
+  .feedEnd { display: block; text-align: center; }
+  .feedEnd button { min-height: var(--hg-touch-target); }
+}

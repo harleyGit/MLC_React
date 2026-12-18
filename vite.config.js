@@ -21,6 +21,8 @@ export default defineConfig({
   base: "/",
   plugins: [react(), domainDetectMiddleware(), hgWalletDevPlugin(), hgScanBuild()],
   build: {
+    // Vite 7 默认 Safari 16.4；主站语法降级到适配规格的 Safari 16 基线。
+    target: ["chrome107", "edge107", "firefox104", "safari16"],
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),

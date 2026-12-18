@@ -7,6 +7,9 @@
  * @Description: 侧边栏多级菜单组件，支持无限层级展开/折叠（antd v6 items 模式）
  */
 import HGMenuPage from "../hg_menu/hg_menu_page";
+import HGIconPage from "../hg_icon/hg_icon_page";
+import HGModalPage from "../hg_modal/hg_modal_page";
+import { withResponsive } from "../../modules/hg_responsive/hg_responsive_hooks";
 import React, { Component } from "react";
 import HGSideMenuVM from "./hg_side_menu_vm";
 import styles from "./hg_side_menu.module.css";
@@ -29,6 +32,8 @@ class HGSideMenuPage extends Component {
     defaultOpenKeys: undefined,
     /** 选中菜单通知，默认 undefined 不执行页面切换。 @type {Function|undefined} */
     onSelect: undefined,
+    /** 折叠时的菜单标题；缺省为“栏目导航”。 */
+    title: "栏目导航",
   };
 
   constructor(props) {
@@ -36,7 +41,9 @@ class HGSideMenuPage extends Component {
     const { menuItems = [], defaultOpenKeys } = props;
     this.state = {
       openKeys: defaultOpenKeys ?? HGSideMenuVM.collectParentKeys(menuItems), // 初始值只在挂载时读取，之后由点击事件维护。
+      hgExpanded: false, // 窄屏幕时栏目抽屉的显隐。
     };
+    this.hgTrigger = React.createRef(); // 触屏关闭栏目弹层后返回同一个按钮。
   }
 
   /**
@@ -46,6 +53,7 @@ class HGSideMenuPage extends Component {
   handleMenuClick = (info) => {
     const { menuItems = [], onSelect } = this.props;
     if (HGSideMenuVM.isLeafNode(menuItems, info.key) && onSelect) {
+      this.hgClose();
       onSelect(info.key);
     }
   };
@@ -80,25 +88,51 @@ class HGSideMenuPage extends Component {
     });
   };
 
-  render() {
+  /** 收起抽屉但保留菜单分组展开状态。 */
+  hgClose = () => {
+    if (this.state.hgExpanded) this.setState({ hgExpanded: false });
+  };
+
+  componentDidUpdate(prevProps) {
+    if (!prevProps.responsive && this.props.responsive) this.hgClose();
+  }
+
+  renderMenu = () => {
     const { menuItems = [], selectedKey } = this.props;
     const { openKeys } = this.state;
     const antdItems = this.convertToAntdItems(menuItems);
 
     return (
-      <div className={styles.sideMenuWrap}>
-        <HGMenuPage
-          mode="inline"
-          selectedKeys={selectedKey ? [selectedKey] : []}
-          openKeys={openKeys}
-          onClick={this.handleMenuClick}
-          onOpenChange={this.handleOpenChange}
-          className={styles.sideMenu}
-          items={antdItems}
-        />
+      <HGMenuPage
+        mode="inline"
+        selectedKeys={selectedKey ? [selectedKey] : []}
+        openKeys={openKeys}
+        onClick={this.handleMenuClick}
+        onOpenChange={this.handleOpenChange}
+        className={styles.sideMenu}
+        items={antdItems}
+      />
+    );
+  };
+
+  render() {
+    const { title, responsive: hgDesktop } = this.props; // 仅订阅桌面边界的布尔值。
+    if (hgDesktop) return <nav className={styles.sideMenuWrap} aria-label={title}>{this.renderMenu()}</nav>;
+    const { hgExpanded } = this.state;
+    return (
+      <div className={styles.compact}>
+        <button ref={this.hgTrigger} type="button" className={styles.openButton} aria-haspopup="dialog" aria-expanded={hgExpanded}
+          onClick={() => this.setState({ hgExpanded: true })}>
+          <HGIconPage type="list" /> {title}
+        </button>
+        <HGModalPage title={title} visible={hgExpanded} onClose={this.hgClose}
+          desktopMode="drawer" size="small" returnFocus={this.hgTrigger.current}>
+          {this.renderMenu()}
+        </HGModalPage>
       </div>
     );
   }
 }
 
-export default HGSideMenuPage;
+const HGResponsiveSideMenu = withResponsive(HGSideMenuPage, (snapshot) => snapshot.isDesktop);
+export default HGResponsiveSideMenu;

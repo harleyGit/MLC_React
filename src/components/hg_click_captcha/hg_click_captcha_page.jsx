@@ -9,16 +9,7 @@
 import React from "react";
 import styles from "./hg_click_captcha.module.css";
 import HGNet from "../../modules/net_handle/hg_net_manager_vm";
-
-/**
- * SVG 关闭图标。
- */
-const CloseIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none">
-    <line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-    <line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-  </svg>
-);
+import HGModalPage from "../hg_modal/hg_modal_page";
 
 /**
  * SVG 刷新图标。
@@ -363,26 +354,15 @@ class HGClickCaptchaPage extends React.Component {
   };
 
   render() {
-    const { visible, title = "安全验证" } = this.props;
+    const { visible, title = "安全验证", onClose } = this.props; // 保持调用方控制开关及验证逻辑。
 
     if (!visible) return null;
 
     return (
-      <div className={styles.overlay}>
-        <div className={styles.content}>
-          <div className={styles.header}>
-            <h3 className={styles.title}>{title}</h3>
-            <button
-              type="button"
-              className={styles.closeBtn}
-              onClick={this.props.onClose}
-            >
-              <CloseIcon />
-            </button>
-          </div>
-          {this.renderContent()}
-        </div>
-      </div>
+      <HGModalPage visible title={title} size="small" onClose={onClose}
+        className={styles.content} maskClosable={false}>
+        {this.renderContent()}
+      </HGModalPage>
     );
   }
 }

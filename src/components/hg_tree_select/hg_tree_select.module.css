@@ -2,7 +2,7 @@
   position: relative;
   display: inline-block;
   width: 100%;
-  min-width: 200px;
+  min-width: min(100%, 200px);
   font-size: 14px;
   color: #1e2a46;
   box-sizing: border-box;
@@ -107,6 +107,36 @@
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
+}
+
+.dropdown.dropdownPortal {
+  position: fixed;
+  inset: var(--hg-tree-top, auto) auto var(--hg-tree-bottom, auto) var(--hg-tree-left, 0px);
+  width: var(--hg-tree-width, 100%);
+  max-height: min(300px, var(--hg-tree-available, 300px));
+}
+
+.compactClose { display: none; }
+
+@media (max-width: 767.98px) {
+  .selection { min-height: var(--hg-touch-target, 44px); }
+  .dropdown.dropdownPortal {
+    inset: auto max(8px, var(--hg-safe-right, 0px))
+      calc(var(--hg-keyboard-inset, 0px) + max(8px, var(--hg-safe-bottom, 0px))) max(8px, var(--hg-safe-left, 0px));
+    width: auto;
+    max-height: min(360px, calc(var(--hg-visual-height, var(--hg-viewport-height, 100vh)) * 0.65));
+    overscroll-behavior: contain;
+  }
+  .compactClose {
+    display: block;
+    position: sticky;
+    top: 0;
+    margin-inline-start: auto;
+    min-height: var(--hg-touch-target, 44px);
+    color: var(--hg-color-text);
+    background: var(--hg-color-surface, #fff);
+  }
+  .treeNode { min-height: var(--hg-touch-target, 44px); }
 }
 
 .treeContainer {

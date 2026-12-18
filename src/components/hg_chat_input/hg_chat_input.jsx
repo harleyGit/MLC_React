@@ -1,4 +1,5 @@
 import React from "react";
+import { hgWithAbortSignals } from "../../utils/hg_abort_signals.js";
 import {
   HG_IM_MIME,
   hgIMPrepareUpload,
@@ -97,6 +98,7 @@ export default class HGChatInput extends React.Component {
   hgReviewBusy = false; // 审核查询单飞，防止手动检查与后台轮询竞态。
   hgReviewVersion = 0; // 撤销/换附件后拒绝迟到审核响应覆盖当前状态。
   hgFileConversation = ""; // 打开原生文件选择器时绑定的会话，选择器关闭前不改变。
+  hgDrafts = new Map(); // 草稿只在当前登录实例留存，至多维护最近 50 个有草稿会话。
 
   /** 本机进度只发给所属会话的发送方，不把未审核附件广播为已发送消息。 */
   hgReportUpload = (hgUpdate) => {
@@ -106,6 +108,20 @@ export default class HGChatInput extends React.Component {
   componentDidMount() {
     this.hgMounted = true;
   }
+
+  componentDidUpdate(previous) {
+    if (previous.conversationId === this.props.conversationId) return;
+    this.hgRememberDraft(previous.conversationId, this.state.hgDraft);
+    this.setState({ hgDraft: this.hgDrafts.get(this.props.conversationId) || "" });
+  }
+
+  /** 空草稿不占位置；编辑、切换和发送确认均按会话隔离。 */
+  hgRememberDraft = (conversationId, text) => {
+    this.hgDrafts.delete(conversationId);
+    if (conversationId && text) this.hgDrafts.set(conversationId, text);
+    if (this.hgDrafts.size > 50) this.hgDrafts.delete(this.hgDrafts.keys().next().value);
+  };
+
   componentWillUnmount() {
     this.hgMounted = false;
     this.hgController.abort();
@@ -114,6 +130,7 @@ export default class HGChatInput extends React.Component {
     this.hgStopRecording(false);
     this.hgGrant = null;
     this.hgFile = null;
+    this.hgDrafts.clear();
   }
 
   /** API 错误只映射当前操作，保留幂等命令与附件身份供重试。 */
@@ -135,10 +152,13 @@ export default class HGChatInput extends React.Component {
           state: "sent",
           messageId: hgReceipt.messageId,
         });
+      if (hgCommand.messageType === "text" && this.hgDrafts.get(hgCommand.conversationId)?.trim() === hgCommand.content.text)
+        this.hgDrafts.delete(hgCommand.conversationId);
       this.setState((hgPrevious) => ({
         hgPending: null,
         hgDraft:
           hgCommand.messageType === "text" &&
+          hgCommand.conversationId === this.props.conversationId &&
           hgPrevious.hgDraft.trim() === hgCommand.content.text
             ? ""
             : hgPrevious.hgDraft,
@@ -306,19 +326,12 @@ export default class HGChatInput extends React.Component {
 
   /** PUT 重试复用同一对象；complete 可重复提交，避免再次占用上传配额。 */
   hgUpload = async (hgJob) => {
-    await hgIMPut(
-      this.hgGrant,
-      this.hgFile,
-      AbortSignal.any([
-        this.hgController.signal,
-        this.props.api.hgOptions.signal,
-      ]),
-      (hgPercent) =>
-        this.hgReportUpload({
+    await hgWithAbortSignals([this.hgController.signal, this.props.api.hgOptions.signal], (signal) =>
+      hgIMPut(this.hgGrant, this.hgFile, signal, (hgPercent) => this.hgReportUpload({
           clientMsgId: hgJob.clientMsgId,
           state: "uploading",
           progress: hgPercent,
-        })
+        }))
     ); // 发送方真实字节进度。
     await this.props.api.hgUploadComplete(hgJob.mediaId);
     if (!this.hgMounted) return;

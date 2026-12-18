@@ -142,15 +142,17 @@ class HGMenuPage extends React.Component {
       return (
         <li key={item.key} className={styles.subMenu}>
           {/* 子菜单标题行：图标 + 标签 + 展开箭头 */}
-          <div
+          <button
+            type="button"
             className={`${styles.subMenuTitle} ${open ? styles.subMenuTitleOpen : ""} ${descendantSelected ? styles.subMenuTitleSelected : ""}`}
             style={isInline ? { paddingLeft: 16 + indentPx } : undefined}
+            aria-expanded={isInline ? open : undefined}
             onClick={(e) => this.handleSubMenuClick(item.key, e)}
           >
             {item.icon && <span className={styles.menuIcon}>{item.icon}</span>}
             <span className={styles.menuLabel}>{item.label}</span>
             {isInline && <ArrowIcon open={open} />}
-          </div>
+          </button>
           {/* 子菜单列表：inline 模式内联展开，horizontal 模式弹出 */}
           {isInline && open && (
             <ul className={styles.subMenuList}>
@@ -167,15 +169,22 @@ class HGMenuPage extends React.Component {
     }
 
     // 叶子菜单项
+    const hgSelected = this.isSelected(item.key); // 内联菜单按钮表达当前页面；顶栏标签可能已包含 Link。
     return (
       <li
         key={item.key}
         className={`${styles.menuItem} ${this.isSelected(item.key) ? styles.menuItemSelected : ""}`}
-        style={isInline ? { paddingLeft: 16 + indentPx } : undefined}
-        onClick={(e) => this.handleClick(item.key, e)}
+        onClick={isInline ? undefined : (e) => this.handleClick(item.key, e)}
       >
-        {item.icon && <span className={styles.menuIcon}>{item.icon}</span>}
-        <span className={styles.menuLabel}>{item.label}</span>
+        {isInline ? <button className={styles.inlineButton} type="button" aria-current={hgSelected ? "page" : undefined}
+          style={{ paddingInlineStart: 16 + indentPx }}
+          onClick={(event) => this.handleClick(item.key, event)}>
+          {item.icon && <span className={styles.menuIcon}>{item.icon}</span>}
+          <span className={styles.menuLabel}>{item.label}</span>
+        </button> : <>
+          {item.icon && <span className={styles.menuIcon}>{item.icon}</span>}
+          <span className={styles.menuLabel}>{item.label}</span>
+        </>}
       </li>
     );
   };

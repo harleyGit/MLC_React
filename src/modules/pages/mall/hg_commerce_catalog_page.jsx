@@ -8,6 +8,7 @@ import HGProductInformation from "../../../components/hg_product/hg_product_info
 import HGProductMedia from "../../../components/hg_product/hg_product_media.jsx";
 import hgProducts from "../../../components/hg_product/hg_product_cell.module.css";
 import HGTabPlacement from "../../../components/hg_tab_placement/hg_tab_placement.jsx";
+import HGAdaptiveFilter from "../../../components/hg_layout/hg_adaptive_filter.jsx";
 import hgFilters from "./hg_commerce_catalog_filters.module.css";
 import HGCommerceProductCard from "./hg_commerce_product_card.jsx";
 import hgStudio from "./hg_commerce_studio.module.css";
@@ -214,11 +215,11 @@ export default class HGCommerceCatalogPage extends React.Component {
       void this.hgLoadExtra(hgID, hgLevel.hgDepth + 1, hgSeq);
   };
 
-  hgActiveCategory = () =>
-    this.state.hgExtraLevels.findLast((hgLevel) => hgLevel.hgID)?.hgID ||
-    this.state.hgLeafId ||
-    this.state.hgSubId ||
-    this.state.hgTopId;
+  /** 获取选中的最深类目；不用 Safari 16.0 缺少的 Array.findLast。 */
+  hgActiveCategory = () => {
+    const deepest = this.state.hgExtraLevels.filter((level) => level.hgID).at(-1);
+    return deepest?.hgID || this.state.hgLeafId || this.state.hgSubId || this.state.hgTopId;
+  };
 
   /** 切换类目重置游标和组合条件。M 币导航不请求人民币筛选模板。 */
   hgBrowseCategory = (hgCategoryId, hgSource) => {
@@ -657,8 +658,10 @@ export default class HGCommerceCatalogPage extends React.Component {
               </Link>
             )}
           </div>
-          {this.renderFilters()}
-          {!hgCoinSelected && this.renderSpecFilters()}
+          <HGAdaptiveFilter title="类目与筛选">
+            {this.renderFilters()}
+            {!hgCoinSelected && this.renderSpecFilters()}
+          </HGAdaptiveFilter>
         </section>
         {this.renderProducts(hgCoinSelected)}
       </main>

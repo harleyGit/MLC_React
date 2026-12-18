@@ -7,10 +7,10 @@
  * @Description: 这是默认设置,请设置`customMade`, 打开koroFileHeader查看配置 进行设置: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
  */
 import React, { Suspense } from "react";
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Outlet, useMatches } from "react-router-dom";
 import HGLoading from "../../components/hg_loading/hg_loading";
 import HGAuthGuard from "../auth/hg_auth_guard";
-import HGHomePage from "../pages/home_module/hg_home_page";
+import { useMediaQuery } from "../hg_responsive/hg_responsive_hooks";
 import HGTopNavLayout from "../pages/home_module/hg_top_nav_layout";
 import { WithNavigation } from "./hg_naviagion_hook";
 import { ROUTE_PATH } from "./hg_router_path";
@@ -18,8 +18,11 @@ import { PAGE, getHGPageConfig } from "../../components/hg_navigation/hg_page_re
 import { hgPageNavigator } from "../../components/hg_navigation/hg_page_navigator";
 import { HGRouteGuard } from "../../modules/iam/hg_permission";
 import { HG_PERMISSIONS } from "../../modules/iam/hg_permission_codes";
+import { HG_OPERATION_ROUTE_PERMISSIONS, hgWithRouteLayout } from "./hg_route_layout.js";
+import HGRouteError from "./hg_route_error";
 
-// 首页和布局保持 eager，其余页面复用注册表中的稳定 lazy 组件。
+// 布局保持 eager；首页只在进入聊天时加载，不把媒体控件带入登录首屏。
+const HGHomePage = getHGPageConfig(PAGE.HOME).component;
 const HGAboutPage = getHGPageConfig(PAGE.ABOUT).component;
 // 消息中心：站内通知与私信，沿用主布局鉴权。
 const HGMessageCenterPage = getHGPageConfig(PAGE.MESSAGE_CENTER).component;
@@ -61,7 +64,11 @@ const hgLazyElement = (element, text = "正在加载页面...") => (
 );
 
 // 包装布局组件以支持类组件访问路由方法
-const WrappedHGTopNavLayout = WithNavigation(HGTopNavLayout);
+const WrappedHGTopNavLayout = WithNavigation(function HGAdaptiveRouteLayout(props) {
+  const hgLayout = useMatches().at(-1)?.handle?.hgLayout; // 只读取末级路由的展示元数据。
+  const hgDesktop = useMediaQuery("desktop"); // 桌面边界只关闭导航弹层，Outlet 实例不变。
+  return <HGTopNavLayout {...props} hgLayout={hgLayout} hgDesktop={hgDesktop} />;
+});
 const WrappedHGHomePage = WithNavigation(HGHomePage);
 const WrappedHGUserCenterPage = WithNavigation(HGUserCenterPage);
 const WrappedHGEditUserPage = WithNavigation(HGEditUserPage);
@@ -102,6 +109,7 @@ const WrappedHGContentCenterPage = WithNavigation(HGContentCenterPage);
 const HGRouter = createBrowserRouter([
   //受保护的主布局路由
   {
+    errorElement: <HGRouteError />,
     element: (
       <HGAuthGuard>
         <WrappedHGTopNavLayout />
@@ -182,11 +190,11 @@ const HGRouter = createBrowserRouter([
       },
       {
         path: ROUTE_PATH.DEFAULT,
-        element: <WrappedHGHomePage />,
+        element: hgLazyElement(<WrappedHGHomePage />),
       },
       {
         path: ROUTE_PATH.HOME,
-        element: <WrappedHGHomePage />,
+        element: hgLazyElement(<WrappedHGHomePage />),
       },
       {
         path: ROUTE_PATH.UPDATE_USER_PROIFE,
@@ -235,13 +243,7 @@ const HGRouter = createBrowserRouter([
       {
         path: ROUTE_PATH.OPERATION_MANAGEMENT,
         element: hgLazyElement(
-          <HGRouteGuard anyOf={[
-            HG_PERMISSIONS.IAM_READ, HG_PERMISSIONS.USER_READ, HG_PERMISSIONS.OPS_METRICS_READ,
-            HG_PERMISSIONS.CRAWLER_READ, HG_PERMISSIONS.IAM_GRANT, HG_PERMISSIONS.OPS_FILE_READ,
-            HG_PERMISSIONS.OPS_MENU_READ, HG_PERMISSIONS.OPS_TAG_READ, HG_PERMISSIONS.ASSET_BALANCE_READ,
-            HG_PERMISSIONS.RECHARGE_READ, HG_PERMISSIONS.MALL_REVIEW, HG_PERMISSIONS.MALL_TEMPLATE_READ, HG_PERMISSIONS.NOTIFICATION_CHANNEL_READ,
-            HG_PERMISSIONS.NOTIFICATION_DELIVERY_READ,
-          ]}><WrappedHGOperationManagementPage /></HGRouteGuard>,
+          <HGRouteGuard anyOf={HG_OPERATION_ROUTE_PERMISSIONS}><WrappedHGOperationManagementPage /></HGRouteGuard>,
           "正在加载运维管理..."
         ),
       },
@@ -277,7 +279,7 @@ const HGRouter = createBrowserRouter([
         path: ROUTE_PATH.USER_SPACE,
         element: hgLazyElement(<WrappedHGUserSpacePage />),
       },
-    ],
+    ].map(hgWithRouteLayout),
   },
 
   {
@@ -305,16 +307,13 @@ const HGRouter = createBrowserRouter([
     ),
   },
   {
-    path: ROUTE_PATH.LOGIN,
-    element: hgLazyElement(<HGLoginPage />),
-  },
-  {
-    path: ROUTE_PATH.REGISTER,
-    element: hgLazyElement(<HGRegisterPage />),
-  },
-  {
-    path: ROUTE_PATH.FORGET_PASSWORD,
-    element: hgLazyElement(<HGForgetPasswordPage />),
+    errorElement: <HGRouteError />,
+    element: <div className="hg-standalone"><Outlet /></div>,
+    children: [
+      { path: ROUTE_PATH.LOGIN, element: hgLazyElement(<HGLoginPage />) },
+      { path: ROUTE_PATH.REGISTER, element: hgLazyElement(<HGRegisterPage />) },
+      { path: ROUTE_PATH.FORGET_PASSWORD, element: hgLazyElement(<HGForgetPasswordPage />) },
+    ],
   },
 ]);
 

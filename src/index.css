@@ -1,4 +1,14 @@
+@import "./modules/hg_responsive/hg_responsive.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 :root {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
   font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   font-weight: 400;
@@ -24,15 +34,33 @@ a:hover {
 
 body {
   margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
+  min-width: 0;
 }
 
 html,
 body,
 #root {
   width: 100%;
-  min-height: 100%;
+  min-width: 0;
+}
+
+#root,
+.App {
+  min-height: var(--hg-viewport-height);
+}
+
+img,
+video,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
 }
 
 h1 {
@@ -69,5 +97,17 @@ button:focus-visible {
   }
   button {
     background-color: #f9f9f9;
+  }
+}
+
+/* iOS Safari 在窄屏或触控设备上聚焦小字号控件会自动放大页面。 */
+@media (max-width: 767.98px), (pointer: coarse) {
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
+    font-size: 16px;
+  }
+
+  :root .App :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select),
+  [aria-modal="true"] :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select) {
+    font-size: max(16px, 1em);
   }
 }

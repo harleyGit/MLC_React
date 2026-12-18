@@ -328,9 +328,10 @@ class HGInputPassword extends React.PureComponent {
   renderToggle = () => {
     const { visible } = this.state;
     return (
-      <span className={styles.toggleBtn} onClick={this.toggleVisible} role="button" aria-label={visible ? "隐藏密码" : "显示密码"}>
+      <button type="button" className={styles.toggleBtn} onClick={this.toggleVisible}
+        disabled={this.props.disabled} aria-label={visible ? "隐藏密码" : "显示密码"}>
         {visible ? "🙈" : "👁"}
-      </span>
+      </button>
     );
   };
 
@@ -356,6 +357,7 @@ class HGInputPassword extends React.PureComponent {
 
     const wrapperClass = [
       styles.wrapper,
+      styles.passwordWrapper,
       focused ? styles.focused : "",
       disabled ? styles.disabled : "",
       prefix ? styles.hasPrefix : "",

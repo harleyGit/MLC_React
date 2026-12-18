@@ -1,5 +1,5 @@
 .page {
-  min-height: 100vh;
+  min-height: var(--hg-page-height, var(--hg-viewport-height));
   padding: 26px;
   box-sizing: border-box;
   background: #f6f7f8;
@@ -160,4 +160,11 @@
   .submitButton {
     flex: 1;
   }
+}
+
+@media (max-width: 767.98px) {
+  .page { padding: var(--hg-page-padding); }
+  .mainGrid { grid-template-columns: minmax(0, 1fr); }
+  .actionBar { flex-wrap: wrap; }
+  .draftButton, .submitButton { min-height: var(--hg-touch-target); }
 }

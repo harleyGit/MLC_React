@@ -3,9 +3,8 @@
 /* ===== 消息容器 ===== */
 .messageContainer {
   position: fixed;
-  top: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(var(--hg-visual-top, 0px) + max(24px, var(--hg-safe-top, 0px)));
+  inset-inline: max(12px, var(--hg-safe-left, 0px)) max(12px, var(--hg-safe-right, 0px));
   z-index: 1050;
   display: flex;
   flex-direction: column;
@@ -27,6 +26,7 @@
   pointer-events: auto;
   animation: messageFadeIn 0.3s ease-out;
   background: #fff;
+  max-width: min(100%, 560px);
 }
 
 /* ===== 消息类型 ===== */
@@ -59,6 +59,11 @@
 
 .messageContent {
   color: #333;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .messageItem { animation: none; }
 }
 
 /* ===== 动画 ===== */

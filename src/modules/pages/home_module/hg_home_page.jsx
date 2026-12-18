@@ -2,6 +2,7 @@ import React from "react";
 import HGChatInput from "../../../components/hg_chat_input/hg_chat_input";
 import HGIconPage from "../../../components/hg_icon/hg_icon_page";
 import HGIMCallPanel from "../../../components/hg_im_call/hg_im_call_panel";
+import HGModalPage from "../../../components/hg_modal/hg_modal_page";
 import HGIMMessageList from "../../../components/hg_im_messages/hg_im_message_list";
 import { hgFormatConversationTime } from "../../../components/hg_im_messages/hg_im_message_time.js";
 import { PAGE } from "../../../components/hg_navigation/hg_page_registry";
@@ -32,6 +33,8 @@ export default class HGHomePage extends React.Component {
     hgMenuId: "", // 当前打开的会话操作浮层 ID；空字符串表示关闭。
     hgConfirmDelete: false, // 删除双方三天前消息前需要明确二次确认。
     hgActionId: "", // 当前正在提交设置或分批清理的会话 ID；空字符串表示空闲。
+    hgShowChat: false, // 手机先展示会话列表；用户主动打开或创建会话后才展示详情。
+    hgPeerOpen: false, // 只展示现有会话的对方资料，不打开另一个聊天实例。
   };
 
   componentDidMount() {
@@ -53,8 +56,9 @@ export default class HGHomePage extends React.Component {
     window.addEventListener(HG_IM_RECONNECT_EVENT, this.hgReconnect);
     window.addEventListener("online", this.hgWake);
     document.addEventListener("visibilitychange", this.hgWake);
+    window.addEventListener("pageshow", this.hgWake);
     window.addEventListener("focus", this.hgRefreshTime);
-    document.addEventListener("mousedown", this.hgCloseMenuOutside);
+    document.addEventListener("pointerdown", this.hgCloseMenuOutside);
     document.addEventListener("keydown", this.hgCloseMenuEscape);
     this.hgClock = window.setInterval(this.hgRefreshTime, 60 * 1000);
     void this.hgVM.hgStart().then(() => this.hgOpenContactConversation());
@@ -69,8 +73,9 @@ export default class HGHomePage extends React.Component {
     window.removeEventListener(HG_IM_RECONNECT_EVENT, this.hgReconnect);
     window.removeEventListener("online", this.hgWake);
     document.removeEventListener("visibilitychange", this.hgWake);
+    window.removeEventListener("pageshow", this.hgWake);
     window.removeEventListener("focus", this.hgRefreshTime);
-    document.removeEventListener("mousedown", this.hgCloseMenuOutside);
+    document.removeEventListener("pointerdown", this.hgCloseMenuOutside);
     document.removeEventListener("keydown", this.hgCloseMenuEscape);
     window.clearInterval(this.hgClock);
   }
@@ -118,10 +123,15 @@ export default class HGHomePage extends React.Component {
     }
   };
 
+  /** 回到同一会话时保留消息窗口，避免重置当前历史滚动位置或重拉。 */
   hgSelect = (hgID) => {
-    this.setState({ hgMenuId: "", hgConfirmDelete: false });
-    void this.hgRun(() => this.hgVM.hgSelect(hgID), "读取会话");
+    this.setState({ hgMenuId: "", hgConfirmDelete: false, hgShowChat: true, hgPeerOpen: false });
+    if (hgID !== this.state.hgSnapshot?.activeId)
+      void this.hgRun(() => this.hgVM.hgSelect(hgID), "读取会话");
   };
+
+  /** 返回列表只切换可见面板，不卸载消息、草稿和 WebSocket。 */
+  hgShowConversations = () => this.setState({ hgShowChat: false });
 
   /** 联系人页仅导航并传 peerId；聊天页挂载并同步后由服务端创建/恢复权威会话。 */
   hgOpenContactConversation = async () => {
@@ -133,6 +143,7 @@ export default class HGHomePage extends React.Component {
       await this.hgVM.hgCreateConversation(hgPeer);
       // 只消费一次来源参数；刷新聊天页不应无意恢复已删除的会话。
       if (this.hgMounted && this.hgVM.hgAlive()) {
+        this.setState({ hgShowChat: true });
         await this.props.pageNavigator.open({ page: PAGE.HOME, replace: true });
       }
     } catch (hgError) {
@@ -173,7 +184,7 @@ export default class HGHomePage extends React.Component {
     this.setState({ hgActionId: hgID, hgNotice: "" });
     try {
       await this.hgVM.hgDeleteConversation(hgID);
-      if (this.hgMounted) this.setState({ hgMenuId: "", hgConfirmDelete: false, hgNotice: "会话已移除；双方三天以前的消息已清理" });
+      if (this.hgMounted) this.setState({ hgMenuId: "", hgConfirmDelete: false, hgShowChat: false, hgNotice: "会话已移除；双方三天以前的消息已清理" });
     } catch (hgError) {
       if (this.hgMounted && hgError?.message?.includes("本次已清理部分"))
         this.setState({ hgNotice: "历史较多，本次已清理部分。请再次点击删除继续清理。" });
@@ -235,7 +246,7 @@ export default class HGHomePage extends React.Component {
     this.setState({ hgCreating: true, hgNotice: "" });
     try {
       await this.hgVM.hgCreateConversation(this.state.hgPeer);
-      if (this.hgMounted) this.setState({ hgPeer: "" });
+      if (this.hgMounted) this.setState({ hgPeer: "", hgShowChat: true });
     } catch (hgError) {
       this.hgVM.hgError(hgError, "创建单聊");
     } finally {
@@ -367,6 +378,7 @@ export default class HGHomePage extends React.Component {
             新建单聊
           </button>
         </form>
+        <div className={styles.mobileStatus}>{this.renderStatus()}</div>
         <div className={styles.conversationList}>
           {hgConversations.map((hgConversation) => (
             <div key={hgConversation.conversationId} className={styles.conversationWrap}
@@ -488,6 +500,16 @@ export default class HGHomePage extends React.Component {
     );
   }
 
+  /** 通话面板独立于手机会话切换；来电时列表仍可接听。 */
+  renderCallPanel = () => this.hgVM && (
+    <HGIMCallPanel
+      ref={this.hgCall}
+      vm={this.hgVM}
+      deviceReady={this.state.hgSnapshot?.deviceReady || false}
+      conversationId={this.state.hgSnapshot?.activeId || ""}
+    />
+  );
+
   renderChat() {
     const hgSnapshot = this.state.hgSnapshot; // 当前窗口与成员信息由 Go 返回。
     const hgConversation = hgSnapshot?.conversations.find(
@@ -496,19 +518,15 @@ export default class HGHomePage extends React.Component {
     return (
       <section className={styles.chatMain}>
         {this.renderStatus()}
-        {this.hgVM && (
-          <HGIMCallPanel
-            ref={this.hgCall}
-            vm={this.hgVM}
-            deviceReady={hgSnapshot?.deviceReady || false}
-            conversationId={hgSnapshot?.activeId || ""}
-          />
-        )}
         {hgConversation ? (
           <>
             <header className={styles.chatHeader}>
+              <button type="button" className={styles.chatBack} onClick={this.hgShowConversations}>
+                <HGIconPage type="arrow-left" /> 会话
+              </button>
               <strong className={styles.chatHeaderName}>
-                {hgConversation.peer.name}
+                <button type="button" className={styles.peerButton} aria-haspopup="dialog"
+                  onClick={() => this.setState({ hgPeerOpen: true })}>{hgConversation.peer.name}</button>
               </strong>
               <button
                 type="button"
@@ -570,6 +588,13 @@ export default class HGHomePage extends React.Component {
               onUploadChange={this.hgUpdateUpload}
               disabled={!this.hgVM.hgAlive()}
             />
+            <HGModalPage visible={this.state.hgPeerOpen} title="会话资料" size="small"
+              onClose={() => this.setState({ hgPeerOpen: false })}>
+              <dl className={styles.peerDetails}>
+                <dt>昵称</dt><dd>{hgConversation.peer.name}</dd>
+                <dt>用户 ID</dt><dd>{hgConversation.peer.userId}</dd>
+              </dl>
+            </HGModalPage>
           </>
         ) : (
           <div className={styles.chatEmpty}>选择会话或创建单聊</div>
@@ -592,9 +617,12 @@ export default class HGHomePage extends React.Component {
         </div>
       );
     return (
-      <div className={styles.container}>
+      <div className={`${styles.container} ${this.state.hgShowChat && this.state.hgSnapshot?.activeId ? styles.showChat : ""}`}>
         {this.renderSidebar()}
-        {this.renderChat()}
+        <div className={styles.rightArea}>
+          <div className={styles.callPanel}>{this.renderCallPanel()}</div>
+          {this.renderChat()}
+        </div>
       </div>
     );
   }

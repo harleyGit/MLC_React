@@ -1,0 +1,9 @@
+.page {
+  padding-block: max(var(--hg-page-padding), var(--hg-safe-top)) max(var(--hg-page-padding), var(--hg-safe-bottom));
+  padding-inline: max(var(--hg-page-padding), var(--hg-safe-left)) max(var(--hg-page-padding), var(--hg-safe-right));
+  color: var(--hg-color-text, #1f2c4a);
+}
+
+.page h1 { font-size: clamp(1.5rem, 4vw, 2.2rem); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hg-content-gap); }
+.actions :is(button, a) { display: inline-flex; align-items: center; min-height: var(--hg-touch-target); }

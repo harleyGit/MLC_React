@@ -1,6 +1,7 @@
 .tableContainer {
   position: relative;
   width: 100%;
+  max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
   font-size: 14px;
@@ -282,6 +283,43 @@
   justify-content: flex-end;
   padding: 16px 0;
   gap: 8px;
+}
+
+.cardLabel { display: none; }
+
+@media (max-width: 767.98px) {
+  .pagination { justify-content: flex-start; flex-wrap: wrap; padding-block: 10px; }
+  .pageBtn, .sizeChanger { min-height: var(--hg-touch-target, 44px); }
+  .pageBtn { min-width: var(--hg-touch-target, 44px); }
+  .bodyWrap:focus-visible { outline: 2px solid var(--hg-color-primary); outline-offset: -2px; }
+  .mobileCard > .headerWrap { display: none; }
+  .mobileCard > .bodyWrap > * { min-width: 0 !important; }
+  .mobileCard .dataRow {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+    margin-block-end: 8px;
+    border: 1px solid #e0e9f1;
+    border-radius: 8px;
+  }
+  .mobileCard .dataRow > .cell {
+    /* 宽度由 PC 测量写入行内；卡片始终使用当前内容宽度。 */
+    min-width: 0 !important;
+    width: 100% !important;
+    flex: none !important;
+    justify-content: flex-start !important;
+    text-align: start !important;
+    min-height: 0;
+    padding: 4px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mobileCard .dataRow > .cell > * { max-width: 100%; }
+  .mobileCard .dataRow > .cell[data-mobile-hidden="true"] { display: none; }
+  .mobileCard .cell[data-mobile-primary="true"] { font-weight: 650; }
+  .mobileCard .cardLabel { display: inline; color: var(--hg-color-text-secondary, #465975); }
+  .mobileCard .rowAction { position: static; transform: none; justify-content: flex-start; }
 }
 
 .totalText {

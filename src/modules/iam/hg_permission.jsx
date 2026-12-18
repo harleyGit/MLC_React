@@ -72,7 +72,7 @@ export function HGRouteGuard({
         {hgRetainHidden && (access.status === "error"
           ? <div role="alert">权限加载失败。<button type="button" onClick={access.refresh}>重试</button></div>
           : <p role="status">正在核验权限...</p>)}
-        <div style={{ display: hgRetainHidden ? "none" : "contents" }} inert={hgRetainHidden}>
+        <div data-hg-preserved-access style={{ display: hgRetainHidden ? "none" : "contents" }} inert={hgRetainHidden}>
           {children}
         </div>
       </>;

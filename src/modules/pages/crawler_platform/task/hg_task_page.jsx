@@ -82,7 +82,7 @@ class HGTaskPage extends Component {
 
   /** 任务定义列表只展示用户要求的六组业务字段。 */
   getColumns = () => [
-    { title: "任务名称", dataIndex: "name", width: 220 },
+    { title: "任务名称", dataIndex: "name", width: 220, responsive: { priority: 1 } },
     {
       title: "数据源",
       dataIndex: "platform",
@@ -140,6 +140,7 @@ class HGTaskPage extends Component {
             columns={this.getColumns()}
             dataSource={rows}
             loading={loading}
+            mobileMode="card"
             pagination={{ ...pagination, showSizeChanger: true }}
             onChange={this.handleTableChange}
             scroll={{ x: 1020 }}

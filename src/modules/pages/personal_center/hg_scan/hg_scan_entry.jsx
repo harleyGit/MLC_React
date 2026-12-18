@@ -6,6 +6,8 @@ import HGThemeUtils from "../../../../utils/HGThemeUtils.jsx";
 import HGScanPage from "./hg_scan_page.jsx";
 import { HG_SCAN_LOCAL } from "./hg_scan_vm.js";
 import styles from "../../../../components/hg_scan/hg_scan.module.css";
+import { HGResponsiveProvider } from "../../../hg_responsive/hg_responsive.jsx";
+import "../../../hg_responsive/hg_responsive.css";
 
 /** 只读取项目已有账号标识作为本机档案命名空间，不进行验权、续签或网络请求。 */
 function hgLocalScanScope() {
@@ -49,4 +51,4 @@ class HGScanEntry extends React.Component {
 }
 
 HGThemeUtils.applyTheme();
-createRoot(document.getElementById("root")).render(<HGScanEntry />);
+createRoot(document.getElementById("root")).render(<HGResponsiveProvider><HGScanEntry /></HGResponsiveProvider>);

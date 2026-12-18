@@ -3,6 +3,7 @@ import HGIMFileCard from "../hg_im_media/hg_im_file_card.jsx";
 import { HGIMMediaCache } from "../hg_im_media/hg_im_media_cache.js";
 import HGIMMediaPreview from "../hg_im_media/hg_im_media_preview.jsx";
 import { HGRingSpinner } from "../hg_loading_animations/hg_loading_animations.jsx";
+import HGModalPage from "../hg_modal/hg_modal_page";
 import HGUserProfileStorage from "../../modules/storage/hg_user_profile_storage";
 import { hgIMOwner } from "../../modules/storage/hg_im_session";
 import { hgFormatMessageTime, hgMessageDividerAt } from "./hg_im_message_time.js";
@@ -119,6 +120,9 @@ class HGIMVisibleMedia extends React.Component {
 class HGIMMessageCell extends React.Component {
   hgNode = React.createRef(); // 当前消息的 DOM 节点，退出虚拟窗口后释放。
   hgObserver = null; // 行高度测量器，消息退出虚拟窗口时断开。
+  hgTextAction = React.createRef(); // 键盘和长按打开操作后使用同一焦点返回位置。
+  hgPress = null; // 触屏长按计时及起点；发生滚动就取消。
+  state = { hgTextOpen: false, hgCopyError: false }; // 仅在当前消息可见时展示，不持久化正文。
 
   componentDidMount() {
     if (!globalThis.ResizeObserver) return;
@@ -141,6 +145,58 @@ class HGIMMessageCell extends React.Component {
 
   componentWillUnmount() {
     this.hgObserver?.disconnect();
+    this.hgCancelPress();
+  }
+
+  /** 文本没有单条撤回接口；仅展示复制，附件撤销仍由服务端授权。 */
+  hgOpenText = (event) => {
+    event?.preventDefault();
+    this.hgCancelPress();
+    this.setState({ hgTextOpen: true, hgCopyError: false });
+  };
+
+  hgStartPress = (event) => {
+    if (event.pointerType !== "touch" || event.button !== 0) return;
+    this.hgCancelPress();
+    this.hgPress = { x: event.clientX, y: event.clientY, timer: setTimeout(this.hgOpenText, 550) };
+  };
+
+  hgMovePress = (event) => {
+    const press = this.hgPress;
+    if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 8) this.hgCancelPress();
+  };
+
+  hgCancelPress = () => {
+    if (this.hgPress) clearTimeout(this.hgPress.timer);
+    this.hgPress = null;
+  };
+
+  /** 系统剪贴板被拒绝时保留可手动选择的文字。 */
+  hgCopyText = async () => {
+    try {
+      await navigator.clipboard.writeText(this.props.message.content.text);
+      if (this.hgNode.current) this.setState({ hgTextOpen: false });
+    } catch {
+      if (this.hgNode.current) this.setState({ hgCopyError: true });
+    }
+  };
+
+  renderText(text) {
+    const { hgTextOpen, hgCopyError } = this.state;
+    return <>
+      <span className={styles.messageText} onContextMenu={this.hgOpenText}
+        onPointerDown={this.hgStartPress} onPointerMove={this.hgMovePress}
+        onPointerUp={this.hgCancelPress} onPointerCancel={this.hgCancelPress} onPointerLeave={this.hgCancelPress}>{text}</span>
+      <button type="button" className={styles.textActions} ref={this.hgTextAction}
+        aria-label="文本消息操作" aria-haspopup="dialog" onClick={this.hgOpenText}>⋯</button>
+      <HGModalPage visible={hgTextOpen} title="文本消息操作" maskClosable={false}
+        onClose={() => this.setState({ hgTextOpen: false })}
+        returnFocus={this.hgTextAction.current}>
+        {hgCopyError && <p role="status">无法使用剪贴板，可选择下方文字手动复制。</p>}
+        <p className={styles.copyPreview}>{text}</p>
+        <button type="button" className={styles.copyAction} onClick={this.hgCopyText}>复制消息</button>
+      </HGModalPage>
+    </>;
   }
 
   /** 气泡形态跟随消息类型：文本常规，媒体无内边距，文件为白底卡片。 */
@@ -171,7 +227,7 @@ class HGIMMessageCell extends React.Component {
           <div className={styles.messageBody}>
             <div className={`${styles.bubble} ${this.hgBubbleClass(hgKind)}`}>
             {hgKind === "text" ? (
-              <span>{hgMessage.content.text}</span>
+              this.renderText(hgMessage.content.text)
             ) : (
               <div>
                 {["image", "video"].includes(hgKind) ? (
@@ -244,6 +300,8 @@ export default class HGIMMessageList extends React.Component {
   hgTouchStart = null; // 手指起点纵坐标；null 表示没有顶端下拉手势。
   hgTouchEndStart = null; // 底端上拉手势起点；null 表示未在底端触摸。
   hgPinToBottom = true; // 首次测量前保持最新消息在底部；用户上滑后关闭。
+  hgHidden = true; // 手机列表页可能在首次读取历史时隐藏消息面板。
+  hgVisibleScrollTop = 0; // 仅保留有布局时的滚动位置，隐藏面板读到的 0 不覆盖它。
   hgClock = null; // 每分钟刷新本地日期/时区；卸载后清理。
   hgTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone; // 设备时区变更时清空旧行高。
   state = {
@@ -261,7 +319,7 @@ export default class HGIMMessageList extends React.Component {
       ? new ResizeObserver(() => this.hgUpdateViewport())
       : null;
     this.hgResize?.observe(hgNode);
-    window.addEventListener("resize", this.hgUpdateViewport);
+    if (!this.hgResize) window.addEventListener("resize", this.hgUpdateViewport);
     document.addEventListener("visibilitychange", this.hgRefreshTime);
     window.addEventListener("focus", this.hgRefreshTime);
     this.hgClock = window.setInterval(this.hgRefreshTime, 60 * 1000);
@@ -290,7 +348,7 @@ export default class HGIMMessageList extends React.Component {
   componentWillUnmount() {
     this.hgMounted = false;
     this.hgResize?.disconnect();
-    window.removeEventListener("resize", this.hgUpdateViewport);
+    if (!this.hgResize) window.removeEventListener("resize", this.hgUpdateViewport);
     document.removeEventListener("visibilitychange", this.hgRefreshTime);
     window.removeEventListener("focus", this.hgRefreshTime);
     window.clearInterval(this.hgClock);
@@ -337,8 +395,22 @@ export default class HGIMMessageList extends React.Component {
   }
 
   hgUpdateViewport = () => {
-    if (this.hgMounted && this.hgList.current)
-      this.setState({ hgViewport: this.hgList.current.clientHeight || 500 });
+    const node = this.hgList.current;
+    if (!this.hgMounted || !node) return;
+    const height = node.clientHeight;
+    if (!height) {
+      this.hgHidden = true;
+      return;
+    }
+    if (height !== this.state.hgViewport) this.setState({ hgViewport: height });
+    if (this.hgHidden) {
+      this.hgHidden = false;
+      if (this.hgPinToBottom) this.hgScrollToBottom();
+      else {
+        node.scrollTop = this.hgVisibleScrollTop;
+        this.hgScheduleScroll();
+      }
+    }
   };
 
   /** 午夜、设备时钟或时区变化只重算展示；时区变更会使分隔线行高失效。 */
@@ -356,8 +428,8 @@ export default class HGIMMessageList extends React.Component {
     if (this.hgFrame) return;
     this.hgFrame = requestAnimationFrame(() => {
       this.hgFrame = 0;
-      if (this.hgMounted && this.hgList.current)
-        this.setState({ hgTop: this.hgList.current.scrollTop });
+      const node = this.hgList.current;
+      if (this.hgMounted && node?.clientHeight) this.setState({ hgTop: node.scrollTop });
     });
   };
 
@@ -370,13 +442,12 @@ export default class HGIMMessageList extends React.Component {
   }
 
   hgOnScroll = () => {
-    this.hgScheduleScroll();
     const hgNode = this.hgList.current; // 边界判定使用真实滚动位置，不依赖尚未提交的 state。
-    if (hgNode)
-      this.hgPinToBottom =
-        hgNode.scrollHeight - hgNode.scrollTop - hgNode.clientHeight < 80;
+    if (!hgNode?.clientHeight) return;
+    this.hgScheduleScroll();
+    this.hgVisibleScrollTop = hgNode.scrollTop;
+    this.hgPinToBottom = hgNode.scrollHeight - hgNode.scrollTop - hgNode.clientHeight < 80;
     if (
-      !hgNode ||
       this.hgRequest ||
       this.props.loading ||
       !this.props.messages.length

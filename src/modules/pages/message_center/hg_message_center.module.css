@@ -726,6 +726,7 @@
 }
 
 /* ============ 响应式 ============ */
+.chatBack { display: none; }
 @media (max-width: 1120px) {
   .imPanel { grid-template-columns: 248px minmax(0, 1fr); }
   .chatWindow { height: 560px; }
@@ -747,12 +748,30 @@
   .pageHeader { flex-direction: column; align-items: stretch; }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767.98px) {
   .pageTitle { font-size: 20px; }
   .noticeItem { grid-template-columns: auto minmax(0, 1fr); }
   .itemActions { grid-column: 2; opacity: 1; }
   .bubble { max-width: 88%; }
-  .chatWindow { height: 520px; }
+  .sideNav {
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .navBrand { display: none; }
+  .navItem { flex-shrink: 0; width: auto; min-height: var(--hg-touch-target); }
+  .conversationList { display: block; max-height: none; }
+  .conversationItem { min-width: 0; }
+  .imPanel .chatWindow, .imPanel .chatEmpty, .showChat .conversationPanel { display: none; }
+  .showChat .chatWindow {
+    display: flex;
+    height: clamp(260px, calc(var(--hg-visual-height, var(--hg-page-height)) - 24px), 620px);
+  }
+  .chatHeader { flex-wrap: wrap; }
+  .chatBack { display: inline-flex; align-items: center; min-height: var(--hg-touch-target); }
+  .composerFooter, .itemActions { flex-wrap: wrap; }
 }
 
 @media (hover: none) {

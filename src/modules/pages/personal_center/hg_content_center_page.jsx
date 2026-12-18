@@ -8,9 +8,13 @@
  */
 import React from "react";
 import HGMenuPage from "../../../components/hg_menu/hg_menu_page";
+import HGModalPage from "../../../components/hg_modal/hg_modal_page";
 import HGMenuBreadcrumb from "../../../components/hg_breadcrumb/hg_menu_breadcrumb";
 import { hgBuildSubMenuUrl, hgReadSubMenuKey } from "../../../components/hg_navigation/hg_sub_nav";
 import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path";
+import { PAGE } from "../../../components/hg_navigation/hg_page_registry";
+import { useMediaQuery } from "../../hg_responsive/hg_responsive_hooks";
+import HGVideoUploadPage from "../hg_video_upload/hg_video_upload_page";
 import HGCourseManagementPage from "./course_management/hg_course_management_page";
 import HGCourseDirectoryPage from "./course_directory/hg_course_directory_page";
 import HGCourseLessonPage from "./course_lesson/hg_course_lesson_page";
@@ -19,7 +23,6 @@ import HGContentCenterVM, { MENU_KEY } from "./hg_content_center_vm";
 import styles from "./hg_content_center.module.css";
 import iconUpload from "../../../assets/icons/icon_upload.svg";
 import iconCourse from "../../../assets/icons/icon_course.svg";
-import iconFileUpload from "../../../assets/icons/icon_file_upload.svg";
 import iconDirectory from "../../../assets/icons/icon_directory.svg";
 import iconLesson from "../../../assets/icons/icon_lesson.svg";
 import iconOrder from "../../../assets/icons/icon_order.svg";
@@ -50,6 +53,22 @@ const MENU_ITEMS = [
   },
 ];
 
+/** 内容中心的菜单状态由页面保留；这里只选择侧栏或抽屉。 */
+function HGContentNavigation({ menu, open, onOpen, onClose }) {
+  const isDesktop = useMediaQuery("desktop"); // 只监听侧栏切换边界。
+  if (isDesktop) return <nav className={styles.sider} aria-label="内容中心栏目">
+    <div className={styles.siderTitle}>内容中心</div>
+    {menu}
+  </nav>;
+  return (
+    <div>
+      <button type="button" className={styles.mobileMenuButton} aria-haspopup="dialog"
+        aria-expanded={open} onClick={onOpen}>内容中心栏目</button>
+      <HGModalPage visible={open} title="内容中心" desktopMode="drawer" onClose={onClose}>{menu}</HGModalPage>
+    </div>
+  );
+}
+
 /**
  * 内容中心页面组件。
  * 职责：展示左侧菜单（投稿功能、课程管理）和右侧内容区。
@@ -63,6 +82,7 @@ class HGContentCenterPage extends React.Component {
       uploads: [],
       courses: [],
       loading: false,
+      hgNavigationOpen: false, // 手机和平板默认收起内容中心菜单。
     };
   }
 
@@ -99,6 +119,7 @@ class HGContentCenterPage extends React.Component {
    * @param {{key: string}} e 菜单点击事件对象。
    */
   handleMenuClick = (e) => {
+    this.hgCloseNavigation();
     if (e.key === this.getActiveMenu()) return;
     this.props.navigate(hgBuildSubMenuUrl(ROUTE_PATH.PERSONAL_CENTER, e.key));
   };
@@ -117,27 +138,18 @@ class HGContentCenterPage extends React.Component {
     this.setState({ openKeys: keys });
   };
 
-  /**
-   * 渲染左侧菜单。
-   * @returns {React.ReactNode} 菜单节点。
-   */
+  hgCloseNavigation = () => {
+    if (this.state.hgNavigationOpen) this.setState({ hgNavigationOpen: false });
+  };
+
+  /** 保留同一组选中和展开状态，根据可用宽度改变容器。 */
   renderSider = () => {
     const activeMenu = this.getActiveMenu(); // 当前历史项中的菜单。
     const { openKeys } = this.state; // 用户展开的分组，与导航选中态分开管理。
-    return (
-      <div className={styles.sider}>
-        <div className={styles.siderTitle}>内容中心</div>
-        <HGMenuPage
-          mode="inline"
-          theme="light"
-          selectedKeys={[activeMenu]}
-          openKeys={openKeys}
-          onClick={this.handleMenuClick}
-          onOpenChange={this.handleOpenChange}
-          items={MENU_ITEMS}
-        />
-      </div>
-    );
+    const menu = <HGMenuPage mode="inline" theme="light" selectedKeys={[activeMenu]} openKeys={openKeys}
+      onClick={this.handleMenuClick} onOpenChange={this.handleOpenChange} items={MENU_ITEMS} />;
+    return <HGContentNavigation menu={menu} open={this.state.hgNavigationOpen}
+      onOpen={() => this.setState({ hgNavigationOpen: true })} onClose={this.hgCloseNavigation} />;
   };
 
   /**
@@ -161,13 +173,7 @@ class HGContentCenterPage extends React.Component {
     const { uploads } = this.state;
     return (
       <div className={styles.uploadSection}>
-        <div className={styles.uploadArea}>
-          <div className={styles.uploadIcon}>
-            <img src={iconFileUpload} alt="上传" width="48" height="48" />
-          </div>
-          <div className={styles.uploadText}>点击或拖拽文件到此处上传</div>
-          <div className={styles.uploadHint}>支持 MP4、AVI、MOV 格式，最大 2GB</div>
-        </div>
+        <HGVideoUploadPage onVideoSelected={this.hgOpenVideoEditor} />
         <div className={styles.uploadList}>
           {uploads.map((item) => (
             <div key={item.id} className={styles.uploadItem}>
@@ -187,6 +193,12 @@ class HGContentCenterPage extends React.Component {
       </div>
     );
   };
+
+  /** 文件仍经原生选择器与校验后交给现有投稿编辑路由，不在菜单视图内发起上传。 */
+  hgOpenVideoEditor = (files) => this.props.pageNavigator.open({
+    page: PAGE.VIDEO_UPLOAD_EDIT,
+    state: { uploadVideos: files },
+  });
 
   /**
    * 渲染课程管理内容区。

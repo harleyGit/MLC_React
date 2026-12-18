@@ -1,15 +1,17 @@
 /* ===== 弹窗组件样式 ===== */
 .overlay {
   position: fixed;
-  top: 0;
+  top: var(--hg-visual-top, 0px);
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--hg-keyboard-inset, 0px);
   background: rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  padding: max(12px, var(--hg-safe-top, 0px)) max(12px, var(--hg-safe-right, 0px))
+    max(12px, var(--hg-safe-bottom, 0px)) max(12px, var(--hg-safe-left, 0px));
+  z-index: var(--hg-overlay-level, 1000);
   animation: fadeIn 0.2s ease;
 }
 
@@ -17,8 +19,10 @@
   background: #fff;
   border-radius: 8px;
   padding: 0;
-  max-width: 90vw;
-  max-height: 80vh;
+  min-width: 0;
+  max-width: min(90vw, 100%);
+  max-height: min(80vh, 100%);
+  max-height: min(80dvh, 100%);
   display: flex;
   flex-direction: column;
   animation: slideIn 0.2s ease;
@@ -26,7 +30,7 @@
 
 /* ===== 尺寸 ===== */
 .sizeSmall {
-  width: 400px;
+  width: var(--hg-dialog-width, 400px);
 }
 
 .sizeDefault {
@@ -89,11 +93,14 @@
   padding: 24px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
 }
 
 /* ===== 底部 ===== */
 .footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
@@ -162,4 +169,40 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+@media (min-width: 768px) {
+  .overlay[data-desktop-mode="drawer"] { justify-content: flex-end; }
+  .overlay[data-desktop-mode="drawer"] .content {
+    height: 100%;
+    max-height: 100%;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .overlay[data-mobile-mode="bottom-sheet"],
+  .overlay[data-mobile-mode="fullscreen"] {
+    align-items: flex-end;
+    padding-inline: 0;
+    padding-bottom: 0;
+  }
+
+  .overlay[data-mobile-mode="bottom-sheet"] .content,
+  .overlay[data-mobile-mode="fullscreen"] .content {
+    width: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 16px 16px 0 0;
+    padding-inline: var(--hg-safe-left, 0px) var(--hg-safe-right, 0px);
+    padding-bottom: var(--hg-safe-bottom, 0px);
+  }
+
+  .overlay[data-mobile-mode="fullscreen"] .content { height: 100%; }
+  .header, .body, .footer { padding: var(--hg-page-padding, 12px); }
+  .closeBtn, .btn { min-height: 44px; }
+  .closeBtn { min-width: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay, .content { animation: none; }
 }

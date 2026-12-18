@@ -233,6 +233,7 @@ class VirtualSectionFooter extends React.PureComponent {
  * @property {Function} [onSelect] 默认 undefined 不响应行选择；传入后点击非交互内容可选中行。
  * @property {React.ReactNode} [rowAction] 默认 undefined 不渲染行尾操作。
  * @property {boolean} [reserveRowAction=false] 默认不预留行尾区域；父表格有操作列时统一开启。
+ * @property {boolean} [hgMobileCard=false] 自然行高的非分组表可在手机端用同一行显示字段标签。
  * @property {ReturnType<HGReorder["hgBind"]>} [hgReorder] 当前行的拖动把手和落点事件；不可移动时为空。
  */
 /** @extends {React.PureComponent<HGTableRowProps>} */
@@ -242,6 +243,7 @@ class VirtualRow extends React.PureComponent {
     // reserveRowAction 即使叶子行没有按钮，也保持与表头相同的末列宽度。
     const { columns, record, rowIndex, stripeIndex = rowIndex, autoRowHeight, hgContentColumnWidths, selected, onSelect, rowAction, reserveRowAction } = this.props;
     const { hgReorder } = this.props; // 只有本行参与排序时才会绑定拖放事件。
+    const { hgMobileCard } = this.props;
     if (!record) return <div className={styles.row} />;
 
     return (
@@ -265,13 +267,17 @@ class VirtualRow extends React.PureComponent {
               )
             : col.render ? col.render(value, record, rowIndex) : value;
           const hgAutoWidth = hgContentColumnWidths !== undefined && !col.width; // 无固定宽度时，该单元格才参与测量。
+          const hgMobileLabel = hgMobileCard ? col.responsive?.mobileLabel ?? col.title : null;
           return (
             <div
               key={col.key || col.dataIndex || col.title}
               // autoHeightCell 负责取消省略号和单行限制，让长字段按列宽换行完整展示。
               className={`${styles.cell} ${autoRowHeight ? styles.autoHeightCell : ""} ${hgAutoWidth ? styles.autoWidthCell : ""}`}
               style={getColumnStyle(col, false, hgAutoWidth ? hgContentColumnWidths[hgIndex] ?? 0 : undefined)}
+              data-mobile-hidden={hgMobileCard && col.responsive?.mobileVisible === false ? "true" : undefined}
+              data-mobile-primary={hgMobileCard && col.responsive?.priority === 1 ? "true" : undefined}
             >
+              {typeof hgMobileLabel === "string" && hgMobileLabel && <span className={styles.cardLabel}>{hgMobileLabel}</span>}
               {rendered}
             </div>
           );
@@ -375,6 +381,8 @@ class HGTablePage extends React.Component {
     empty: undefined,
     /** 根容器附加样式类，默认空字符串，仅保留组件样式。 */
     className: "",
+    /** 默认列方向局部滚动；card 适用于自然行高的有界分页数据。 @type {"scroll"|"card"} */
+    mobileMode: "scroll",
   };
 
   hgReorder = null; // 排序开启时创建；落点不能跨表或分组。
@@ -559,6 +567,10 @@ class HGTablePage extends React.Component {
 
   /** 显式滚动高度优先；其余场景默认由父级区域决定表体大小。 */
   hgFillsParent = () => Boolean(this.props.fillHeight && this.props.height == null && !this.props.scroll?.y);
+
+  /** 分组、虚拟表体、拖放与固定行高依赖二维表格坐标，继续局部滚动。 */
+  hgSupportsMobileCard = () => this.props.mobileMode === "card" && this.props.autoRowHeight !== false &&
+    !this.isSectionMode() && !this.props.reorder?.onMove && !this.hgUsesMeasuredRows();
 
   /** 默认填充或显式整体高度都由容器向表体分配剩余空间；scroll.y 仍单独约束表体。 */
   hgUsesContainerHeight = () => Boolean(this.props.height != null || this.hgFillsParent());
@@ -1477,6 +1489,9 @@ class HGTablePage extends React.Component {
           className={`${styles.bodyWrap} ${styles.autoHeightBodyWrap}`}
           style={hgBodyStyle}
           ref={this.scrollRef}
+          tabIndex={0}
+          role="region"
+          aria-label="表格数据"
           onScroll={this.handleAutoRowHeightScroll}
           {...this.hgBodyDragProps()}
         >
@@ -1513,6 +1528,7 @@ class HGTablePage extends React.Component {
               rowAction={renderRowAction?.(record, rowIndex)}
               reserveRowAction={Boolean(renderRowAction)}
               hgReorder={this.hgBindReorder(dataSource, rowIndex)}
+              hgMobileCard={this.hgSupportsMobileCard()}
             />
           ))}
         </div>
@@ -1528,7 +1544,7 @@ class HGTablePage extends React.Component {
     const fillHeight = this.hgFillsParent(); // 显式 scroll.y 时保持固定视口，不拉伸外层。
     const usesContainerHeight = this.hgUsesContainerHeight(); // 显式整体高度也让表体占满扣除表头、分页后的剩余区域。
     const useSections = this.isSectionMode();
-    const tableClassName = `${styles.tableContainer} ${usesContainerHeight ? styles.boundedHeightContainer : ""} ${fillHeight ? styles.fillContainer : ""} ${height != null ? styles.explicitHeightContainer : ""} ${autoRowHeight ? styles.autoHeightTableContainer : ""} ${rowHover ? styles.hoverRows : ""} ${className}`;
+    const tableClassName = `${styles.tableContainer} ${usesContainerHeight ? styles.boundedHeightContainer : ""} ${fillHeight ? styles.fillContainer : ""} ${height != null ? styles.explicitHeightContainer : ""} ${autoRowHeight ? styles.autoHeightTableContainer : ""} ${rowHover ? styles.hoverRows : ""} ${this.hgSupportsMobileCard() ? styles.mobileCard : ""} ${className}`;
     const tableStyle = width == null && height == null ? undefined : {
       ...(width == null ? {} : { width }),
       ...(height == null ? {} : { height }),

@@ -44,7 +44,7 @@
 /* ===== 视频网格 ===== */
 .videoGrid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(var(--hg-video-columns, 4), minmax(0, 1fr));
   gap: 20px;
   padding: 0 4px;
 }
@@ -285,20 +285,15 @@
 }
 
 /* ===== 响应式 ===== */
-@media (max-width: 1200px) {
+@media not all and (min-width: 1024px) {
   .videoGrid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(min(3, var(--hg-video-columns, 4)), minmax(0, 1fr));
   }
 }
 
-@media (max-width: 900px) {
+@media not all and (min-width: 768px) {
   .videoGrid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 600px) {
-  .videoGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(min(2, var(--hg-video-columns, 4)), minmax(0, 1fr));
+    gap: var(--hg-content-gap, 12px);
   }
 }
