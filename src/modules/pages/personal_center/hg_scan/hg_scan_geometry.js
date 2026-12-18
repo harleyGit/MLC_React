@@ -74,9 +74,39 @@ export function hgScanDimensions(page) {
   return rotation % 180 ? [h, w] : [w, h];
 }
 
+/** 视觉预算只限制最大边和像素面积，保持裁切比例。 */
+export function hgScanRenderSize(page, maxEdge, maxPixels) {
+  const [targetWidth, targetHeight] = hgScanDimensions(page);
+  const fit = Math.min(1, maxEdge / Math.max(targetWidth, targetHeight), Math.sqrt(maxPixels / (targetWidth * targetHeight)));
+  return [Math.max(2, Math.round(targetWidth * fit)), Math.max(2, Math.round(targetHeight * fit))];
+}
+
+/** WASM 不可用时保留手动四角，以基础逆投影作像素采样，不将产物标为 OpenCV。 */
+export function hgBasicScanWarp(source, output, page) {
+  const [a, b, c, d, e, f, g, h] = hgProjectQuad(page.corners);
+  const clockwise = page.rotation === 90, halfTurn = page.rotation === 180, counterclockwise = page.rotation === 270;
+  const lastX = source.width - 1, lastY = source.height - 1;
+  for (let y = 0, i = 0; y < output.height; y++) {
+    const row = y / (output.height - 1);
+    for (let x = 0; x < output.width; x++, i += 4) {
+      const col = x / (output.width - 1);
+      const u = clockwise ? row : counterclockwise ? 1 - row : halfTurn ? 1 - col : col;
+      const v = clockwise ? 1 - col : counterclockwise ? col : halfTurn ? 1 - row : row;
+      const w = g * u + h * v + 1;
+      const sx = Math.round(hgUnit((a * u + b * v + c) / w) * lastX);
+      const sy = Math.round(hgUnit((d * u + e * v + f) / w) * lastY);
+      const start = (sy * source.width + sx) * 4;
+      output.data[i] = source.data[start];
+      output.data[i + 1] = source.data[start + 1];
+      output.data[i + 2] = source.data[start + 2];
+      output.data[i + 3] = source.data[start + 3];
+    }
+  }
+}
+
 /** 标准纸型短边和长边，单位 mm；source 与 custom 由页数据决定。 */
 export const HG_SCAN_PAPER_MM = Object.freeze({
-  A4: [210, 297], A3: [297, 420], B5: [176, 250], "JIS B5": [182, 257], Letter: [215.9, 279.4],
+  A4: [210, 297], A3: [297, 420], A5: [148, 210], B5: [176, 250], "JIS B5": [182, 257], Letter: [215.9, 279.4],
 });
 
 /** 返回 PDF 页面点数。原比例采用估算 200 ppi，自定义纸型按用户给定方向。 */
@@ -85,4 +115,12 @@ export function hgPaperPoints(paper, width, height, custom) {
   if (paper === "custom") return custom.map((mm) => mm * 72 / 25.4);
   const size = HG_SCAN_PAPER_MM[paper] ?? HG_SCAN_PAPER_MM.A4; // 缺省纸型为 A4，由图像比例决定横竖。
   return (width > height ? [...size].reverse() : size).map((mm) => mm * 72 / 25.4);
+}
+
+/** 纸面像素上限等比裁定，光学有效像素不足时不放大；原比例不受纸型 PPI 上限约束。 */
+export function hgScanPaperEdge(page, ppi) {
+  const [width, height] = hgScanDimensions(page);
+  if (page.paper === "source") return Math.max(width, height);
+  const [pw, ph] = hgPaperPoints(page.paper, width, height, page.customPaper);
+  return Math.max(2, Math.max(width, height) * Math.min(1, pw * ppi / 72 / width, ph * ppi / 72 / height));
 }

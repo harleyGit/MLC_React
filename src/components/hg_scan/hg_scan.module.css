@@ -122,6 +122,9 @@
 .outputs { min-width: 0; display: grid; gap: 1rem; }
 .strip { display: grid; grid-template-columns: minmax(0, 1fr); max-height: 65vh; overflow: auto; gap: 0.5rem; margin-block: 0.5rem; padding: 0.25rem; }
 .strip button { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; text-align: left; gap: 0.3rem; }
+.pageTile { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.2rem; }
+.pageTile label { min-width: 36px; min-height: 44px; display: grid; place-items: center; }
+.pageTile input { width: 1rem; height: 1rem; }
 .thumb { grid-row: span 2; display: grid; place-items: center; min-width: 2.6rem; height: 3.4rem; background: var(--scan-soft); overflow: hidden; border-radius: 0.2rem; }
 .thumb img { height: 100%; width: 2.6rem; object-fit: contain; }
 .pageName { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--scan-muted); font-size: 0.82rem; }
@@ -141,6 +144,13 @@
 .cropViewport { overflow: auto; max-height: 68vh; padding: 28px; background: var(--scan-bg); border-radius: 0.5rem; }
 .cropBox { position: relative; margin-inline: auto; }
 .cropBox img { display: block; width: 100%; height: auto; user-select: none; }
+.compareLayer, .compareMarker { position: absolute; inset: 0; pointer-events: none; }
+.compareLayer img { width: 100%; height: 100%; object-fit: fill; }
+.compareMarker { right: auto; width: 3px; background: var(--scan-focus); box-shadow: 0 0 0 1px var(--scan-bg); }
+.split { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.split input { flex: 1; min-width: 2rem; }
+.filters { display: flex; gap: 0.45rem; overflow-x: auto; padding: 0.3rem; margin-bottom: 0.5rem; }
+.filters button { flex: 0 0 auto; }
 .cropEdges, .viewfinder svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .cropEdges polygon, .viewfinder polygon { fill: #429aff22; stroke: #50a6ff; stroke-width: 3; }
 .cropEdges line { stroke: transparent; stroke-width: 44; pointer-events: stroke; touch-action: none; cursor: grab; }
@@ -153,7 +163,7 @@
   border-radius: 100%; color: white; background: #18477f; box-shadow: 0 0 0 1px #102039;
 }
 .loupe {
-  z-index: 1; position: absolute; top: 0.4rem; right: 0.4rem; pointer-events: none;
+  z-index: 1; position: absolute; top: 0.4rem; pointer-events: none;
   width: 124px; height: 124px; display: grid; place-items: center;
   border: 2px solid #50a6ff; border-radius: 50%; background-repeat: no-repeat;
   color: white; text-shadow: 0 0 4px black;
@@ -165,7 +175,7 @@
   .workspace { grid-template-columns: minmax(0, 1fr) minmax(16rem, 21rem); }
   .pages { grid-column: 1 / -1; }
   .strip { display: flex; gap: 0.45rem; max-height: none; }
-  .strip button { flex: 0 0 9rem; }
+  .pageTile { flex: 0 0 10.5rem; }
 }
 
 @media (max-width: 44rem) {

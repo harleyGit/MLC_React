@@ -88,15 +88,14 @@ export function hgListScanDrafts(db, scope) {
 /** 同一快照读参数与原件；缺少原件时不默默跳过页面。 */
 export function hgReadScanDraft(db, scope, id) {
   return hgDraftTransaction(db, ["documents", "sources"], "readonly", async (tx) => {
-    const [record, rows] = await Promise.all([
-      hgIDBResult(tx.objectStore("documents").get([scope, id])),
-      hgIDBResult(tx.objectStore("sources").index("document").getAll(IDBKeyRange.only([scope, id]))),
-    ]);
+    const record = await hgIDBResult(tx.objectStore("documents").get([scope, id]));
     if (!record) throw new Error("草稿已在其他标签页移除。");
+    const store = tx.objectStore("sources");
+    // Safari 17.4 重开时索引 getAll 可能返回零字节 File；同一事务按原件主键读取可取到完整字节。
+    const rows = await Promise.all([...hgScanSourceKeys(record.history)].map((pageId) =>
+      hgIDBResult(store.get([scope, id, pageId]))));
+    if (rows.some((row) => !row?.blob?.size)) throw new Error("草稿存在缺失的原件，无法恢复。");
     const sources = new Map(rows.map((row) => [row.pageId, { blob: row.blob, thumbnail: row.thumbnail }]));
-    for (const pageId of hgScanSourceKeys(record.history)) {
-      if (!sources.get(pageId)?.blob?.size) throw new Error("草稿存在缺失的原件，无法恢复。");
-    }
     return { record, sources };
   });
 }

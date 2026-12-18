@@ -1,7 +1,40 @@
-import { hgFullQuad, hgScanDimensions, hgUnit } from "./hg_scan_geometry.js";
+import { hgBasicScanWarp, hgCheckQuad, hgFullQuad, hgScanRenderSize, hgUnit } from "./hg_scan_geometry.js";
 import { HG_SCAN_INPUT_PIXELS, hgCheckScanImageSize, hgProbeScanInput } from "./hg_scan_image.js";
 import { hgAssemblePDF, hgPrepareScanFile } from "./hg_scan_output.js";
-import { hgDetectScanCV, hgWarpScanCV } from "./hg_scan_opencv.js";
+import { hgDetectScanCV, hgOpenScanCV, hgWarpScanCV } from "./hg_scan_opencv.js";
+import { hgEnhanceScanCV, hgFlattenScanPixels } from "./hg_scan_enhance.js";
+import { HG_SCAN_CV_BUILD, HG_SCAN_CV_RECIPE, hgScanRecipe } from "./hg_scan_recipes.js";
+
+let hgCV; // undefined：尚未检测；null：当前 Worker 仅能进行基础处理。
+let hgCVStart; // 每个 Worker 共享一次像素自检，重试由宿主新建 Worker。
+
+/** 限定 WASM 初始化等待；只有真实像素自检通过才将引擎标为就绪。 */
+async function hgStartCV() {
+  if (!hgCVStart) {
+    let timer;
+    hgCVStart = Promise.race([
+      hgOpenScanCV(), // 保持 {cv}，Emscripten 模块不能直接作为 Promise 的值。
+      new Promise((resolve) => { timer = setTimeout(() => resolve(null), 15_000); }),
+    ]).catch(() => null).finally(() => clearTimeout(timer));
+  }
+  const opened = await hgCVStart;
+  hgCV = opened?.cv ?? null;
+  return opened;
+}
+
+/** 只接受合法 8 位 RGBA 缓冲；实时帧通过 transfer list 交给 Worker。 */
+function hgGuide({ width, height, pixels }) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || Math.min(width, height) < 2 ||
+      Math.max(width, height) > 800 || !(pixels instanceof ArrayBuffer) || pixels.byteLength !== width * height * 4) {
+    throw new Error("取景帧尺寸无效。");
+  }
+  return hgDetect(new ImageData(new Uint8ClampedArray(pixels), width, height));
+}
+
+async function hgDetect(sample) {
+  const cv = (await hgStartCV())?.cv;
+  return cv ? hgDetectScanCV(cv, sample) : { corners: null, issue: "engine", stable: false };
+}
 
 /** 创建只在 Worker 内短期持有的 sRGB 像素画布。 */
 function hgCanvas(width, height) {
@@ -41,42 +74,28 @@ function hgDrawSample(bitmap, edge) {
   return [canvas, ctx];
 }
 
-/** 低分辨率静态检测与缩略图；照片模式由调用方保留全幅。 */
-async function hgInspectImage(source) {
+/** 静态原件按方向重检至长边 1400 px；单独重新识别不重复编码缩略图。 */
+async function hgInspectImage(source, detectOnly = false) {
   const info = await hgProbeScanInput(source);
   if (info.mime === "application/pdf" || (!info.supportedLocal && !info.needsDecoder)) return { info };
   const bitmap = await hgDecode(source, info);
   try {
     const width = bitmap.width;
     const height = bitmap.height;
-    const [sample, ctx] = hgDrawSample(bitmap, 640);
+    const [sample, ctx] = hgDrawSample(bitmap, 1400);
     let detection;
     try {
-      detection = await hgDetectScanCV(ctx.getImageData(0, 0, sample.width, sample.height));
+      detection = await hgDetect(ctx.getImageData(0, 0, sample.width, sample.height));
     } finally {
       sample.width = sample.height = 0;
     }
+    if (detectOnly) return detection;
     const [thumb] = hgDrawSample(bitmap, 144);
     try {
       return { info: { ...info, width, height, supportedLocal: true, requiresPack: null, reason: "" },
         detection, thumbnail: await thumb.convertToBlob({ type: "image/png" }) };
     } finally {
       thumb.width = thumb.height = 0;
-    }
-  } finally {
-    bitmap.close();
-  }
-}
-
-/** 取景图已在相机组件缩小；结果只供建议，静态照片仍独立检测。 */
-async function hgGuide(source) {
-  const bitmap = await createImageBitmap(source);
-  try {
-    const [sample, ctx] = hgDrawSample(bitmap, 640);
-    try {
-      return await hgDetectScanCV(ctx.getImageData(0, 0, sample.width, sample.height));
-    } finally {
-      sample.width = sample.height = 0;
     }
   } finally {
     bitmap.close();
@@ -107,8 +126,8 @@ function hgPaperField({ data, width, height }) {
   return fields;
 }
 
-/** 模式直接作用在本次从原件重采样的像素，不叠加此前预览或滤镜结果。 */
-function hgApplyRecipe(pixels, { mode, strength }, flatten) {
+/** scan-web-v2 旧草稿继续使用原滤镜；参数及像素语义不隐式迁移。 */
+function hgApplyLegacyRecipe(pixels, { mode, strength }, flatten) {
   if ((mode === "original" || (mode === "photo" && !strength)) && !flatten) return false;
   const { data, width, height } = pixels;
   const paper = mode === "document" || mode === "exam" || mode === "gray" || mode === "bw";
@@ -160,40 +179,59 @@ function hgApplyRecipe(pixels, { mode, strength }, flatten) {
 }
 
 /** 从不可变原件生成预览或导出字节，画布和位图只存活于单次任务。 */
-async function hgRenderImage({ source, page, type = "image/png", quality = 0.94, maxEdge, preview, detail }) {
+async function hgRenderImage({ source, page, type = "image/png", quality = 0.94, maxEdge, preview, includeSource = preview, compare, detail }) {
+  if (!hgCheckQuad(page.corners) || ![0, 90, 180, 270].includes(page.rotation) || !(maxEdge >= 2 && Number.isFinite(maxEdge))) {
+    throw new Error("四角、方向或输出尺寸无效。");
+  }
+  const modern = page.pipeline === HG_SCAN_CV_RECIPE;
+  const recipe = modern ? hgScanRecipe(page) : page;
+  const cv = (await hgStartCV())?.cv;
+  // 预览仍可进入手动裁剪；缺少增强运行时的页面不能以原貌冒充最终成品。
+  const needsCV = modern && recipe.mode !== "original" && !cv;
+  if (needsCV && !preview) throw new Error("OpenCV 未就绪，无法导出此滤镜。可重试引擎或切换到原貌后导出。");
   const bitmap = await hgDecode(source, { mime: page.mime });
   let sourceCanvas;
   let output;
   let inset;
   try {
     if (bitmap.width !== page.width || bitmap.height !== page.height) throw new Error("原图方向或像素尺寸发生变化，请重新导入。");
-    const [targetWidth, targetHeight] = hgScanDimensions(page);
-    const limit = Math.min(1, maxEdge / Math.max(targetWidth, targetHeight),
-      Math.sqrt(HG_SCAN_INPUT_PIXELS / (targetWidth * targetHeight)));
-    const width = Math.max(2, Math.round(targetWidth * limit));
-    const height = Math.max(2, Math.round(targetHeight * limit));
-    const sampleEdge = preview ? 1600 : Math.max(bitmap.width, bitmap.height);
-    const [sample, sampleContext] = hgDrawSample(bitmap, sampleEdge);
-    sourceCanvas = sample;
-    bitmap.close();
+    const [width, height] = hgScanRenderSize(page, maxEdge, HG_SCAN_INPUT_PIXELS);
     const [canvas, ctx] = hgCanvas(width, height);
     output = canvas;
     const fullFrame = page.rotation === 0 &&
       page.corners.every(([x, y], index) => x === Number(index === 1 || index === 2) && y === Number(index > 1));
+    let sampleContext;
+    if (includeSource || !fullFrame || !modern) {
+      const edge = preview ? 1600 : Math.max(bitmap.width, bitmap.height);
+      [sourceCanvas, sampleContext] = hgDrawSample(bitmap, edge);
+    }
     // 全幅直接使用浏览器抗混叠缩放；手工/自动四角才走单应采样。
     let pixels;
     if (fullFrame) {
       ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(sample, 0, 0, width, height);
+      ctx.drawImage(modern ? bitmap : sourceCanvas, 0, 0, width, height);
       pixels = ctx.getImageData(0, 0, width, height);
     } else {
       pixels = ctx.createImageData(width, height);
-      await hgWarpScanCV(sampleContext.getImageData(0, 0, sample.width, sample.height), pixels, page.corners, page.rotation);
+      const input = sampleContext.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
+      if (cv) hgWarpScanCV(cv, input, pixels, page.corners, page.rotation);
+      else hgBasicScanWarp(input, pixels, page);
     }
-    const original = preview ? await sample.convertToBlob({ type: "image/png" }) : null;
-    sample.width = sample.height = 0;
-    const flatten = type === "image/jpeg" || ["document", "exam", "gray", "bw"].includes(page.mode);
-    const colorMarks = hgApplyRecipe(pixels, page, flatten);
+    bitmap.close();
+    const original = includeSource ? await sourceCanvas.convertToBlob({ type: "image/png" }) : null;
+    if (sourceCanvas) sourceCanvas.width = sourceCanvas.height = 0;
+    // 矫正原貌与成品共享一次几何采样；取景原图单独保留给四角编辑。
+    let corrected = null;
+    if (compare && page.mode !== "original") {
+      if (!fullFrame) ctx.putImageData(pixels, 0, 0);
+      corrected = await canvas.convertToBlob({ type: "image/png" });
+    }
+    const flatten = type === "image/jpeg";
+    let information = { colorMarks: false, limited: false };
+    if (needsCV) {
+      if (flatten) hgFlattenScanPixels(pixels.data);
+    } else if (modern && cv) information = hgEnhanceScanCV(cv, pixels, recipe, flatten);
+    else information.colorMarks = hgApplyLegacyRecipe(pixels, recipe, flatten || ["document", "exam", "gray", "bw"].includes(recipe.mode));
     ctx.putImageData(pixels, 0, 0);
     if (detail) {
       const w = Math.min(width, 400);
@@ -205,7 +243,8 @@ async function hgRenderImage({ source, page, type = "image/png", quality = 0.94,
       patchContext.drawImage(canvas, x, y, w, h, 0, 0, w, h);
       return { blob: await patch.convertToBlob({ type: "image/png" }), width: w, height: h };
     }
-    return { blob: await canvas.convertToBlob({ type, quality }), original, colorMarks, width, height };
+    const blob = await canvas.convertToBlob({ type, quality });
+    return { blob, original, corrected: compare ? corrected ?? blob : null, ...information, width, height, needsCV };
   } finally {
     bitmap.close();
     if (sourceCanvas) sourceCanvas.width = sourceCanvas.height = 0;
@@ -216,6 +255,7 @@ async function hgRenderImage({ source, page, type = "image/png", quality = 0.94,
 
 /** 离线自检真做一次透视、JPEG 编码、解码和 PDF 封装。只使用生成的小图。 */
 async function hgSelfCheck() {
+  if (!await hgStartCV()) throw new Error("OpenCV 像素自检未通过，离线包未标记为就绪。");
   const [canvas, ctx] = hgCanvas(24, 18);
   let source;
   try {
@@ -239,18 +279,25 @@ async function hgSelfCheck() {
   return true;
 }
 
-const hgTasks = { inspect: hgInspectImage, guide: hgGuide, render: hgRenderImage, selfCheck: hgSelfCheck };
+const hgTasks = {
+  inspect: hgInspectImage, detect: (source) => hgInspectImage(source, true), guide: hgGuide, render: hgRenderImage,
+  selfCheck: hgSelfCheck, init: async () => !!await hgStartCV(),
+};
 
 // 消息回显任务标识，调用方只有在请求、页 ID 与修订都匹配时才会接收产物。
-self.onmessage = async ({ data: { type, requestId, pageId, revision, payload } }) => {
-  const tag = { requestId, pageId, revision };
+self.onmessage = async ({ data: { type, requestId, pageId, revision, engineBuild, payload } }) => {
+  const tag = { requestId, pageId, revision, engineBuild: HG_SCAN_CV_BUILD };
   try {
-    if (typeof OffscreenCanvas !== "function" || typeof createImageBitmap !== "function") {
-      throw new Error("当前浏览器缺少离线图像能力，请尝试较新的 Safari、Chrome 或 Edge。");
+    if (engineBuild !== HG_SCAN_CV_BUILD || !Object.hasOwn(hgTasks, type)) throw new Error("扫描 Worker 版本不匹配。");
+    if (!["guide", "init"].includes(type) && (typeof OffscreenCanvas !== "function" || typeof createImageBitmap !== "function" ||
+        typeof OffscreenCanvas.prototype.convertToBlob !== "function")) {
+      self.postMessage({ ...tag, engine: "unavailable", basic: true, error: "此浏览器的 Worker 缺少本机图像画布。" });
+      return;
     }
     const result = await hgTasks[type](payload);
-    self.postMessage({ ...tag, result });
+    self.postMessage({ ...tag, result, engine: hgCV ? "ready" : hgCV === null ? "unavailable" : "idle" });
   } catch (error) {
-    self.postMessage({ ...tag, error: error instanceof Error ? error.message : "图像处理失败。" });
+    self.postMessage({ ...tag, engine: hgCV ? "ready" : "unavailable",
+      error: error instanceof Error ? error.message : "图像处理失败。" });
   }
 };

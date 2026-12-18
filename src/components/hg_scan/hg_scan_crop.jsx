@@ -1,5 +1,6 @@
 import React from "react";
 import { hgCheckQuad, hgFullQuad, hgPointerToUV, hgUnit } from "../../modules/pages/personal_center/hg_scan/hg_scan_geometry.js";
+import { HGScanViewport } from "./hg_scan_compare.jsx";
 import styles from "./hg_scan.module.css";
 
 const hgCorners = ["左上", "右上", "右下", "左下"];
@@ -13,7 +14,6 @@ export default class HGScanCrop extends React.Component {
   state = {
     draft: null, // 拖动中的四角，松开或取消后恢复为页面提供的配方。
     loupe: null, // 拖动时当前角点的归一坐标。
-    zoom: 1, // 裁切工作区缩放倍率；原图坐标从实时可见盒回映。
   };
   hgImage = React.createRef(); // 读取原图 DOM 的实际盒，不能用画布设备像素当 CSS 像素。
   hgDrag = null; // 单指活动拖动：起点、原四角及本次有效候选。
@@ -63,6 +63,21 @@ export default class HGScanCrop extends React.Component {
     this.setState({ draft: null, loupe: null });
     if (event.type === "pointerup" && drag.next !== drag.corners) this.props.onCommit(drag.next);
   };
+
+  /** 双指或转屏中断未确认的拖动，防止缩放造成源坐标跳变。 */
+  hgCancelDrag = () => {
+    if (!this.hgDrag) return;
+    this.hgDrag = null;
+    this.setState({ draft: null, loupe: null });
+  };
+
+  componentDidMount() {
+    window.addEventListener("resize", this.hgCancelDrag);
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener("resize", this.hgCancelDrag);
+  }
 
   /** 方向键按源像素微调，Shift 移动 10 像素；不影响页面滚动快捷键。 */
   hgNudge = (event, index) => {
@@ -115,6 +130,7 @@ export default class HGScanCrop extends React.Component {
     const height = page.height * scale;
     return (
       <div className={styles.loupe} aria-hidden="true" style={{
+        ...(loupe[0] > 0.5 ? { left: "0.4rem" } : { right: "0.4rem" }),
         backgroundImage: `url("${imageUrl}")`, backgroundSize: `${width}px ${height}px`,
         backgroundPosition: `${size / 2 - loupe[0] * width}px ${size / 2 - loupe[1] * height}px`,
       }}><span>＋</span></div>
@@ -122,25 +138,25 @@ export default class HGScanCrop extends React.Component {
   }
 
   render() {
-    const { page, imageUrl, onCommit } = this.props;
-    const { draft, zoom } = this.state;
+    const { page, imageUrl, onCommit, onConfirm, onDetect, onRotate, onRetake, busy } = this.props;
+    const { draft } = this.state;
     return (
       <>
         <div className={styles.actions}>
-          <button type="button" disabled={!page.candidate} onClick={() => onCommit(page.candidate)}>应用检测边框</button>
+          <button type="button" disabled={busy} onClick={onDetect}>重新识别</button>
+          <button type="button" disabled={!page.candidate || busy} onClick={() => onCommit(page.candidate)}>应用检测边框</button>
           <button type="button" onClick={() => onCommit(hgFullQuad())}>使用全图</button>
-          <label>裁切视图倍率 <input aria-label="裁切视图倍率" type="range" min="1" max="3" step="0.25"
-            value={zoom} onChange={(event) => this.setState({ zoom: +event.target.value })} /></label>
+          <button type="button" onClick={onRotate}>旋转 90°</button>
+          <button type="button" disabled={busy} onClick={onRetake}>重拍</button>
+          <button type="button" data-primary onClick={onConfirm}>确认并生成扫描件</button>
         </div>
         <p className={styles.muted}>从左上顺时针检查四角。可拖角点或整条边，方向键可微调。</p>
-        <div className={styles.cropViewport}>
-          <div className={styles.cropBox} style={{ width: `${zoom * 100}%` }}>
-            <img ref={this.hgImage} src={imageUrl} alt="未裁切的源图预览" draggable="false"
-              style={{ aspectRatio: `${page.width} / ${page.height}` }} />
-            {this.renderHandles(draft || page.corners)}
-            {this.renderLoupe()}
-          </div>
-        </div>
+        <HGScanViewport label="裁切视图倍率" onPinch={this.hgCancelDrag}>
+          <img ref={this.hgImage} src={imageUrl} alt="未裁切的源图预览" draggable="false"
+            style={{ aspectRatio: `${page.width} / ${page.height}` }} />
+          {this.renderHandles(draft || page.corners)}
+          {this.renderLoupe()}
+        </HGScanViewport>
       </>
     );
   }

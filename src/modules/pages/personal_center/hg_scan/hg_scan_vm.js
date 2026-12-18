@@ -1,4 +1,5 @@
 import { hgFullQuad } from "./hg_scan_geometry.js";
+import { HG_SCAN_CV_RECIPE, HG_SCAN_CV_MODES } from "./hg_scan_recipes.js";
 
 /** @typedef {[number, number]} HGScanUV 方向归一后以像素中心计的坐标，两个分量均在 [0,1]。 */
 /**
@@ -15,6 +16,9 @@ import { hgFullQuad } from "./hg_scan_geometry.js";
  * @property {number} rotation 矫正后顺时针旋转，可为 0/90/180/270。
  * @property {string} mode original/document/exam/photo/gray/bw。
  * @property {number} strength 滤镜强度 [0,1]，original 恒为 0。
+ * @property {number} [sharpen] 新配方清晰度 [0,1]；缺省按模式，旧配方忽略。
+ * @property {number} [brightness] 新配方亮度 [-1,1]，缺省 0。
+ * @property {number} [contrast] 新配方对比度 [-1,1]，缺省 0。
  * @property {string} paper 输出纸型；source 为原比例，custom 由下方尺寸指定。
  * @property {[number, number]} customPaper 自定义实际宽高，单位 mm。
  * @property {string} pipeline 记录所用引擎版本，参数旧版不会被隐式迁移。
@@ -27,8 +31,10 @@ export const HG_SCAN_HISTORY_LIMIT = 12;
 export const HG_SCAN_LOCAL = import.meta.env?.VITE_SCAN_LOCAL !== "false";
 export const HG_SCAN_AUTO_CAPTURE = import.meta.env?.VITE_SCAN_AUTO_CAPTURE === "true";
 export const HG_SCAN_CLOUD = import.meta.env?.VITE_SCAN_CLOUD === "true";
+export const HG_SCAN_CLOUD_CV = import.meta.env?.VITE_SCAN_CLOUD_CV === "true"; // 新云端配方单独灰度，需 API 和隔离镜像支持。
 export const HG_SCAN_OCR = import.meta.env?.VITE_SCAN_OCR === "true";
-export const HG_SCAN_PIPELINE = "scan-web-v2"; // OpenCV 4.12 透视采样，从同一份不可变原图重新生成。
+export const HG_SCAN_PIPELINE = HG_SCAN_CV_RECIPE;
+export const HG_SCAN_PREVIOUS_PIPELINE = "scan-web-v2"; // 保持原透视与旧滤镜配方，允许单页显式升级。
 export const HG_SCAN_LEGACY_PIPELINE = "scan-web-v1"; // 早期浏览器几何版；重开时需本人确认后另存。
 export const HG_SCAN_MODES = Object.freeze({
   original: { label: "原貌", strength: 0 },
@@ -40,13 +46,15 @@ export const HG_SCAN_MODES = Object.freeze({
 });
 
 /** 构造新页：即使检测到候选，也保留全幅等用户确认。PDF 原件走独立直出路径。 */
-export function hgCreateScanPage(file, { info, detection }, revision) {
+export function hgCreateScanPage(file, { info, detection }, revision, preset = "original") {
   const pdf = info.mime === "application/pdf";
+  const mode = pdf ? "original" : preset === "id" ? "document" : preset;
   return {
     pageId: crypto.randomUUID(), revision, name: file.name || "相机照片", mime: info.mime,
     width: pdf ? 0 : info.width, height: pdf ? 0 : info.height,
     corners: hgFullQuad(), candidate: detection?.corners ?? null, manualCrop: false,
-    rotation: 0, mode: "original", strength: 0, paper: "source", customPaper: [210, 297], pipeline: HG_SCAN_PIPELINE,
+    rotation: 0, mode, strength: preset === "id" ? 0.35 : HG_SCAN_CV_MODES[mode].strength,
+    paper: "source", customPaper: [210, 297], pipeline: HG_SCAN_PIPELINE,
   };
 }
 

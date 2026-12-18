@@ -6,10 +6,13 @@ import styles from "./hg_scan.module.css";
 
 const hgHints = {
   corners: "将纸张的四角放入取景框，或手动拍摄后调整。",
+  far: "请靠近纸张，并保留完整的四角。",
   glare: "可能有反光，试着移动光源或调整角度。",
   blur: "保持稳定，让相机对焦。",
+  engine: "自动找边不可用，仍可手动拍摄并调整四角。",
   ready: "已找到边框。拍照后会在原图重新检测。",
 };
+const hgCaptureModes = [["document", "文档"], ["exam", "试卷"], ["photo", "照片"], ["id", "证件"]];
 
 /**
  * 只在用户发起操作后打开相机。onCapture 收到静态 File，onClose 返回导入页；
@@ -20,17 +23,23 @@ export default class HGScanCapture extends React.Component {
     stage: "idle", // idle/requesting/live/shooting。
     devices: [], // 成功授权后才读取浏览器返回的视频输入。
     device: "", // 当前 track 的实际 deviceId，否则使用后置优先。
-    detection: null, // 640 px 取景采样的建议框。
+    detection: null, // 长边不超过 800 px 的取景建议框。
+    engine: "idle", // 取景 Worker 的加载/自检状态。
+    mode: "document", // 拍摄后建议的滤镜；拍照仍保存未处理原件。
     message: "", // 相机拒绝、视频降级或其他公开说明。
     torch: false, // 只有能力存在时才允许切换。
     canTorch: false,
     auto: false, // 默认关闭；一张完成、转屏和切换镜头后归零。
   };
   hgVideo = React.createRef(); // 摄像头 DOM，仅在挂载期间存在。
-  hgGuide = new HGScanEngine(); // 独立、小尺寸、最多一帧在途的取景引擎。
+  hgGuide = new HGScanEngine((engine) => {
+    if (this.hgMounted) this.setState({ engine });
+  }); // 小尺寸、最多一帧在途的取景引擎。
   hgStream = null; // 已被当前组件接受的媒体流。
   hgGeneration = 0; // 每次切换或卸载递增，废弃迟到的媒体流与帧结果。
   hgTimer = null; // 两次取景检测间的定时器。
+  hgFrameCallback = null; // 等候的新视频帧；退出或切镜头时取消。
+  hgGuideCanvas = null; // 取景用可复用小画布，快门仍取静态照片。
   hgStable = null; // 自动快门比较的起始帧及单调时间戳。
   hgTaking = false; // 同步锁定快门，避免双击和自动快门重入。
   hgMounted = false;
@@ -60,14 +69,18 @@ export default class HGScanCapture extends React.Component {
   /** 转屏后丢掉稳定帧，禁止恢复后直接自动拍摄。 */
   hgResetGuide = () => {
     this.hgStable = null;
-    if (this.state.auto) this.setState({ auto: false });
+    this.setState({ auto: false, detection: null });
   };
 
   /** 终止检测与相机；getUserMedia 未结束时由 generation 检查接管清理。 */
   hgStop() {
     this.hgGeneration++;
     clearTimeout(this.hgTimer);
+    if (this.hgFrameCallback !== null) this.hgVideo.current?.cancelVideoFrameCallback?.(this.hgFrameCallback);
+    this.hgFrameCallback = null;
     this.hgGuide.close();
+    if (this.hgGuideCanvas) this.hgGuideCanvas.width = this.hgGuideCanvas.height = 0;
+    this.hgGuideCanvas = null;
     this.hgStable = null;
     this.hgTaking = false;
     this.hgStream?.getTracks().forEach((track) => {
@@ -140,35 +153,64 @@ export default class HGScanCapture extends React.Component {
     }
   }
 
-  /** 约 8 fps 且仅一帧在途，拍摄状态下暂停取景计算。 */
+  /** 实时找边传递独占 RGBA 缓冲，不在两线程间重复编解码 JPEG。 */
+  hgReadGuideFrame(video) {
+    const scale = Math.min(1, 800 / Math.max(video.videoWidth, video.videoHeight));
+    const width = Math.max(2, Math.round(video.videoWidth * scale));
+    const height = Math.max(2, Math.round(video.videoHeight * scale));
+    const canvas = this.hgGuideCanvas ??= document.createElement("canvas");
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    const ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+    if (!ctx) throw new Error("无法分析视频画面。");
+    ctx.drawImage(video, 0, 0, width, height);
+    return { width, height, pixels: ctx.getImageData(0, 0, width, height).data.buffer };
+  }
+
+  /** 至多 8 Hz 且仅一帧在途；支持时等候新视频帧，切镜/退出时取消。 */
   async hgGuideFrame(generation) {
     if (!this.hgStream || generation !== this.hgGeneration) return;
+    const started = performance.now();
     try {
-      if (!this.hgTaking && this.hgVideo.current?.readyState >= 2) {
-        const source = await this.hgVideoFrame(800, 0.8);
-        if (generation !== this.hgGeneration || this.hgTaking) return;
-        const detection = await this.hgGuide.run("guide", source);
+      const video = this.hgVideo.current;
+      if (!this.hgTaking && this.state.mode !== "photo" && video?.readyState >= 2) {
+        const frame = this.hgReadGuideFrame(video);
+        const detection = await this.hgGuide.run("guide", frame, { transfer: [frame.pixels] });
         if (generation !== this.hgGeneration || this.hgTaking) return;
         this.setState({ detection });
         this.hgTryAuto(detection);
       }
     } catch {
-      if (generation === this.hgGeneration && !this.hgTaking) this.setState({ detection: null });
+      if (generation === this.hgGeneration && !this.hgTaking) {
+        this.hgStable = null;
+        this.setState({ detection: null });
+      }
     } finally {
-      if (generation === this.hgGeneration) this.hgTimer = setTimeout(() => void this.hgGuideFrame(generation), 125);
+      if (generation === this.hgGeneration && this.hgGuide.hgStatus !== "unavailable") {
+        this.hgTimer = setTimeout(() => {
+          const video = this.hgVideo.current;
+          if (generation !== this.hgGeneration || !video) return;
+          if (video.requestVideoFrameCallback) {
+            this.hgFrameCallback = video.requestVideoFrameCallback(() => {
+              this.hgFrameCallback = null;
+              void this.hgGuideFrame(generation);
+            });
+          } else void this.hgGuideFrame(generation);
+        }, Math.max(0, 125 - (performance.now() - started)));
+      }
     }
   }
 
   /** 可选自动快门由连续低漂移帧触发，任何失败都须重新计时。 */
   hgTryAuto(detection) {
-    if (!this.state.auto || !detection.stable || document.hidden) {
+    if (!this.state.auto || this.state.mode === "photo" || !detection.stable || document.hidden) {
       this.hgStable = null;
       return;
     }
     const stable = this.hgStable;
     const now = performance.now();
     if (!stable || now - stable.last > 450 || detection.corners.some(([x, y], index) =>
-      Math.hypot(x - stable.corners[index][0], y - stable.corners[index][1]) > 0.012)) {
+      Math.hypot(x - stable.corners[index][0], y - stable.corners[index][1]) > 0.01)) {
       this.hgStable = { corners: detection.corners, since: now, last: now };
       return;
     }
@@ -192,11 +234,17 @@ export default class HGScanCapture extends React.Component {
       }
       if (generation !== this.hgGeneration) return;
       const usedFrame = !blob?.size;
-      if (usedFrame) blob = await this.hgVideoFrame(3508, 0.95);
+      if (usedFrame) {
+        const video = this.hgVideo.current;
+        if (Math.min(video.videoWidth, video.videoHeight) < 360) {
+          throw new Error("当前视频分辨率太低，请使用系统相机或从相册导入。");
+        }
+        blob = await this.hgVideoFrame(3508, 0.95);
+      }
       if (generation !== this.hgGeneration) return;
       const file = new File([blob], "相机照片", { type: blob.type });
       this.hgStop();
-      this.props.onCapture(file, usedFrame ? "已按当前视频帧分辨率取图。" : "");
+      this.props.onCapture(file, usedFrame ? "已按当前视频帧分辨率取图。" : "", this.state.mode);
     } catch (error) {
       if (generation === this.hgGeneration) {
         this.hgTaking = false;
@@ -223,7 +271,7 @@ export default class HGScanCapture extends React.Component {
     return (
       <div className={styles.viewfinder}>
         <video ref={this.hgVideo} muted playsInline aria-label="取景画面" />
-        {detection?.corners && (
+        {this.state.mode !== "photo" && detection?.corners && (
           <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
             <polygon points={detection.corners.map((p) => p.join(",")).join(" ")} vectorEffect="non-scaling-stroke" />
           </svg>
@@ -234,10 +282,19 @@ export default class HGScanCapture extends React.Component {
 
   /** 相机的控件在视频像素之外，持续保留手动快门和退出。 */
   renderControls() {
-    const { stage, devices, device, canTorch, torch, auto, detection, message } = this.state;
+    const { stage, devices, device, canTorch, torch, auto, detection, message, mode, engine } = this.state;
     return (
       <>
-        <p role="status">{message || (stage === "live" && hgHints[detection?.issue || (detection ? "ready" : "corners")])}</p>
+        {message && <p>{message}</p>}
+        {stage === "live" && <p role="status">{mode === "photo" ? "照片保留全图。" : engine === "loading" || engine === "idle"
+          ? "正在准备取景引擎…" : hgHints[engine === "unavailable" ? "engine" : detection?.issue || (detection ? "ready" : "corners")]}</p>}
+        <div className={styles.filters} aria-label="拍摄模式">
+          {hgCaptureModes.map(([value, label]) => <button key={value} type="button" aria-pressed={mode === value}
+            disabled={stage === "shooting"} onClick={() => {
+              this.hgStable = null;
+              this.setState({ mode: value, auto: false, detection: null });
+            }}>{label}</button>)}
+        </div>
         <div className={styles.actions}>
           {stage === "idle" && <button type="button" onClick={() => void this.hgStart()}>打开摄像头</button>}
           {stage === "requesting" && <span>正在等待摄像头授权…</span>}
@@ -246,7 +303,11 @@ export default class HGScanCapture extends React.Component {
               placeholder="切换摄像头" onChange={this.hgStart} />
           )}
           {stage === "live" && canTorch && <button type="button" aria-pressed={torch} onClick={this.hgToggleTorch}>补光</button>}
-          {stage === "live" && HG_SCAN_AUTO_CAPTURE && (
+          {stage === "live" && engine === "unavailable" && mode !== "photo" && <button type="button" onClick={() => {
+            this.hgGuide.close();
+            void this.hgGuideFrame(this.hgGeneration);
+          }}>重试自动找边</button>}
+          {stage === "live" && HG_SCAN_AUTO_CAPTURE && mode !== "photo" && engine === "ready" && (
             <label><input type="checkbox" checked={auto} onChange={(event) => this.setState({ auto: event.target.checked })} /> 自动快门</label>
           )}
           {(stage === "live" || stage === "shooting") && (
@@ -255,6 +316,7 @@ export default class HGScanCapture extends React.Component {
             </button>
           )}
           <button type="button" onClick={this.props.onClose}>关闭取景</button>
+          <span className={styles.muted}>已扫描 {this.props.pageCount} 页</span>
         </div>
       </>
     );

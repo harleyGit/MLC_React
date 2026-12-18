@@ -1,7 +1,8 @@
 import React from "react";
 import { ROUTE_PATH } from "../hg_navigation/hg_route_path";
 import { hgIMOwner } from "../../modules/storage/hg_im_session.js";
-import { HG_SCAN_OCR, hgUsesMobileShare } from "../../modules/pages/personal_center/hg_scan/hg_scan_vm.js";
+import { HG_SCAN_CLOUD_CV, HG_SCAN_OCR, hgUsesMobileShare } from "../../modules/pages/personal_center/hg_scan/hg_scan_vm.js";
+import { HG_SCAN_CV_RECIPE, hgScanRecipe, hgScanUsesPaper } from "../../modules/pages/personal_center/hg_scan/hg_scan_recipes.js";
 import { hgFullQuad } from "../../modules/pages/personal_center/hg_scan/hg_scan_geometry.js";
 import { HG_SCAN_INPUT_BYTES, hgProbeScanInput } from "../../modules/pages/personal_center/hg_scan/hg_scan_image.js";
 import { hgPrepareScanFile, hgShareScanFiles } from "../../modules/pages/personal_center/hg_scan/hg_scan_output.js";
@@ -9,6 +10,7 @@ import { hgScanCloudReceipt } from "../../modules/pages/personal_center/hg_scan/
 import {
   hgCloudID, hgCreateScanCloud, hgDeleteScanCloud, hgDownloadScanCloud, hgUploadScanCloud, hgWaitScanCloud,
 } from "../../modules/pages/personal_center/hg_scan/hg_scan_cloud.js";
+import HGScanCompare from "./hg_scan_compare.jsx";
 import styles from "./hg_scan.module.css";
 
 const hgCloudResultNames = {
@@ -34,6 +36,7 @@ export default class HGScanCloud extends React.Component {
     expanded: false, // 无主动操作时不发云端请求。
     mode: "enhance", // enhance/pdf/ocr/inspect，分别处理当前图像、普通/搜索 PDF 或外部格式。
     original: false, // 默认发送去元数据裁切副本；用户可明确选择原件。
+    professional: false, // 仅新配方纸张模式启用较高精度的两尺度光照估计。
     file: null, // 可选兼容转换输入，仅在内存保存。
     selectedPage: 1, // inspect 列表中选中的可转换源页。
     receipt: null, // 本次同意的任务/输入 UUID，关闭再开可查询或清除。
@@ -46,7 +49,8 @@ export default class HGScanCloud extends React.Component {
   };
   hgController = null; // 在途上传/查询/下载的取消句柄。
   hgPreviewURL = ""; // 当前云端结果 URL。
-  hgOriginalURL = ""; // 已明确选择上传的本机图像或副本，用于结果对比。
+  hgLocalURL = ""; // 既有本机同修订成品或裁切副本，独立持有以便比较旧修订。
+  hgLocalLabel = ""; // 区分本机已增强成品和未增强上传副本。
   hgPlan = null; // 可在同一会话以原参数及幂等键重试的内存快照。
   hgDeleteAfterJob = false; // 主动取消在途请求后，只接续一次已经确认的删除。
   hgOwner = hgIMOwner(); // 本地缓存隔离；服务端 JWT 和 IAM 才授权。
@@ -70,9 +74,9 @@ export default class HGScanCloud extends React.Component {
   }
 
   hgReleaseURLs() {
-    for (const url of [this.hgPreviewURL, this.hgOriginalURL]) if (url) URL.revokeObjectURL(url);
+    for (const url of [this.hgPreviewURL, this.hgLocalURL]) if (url) URL.revokeObjectURL(url);
     this.hgPreviewURL = "";
-    this.hgOriginalURL = "";
+    this.hgLocalURL = this.hgLocalLabel = "";
   }
 
   /** 离线恢复只读取 UUID，不上传或查询。已明确授权的删除可在重联时重试。 */
@@ -94,6 +98,15 @@ export default class HGScanCloud extends React.Component {
   hgSelectedPages(mode) {
     if (mode === "inspect") return [];
     return mode === "enhance" ? [this.props.active].filter(Boolean) : this.props.pages;
+  }
+
+  /** 整个 PDF 作业只有一个算法版本；新旧配方混排时由本人先升级或保留本机结果。 */
+  hgCloudRecipe(pages, mode) {
+    const modern = HG_SCAN_CLOUD_CV && pages.some((page) => page.pipeline === HG_SCAN_CV_RECIPE);
+    const mixed = modern && pages.some((page) => page.pipeline !== HG_SCAN_CV_RECIPE);
+    const professional = modern && mode === "enhance" && (pages[0].mode === "original" || hgScanUsesPaper(pages[0].mode));
+    const unsupportedPaper = !modern && mode !== "enhance" && pages.some(({ paper }) => !hgCloudPapers.has(paper));
+    return { modern, mixed, professional, unsupportedPaper };
   }
 
   async hgRunCloud(task) {
@@ -121,11 +134,14 @@ export default class HGScanCloud extends React.Component {
 
   /** 此方法仅从明确同意上传的按钮调用，或在该按钮后重放相同参数。 */
   hgStart = () => {
-    const { receipt, mode, original, file } = this.state;
+    const { receipt, mode, original, file, professional } = this.state;
     if (receipt || !navigator.onLine || this.props.disabled) return;
     const pages = this.hgSelectedPages(mode);
     if (mode !== "inspect" && (!pages.length || pages.some((page) => page.mime === "application/pdf"))) return;
     if (mode === "inspect" && !file) return;
+    const recipe = this.hgCloudRecipe(pages, mode);
+    if (recipe.mixed || recipe.unsupportedPaper) return;
+    const local = mode === "enhance" ? this.props.getPreview?.(pages[0]) : null;
     void this.hgRunCloud(async (signal) => {
       this.hgReleaseURLs();
       const payloads = [];
@@ -137,14 +153,24 @@ export default class HGScanCloud extends React.Component {
         const baked = original ? null : await this.props.onPrepareCopy(page, source, signal);
         const id = crypto.randomUUID();
         payloads.push({ id, blob: baked?.blob || source });
+        const toDocument = page.mode === "original" && mode === "enhance";
+        const rendering = toDocument ? { ...page, mode: "document", strength: 0.8, sharpen: undefined } : page;
+        const effective = recipe.modern ? hgScanRecipe(rendering) : rendering;
         parameters.push({
           inputId: id, sourcePage: 1, revision: page.revision, orientedWidth: baked?.width ?? page.width,
           orientedHeight: baked?.height ?? page.height, corners: baked ? hgFullQuad() : page.corners,
-          rotation: baked ? 0 : page.rotation, mode: page.mode === "original" && mode === "enhance" ? "document" : page.mode,
-          strength: page.mode === "original" && mode === "enhance" ? 0.8 : page.strength,
+          rotation: baked ? 0 : page.rotation, mode: effective.mode, strength: effective.strength,
           paper: mode === "enhance" ? "source" : page.paper,
+          ...(recipe.modern ? {
+            enhancement: { sharpen: effective.sharpen, brightness: effective.brightness, contrast: effective.contrast,
+              profile: professional && recipe.professional ? "professional" : "standard" },
+            ...(mode !== "enhance" && page.paper === "custom" ? { paperMm: page.customPaper } : {}),
+          } : {}),
         });
-        if (mode === "enhance") this.hgOriginalURL = URL.createObjectURL(baked?.blob || source);
+        if (mode === "enhance" && (local || baked?.blob)) {
+          this.hgLocalURL = URL.createObjectURL(local || baked.blob);
+          this.hgLocalLabel = local ? "本机同修订结果" : "本机矫正原貌";
+        }
       }
       if (mode === "inspect") {
         const info = await hgProbeScanInput(file);
@@ -157,7 +183,8 @@ export default class HGScanCloud extends React.Component {
         expires: Date.now() + 25 * 60 * 60_000, cleanup: false, allPages: mode === "pdf" || mode === "ocr",
         pages: pages.map(({ pageId, revision }) => ({ pageId, revision })) };
       const spec = mode === "inspect" ? { operation: "inspect", pipeline: "scan-v1", inputId: next.inputIds[0] } :
-        { operation: "render", pipeline: "scan-v1", pages: parameters, output: { format: mode === "enhance" ? "png" : "pdf", ppi: 300, ocr: mode === "ocr" } };
+        { operation: "render", pipeline: recipe.modern ? HG_SCAN_CV_RECIPE : "scan-v1", pages: parameters,
+          output: { format: mode === "enhance" ? "png" : "pdf", ppi: 300, ocr: mode === "ocr" } };
       signal.throwIfAborted();
       this.hgPlan = { payloads, spec, receipt: next };
       await this.hgRemember(next);
@@ -282,12 +309,12 @@ export default class HGScanCloud extends React.Component {
   };
 
   renderConsent() {
-    const { mode, original, file, busy } = this.state;
+    const { mode, original, file, busy, professional } = this.state;
     const pages = this.hgSelectedPages(mode);
     const hasPDF = pages.some((page) => page.mime === "application/pdf");
-    const unsupportedPaper = mode !== "enhance" && pages.some(({ paper }) => !hgCloudPapers.has(paper));
+    const recipe = this.hgCloudRecipe(pages, mode);
     const estimate = mode === "inspect" ? file?.size : pages.reduce((total, page) => total + (this.props.getSource(page.pageId)?.size || 0), 0);
-    const invalid = mode === "inspect" ? !file : !pages.length || hasPDF || unsupportedPaper;
+    const invalid = mode === "inspect" ? !file : !pages.length || hasPDF || recipe.unsupportedPaper || recipe.mixed;
     return (
       <>
         <div className={styles.actions}>
@@ -303,12 +330,19 @@ export default class HGScanCloud extends React.Component {
           </label>
         ) : <label><input type="checkbox" checked={original} onChange={(event) => this.setState({ original: event.target.checked })} />
           上传原件（可能包含裁切外内容、定位和相机元数据）</label>}
+        {recipe.professional && <p><label><input type="checkbox" checked={professional}
+          onChange={(event) => this.setState({ professional: event.target.checked })} />
+          专业光照估计（针对复杂阴影，生成可选候选，建议与本机放大核对）</label></p>}
         <p>将上传{mode === "inspect" ? "选中的整份原文件" : original ? ` ${pages.length} 张原件` : ` ${pages.length} 张去元数据的裁切副本`}。
           {estimate > 0 && `所选原件约 ${Math.ceil(estimate / 1024)} KiB。`}
           仅用于本次任务，云端最多保留 24 小时，可在此主动清除。本机原件不会替换。</p>
         {mode === "ocr" && <p>识别使用简体中文和英文。文字用于搜索与复制，可能包含误识别，不会改写可见文字。</p>}
         {hasPDF && <p>PDF 原件可在本机选页转图，再将所选图片加入仅含图像的草稿；兼容转换会上传整份文件。</p>}
-        {unsupportedPaper && <p>云端 PDF 支持 A4、A3、Letter 和原比例；其他纸型可在本机原样导出。</p>}
+        {recipe.unsupportedPaper && <p>旧版云端 PDF 支持 A4、A3、Letter 和原比例；其他纸型可在本机导出。</p>}
+        {recipe.mixed && <p>所选含新旧两种配方，请先升级旧配方页，或在本机导出。</p>}
+        {!recipe.modern && mode !== "inspect" && pages.some((page) => page.pipeline === HG_SCAN_CV_RECIPE) &&
+          <p>当前云端仅开放旧版配方；亮度、对比度与清晰度的新版调整只用于本机。</p>}
+        {!this.props.online && <p>云端处理需要联网；仍可继续本机扫描和导出。</p>}
         <button type="button" data-primary disabled={busy || invalid || this.props.disabled || !this.props.online}
           onClick={this.hgStart}>确认上传并开始</button>
         {busy && <button type="button" onClick={() => this.hgController?.abort()}>暂停本次准备</button>}
@@ -328,14 +362,14 @@ export default class HGScanCloud extends React.Component {
     return (
       <>
         {older && <p role="status">此候选来自较早的扫描修订，当前草稿没有替换。</p>}
-        {image ? <div className={styles.compare}>
-          {this.hgOriginalURL && <figure><img src={this.hgOriginalURL} alt="本机输入" /><figcaption>本机输入</figcaption></figure>}
-          <figure><img src={result.url} alt="云端候选扫描件" /><figcaption>云端候选</figcaption></figure>
-        </div> : <a href={result.url} target="_blank" rel="noreferrer">打开云端 PDF</a>}
+        {image ? <HGScanCompare key={result.url} after={result.url} afterLabel="云端候选扫描件"
+          before={this.hgLocalURL || null} beforeLabel={this.hgLocalLabel} />
+          : <a href={result.url} target="_blank" rel="noreferrer">打开云端 PDF</a>}
         <div className={styles.actions}>
           {image && <button type="button" disabled={this.props.disabled} onClick={() => {
             if (!older || window.confirm("将较早修订的云端候选作为新页导入？")) this.props.onImport([result.file]);
           }}>作为新页导入</button>}
+          <button type="button" onClick={() => this.setState({ expanded: false })}>保留本机结果</button>
           {hgUsesMobileShare() ? <button type="button" onClick={() => {
             void hgShareScanFiles([result.file]).then((state) => this.hgAlive && this.setState({ status: state === "handed"
               ? "已交给系统处理。" : "未完成分享，文件仍可从本地预览。" }));

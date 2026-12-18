@@ -6,6 +6,7 @@ import { hgUsesMobileShare } from "../../modules/pages/personal_center/hg_scan/h
 import styles from "./hg_scan.module.css";
 
 const hgFormats = [{ value: "pdf", label: "多页 PDF" }, { value: "jpeg", label: "JPEG 图片" }, { value: "png", label: "PNG 图片" }];
+const hgPPIs = [150, 200, 300, 600].map((ppi) => ({ value: String(ppi), label: `${ppi} PPI` }));
 const hgQualities = [{ value: "original", label: "原始像素（不放大）" }, { value: "compact", label: "缩小体积（最长边至多 1800 px）" }];
 const hgShareMessages = {
   handed: "已交给系统处理；保存图片后请在照片中核对。",
@@ -31,9 +32,10 @@ function hgExportRange(value, count) {
  */
 export default class HGScanExport extends React.Component {
   state = {
-    format: "pdf", // pdf/jpeg/png。
+    format: "pdf", // pdf/jpeg/png；桌面也支持 zip。
     quality: "original", // 图像上限策略，不会静默降低。
     range: "", // 空表示全部，否则用 1 起始的页号/连续范围。
+    ppi: "300", // PDF 固定纸型的目标密度；从不放大源图。
     index: 0, // 已准备组内的当前分享/下载文件。
     previews: [], // 和 prepared 字节一致的一组页面级 Blob URL。
     showing: false, // 用户主动打开当前图片的长按预览。
@@ -87,8 +89,9 @@ export default class HGScanExport extends React.Component {
 
   /** 选择范围和格式，主动展示 PDF 原样直出与透明合成边界。 */
   renderOptions(range, selected, pdfSource) {
-    const { format, quality } = this.state;
+    const { format, quality, ppi } = this.state;
     const hasPDF = selected.some((page) => page.mime === "application/pdf");
+    const pdf = hasPDF || format === "pdf";
     const canPrepare = !!range && !this.props.busy;
     const paper = selected.find((page) => page.mime !== "application/pdf");
     const size = paper && hgPaperPoints(paper.paper, ...hgScanDimensions(paper), paper.customPaper)
@@ -102,23 +105,28 @@ export default class HGScanExport extends React.Component {
           {!hasPDF && (
             <>
               <label htmlFor="hg-scan-format">输出</label>
-              <HGDropdownSelector id="hg-scan-format" options={hgFormats} value={format} onChange={(value) => this.hgSet({ format: value })} />
+              <HGDropdownSelector id="hg-scan-format" options={this.hgMobile ? hgFormats : [...hgFormats, { value: "zip", label: "JPEG 批量 ZIP" }]}
+                value={format} onChange={(value) => this.hgSet({ format: value })} />
               <label htmlFor="hg-scan-quality">体积</label>
               <HGDropdownSelector id="hg-scan-quality" options={hgQualities} value={quality} onChange={(value) => this.hgSet({ quality: value })} />
             </>
           )}
+          {pdf && !pdfSource && selected.some((page) => page.mime !== "application/pdf" && page.paper !== "source") && <>
+            <label htmlFor="hg-scan-ppi">目标密度</label>
+            <HGDropdownSelector id="hg-scan-ppi" options={hgPPIs} value={ppi} onChange={(value) => this.hgSet({ ppi: value })} />
+          </>}
         </div>
         {!range && <p role="alert">请输入有效页码或连续范围，例如 1-5。</p>}
         {hasPDF && !pdfSource && <p>按工作台顺序合并为 PDF。普通 PDF 保留原生页与文字，签名、密码、表单或复杂结构须单独导出原件。</p>}
         {pdfSource ? <p>直接交付字节未改动的 PDF 原件，可能仍包含原有元数据、签名、附件或表单。</p> : (
           <>
-            {format === "pdf" && paper && <p>范围内首张纸型：{size} mm{paper.paper === "source" ? "（按 200 ppi 估算）" : ""}。
+            {pdf && paper && <p>范围内首张纸型：{size} mm{paper.paper === "source" ? "（按 200 ppi 估算）" : "，等比留白，不放大"}。
               单卷最多 {HG_SCAN_PDF_BYTES / (1024 * 1024)} MiB，超限可分段选择页码导出。</p>}
             {format !== "png" && <p className={styles.muted}>透明区域用白底合成；从原件重新绘制，图片定位等原件元数据不会写入。</p>}
             {format === "png" && <p className={styles.muted}>原貌或照片模式可保留透明背景，纸张滤镜会合成白底。</p>}
           </>
         )}
-        <button type="button" disabled={!canPrepare} data-primary onClick={() => this.props.onPrepare(range, hasPDF ? "pdf" : format, quality)}>
+        <button type="button" disabled={!canPrepare} data-primary onClick={() => this.props.onPrepare(range, hasPDF ? "pdf" : format, quality, Number(ppi))}>
           {this.props.preparing ? "正在准备文件…" : pdfSource ? "准备 PDF 原件" : "准备导出文件"}
         </button>
       </>
@@ -133,6 +141,7 @@ export default class HGScanExport extends React.Component {
     const url = previews[index];
     if (!file || !url) return null;
     const pdf = file.type === "application/pdf";
+    const image = file.type.startsWith("image/");
     return (
       <div className={styles.prepared}>
         <p role="status">{file.name} · {Math.max(1, Math.round(file.size / 1024))} KiB{prepared.length > 1 && ` · ${index + 1}/${prepared.length}`}</p>
@@ -148,13 +157,13 @@ export default class HGScanExport extends React.Component {
               <button type="button" data-primary onClick={() => this.hgShare(false)}>{pdf ? "分享 PDF" : "保存图片到照片"}</button>
               {!pdf && prepared.length > 1 && prepared.length <= 5 && <button type="button" onClick={() => this.hgShare(true)}>批量交给系统</button>}
             </>
-          ) : <a className={styles.button} href={url} download={file.name}>下载{pdf ? " PDF" : "图片"}</a>}
+          ) : <a className={styles.button} href={url} download={file.name}>下载{pdf ? " PDF" : image ? "图片" : " ZIP"}</a>}
           {pdf ? <a href={url} target="_blank" rel="noopener noreferrer">在浏览器预览 PDF</a>
-            : <button type="button" onClick={() => this.setState({ showing: !showing })}>{showing ? "关闭图片预览" : "查看可长按的图片"}</button>}
+            : image && <button type="button" onClick={() => this.setState({ showing: !showing })}>{showing ? "关闭图片预览" : "查看可长按的图片"}</button>}
         </div>
         {this.hgMobile && pdf && <p className={styles.muted}>可在系统分享面板选择“信息”；收件人和发送由你确认。</p>}
         {message && <p role="status">{message}</p>}
-        {!pdf && showing && <img className={styles.exportImage} src={url} alt="已准备图片，可以长按保存" />}
+        {image && showing && <img className={styles.exportImage} src={url} alt="已准备图片，可以长按保存" />}
       </div>
     );
   }

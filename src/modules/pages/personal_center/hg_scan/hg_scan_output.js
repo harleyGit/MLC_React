@@ -44,6 +44,61 @@ export function hgAssemblePDF(pages) {
   return new Blob(parts, { type: "application/pdf" });
 }
 
+const hgZipCRC = Uint32Array.from({ length: 256 }, (_, value) => {
+  for (let bit = 0; bit < 8; bit++) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+  return value >>> 0;
+});
+
+/** 已压缩的 JPEG 逐份入 ZIP（store），只缓冲单份校验用字节，文件名由导出入口生成。 */
+export async function hgAssembleScanZIP(files, signal) {
+  if (!files.length || files.length > 30) throw new Error("请选择最多 30 张图片打包。");
+  const parts = [], directory = [];
+  const names = new Set();
+  let offset = 0, directoryBytes = 0;
+  for (const file of files) {
+    if (names.has(file.name) || !/^scan-\d{2}\.jpg$/.test(file.name) || !file.size ||
+        offset + file.size + directoryBytes + 160 > HG_SCAN_PDF_BYTES) throw new Error("图片包超出上限，请按页码分段导出。");
+    names.add(file.name);
+    let crc = 0xffffffff;
+    const reader = file.stream().getReader();
+    try {
+      for (;;) {
+        signal?.throwIfAborted();
+        const { value, done } = await reader.read();
+        if (done) break;
+        for (const byte of value) crc = hgZipCRC[(crc ^ byte) & 255] ^ (crc >>> 8);
+      }
+    } finally {
+      await reader.cancel();
+    }
+    const name = new TextEncoder().encode(file.name);
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(4, 20, true);
+    local.setUint16(12, 0x21, true); // DOS 日期 1980-01-01，不写入文档或系统时间。
+    local.setUint32(14, ~crc, true);
+    local.setUint32(18, file.size, true);
+    local.setUint32(22, file.size, true);
+    local.setUint16(26, name.length, true);
+    parts.push(local.buffer, name, file);
+    const entry = new DataView(new ArrayBuffer(46));
+    entry.setUint32(0, 0x02014b50, true);
+    entry.setUint16(4, 20, true);
+    new Uint8Array(entry.buffer, 6, 26).set(new Uint8Array(local.buffer, 4, 26)); // 复用尺寸、时间和 CRC。
+    entry.setUint32(42, offset, true);
+    directory.push(entry.buffer, name);
+    directoryBytes += 46 + name.length;
+    offset += 30 + name.length + file.size;
+  }
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, directoryBytes, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...parts, ...directory, end.buffer], { type: "application/zip" });
+}
+
 /** 准备分享用 File：沿用参考示例的文件头、MIME、扩展名和非空检查。 */
 export async function hgPrepareScanFile(blob, name) {
   if (!(blob instanceof Blob) || !blob.size || typeof name !== "string" || /[/\\]/u.test(name) ||
@@ -54,7 +109,8 @@ export async function hgPrepareScanFile(blob, name) {
   const starts = (expected) => expected.every((byte, index) => bytes[index] === byte);
   const valid = (blob.type === "image/jpeg" && /\.jpe?g$/i.test(name) && starts([255, 216, 255])) ||
     (blob.type === "image/png" && /\.png$/i.test(name) && starts([137, 80, 78, 71, 13, 10, 26, 10])) ||
-    (blob.type === "application/pdf" && /\.pdf$/i.test(name) && starts([37, 80, 68, 70, 45]));
+    (blob.type === "application/pdf" && /\.pdf$/i.test(name) && starts([37, 80, 68, 70, 45])) ||
+    (blob.type === "application/zip" && /\.zip$/i.test(name) && starts([80, 75, 3, 4]));
   if (!valid) throw new TypeError("导出文件的内容与格式不符。");
   return new File([blob], name, { type: blob.type });
 }
