@@ -85,6 +85,8 @@ const WrappedHGCommerceCatalogPage = WithNavigation(React.lazy(() => import("../
 const HGCommerceCartPage = React.lazy(() => import("../pages/mall/hg_commerce_cart_page.jsx"));
 const WrappedHGCommerceDebugTradePage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_debug_trade_page.jsx")));
 const WrappedHGCommerceCheckoutPage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_checkout_page.jsx")));
+const WrappedHGSimTradePage = WithNavigation(React.lazy(() => import("../pages/mall/hg_simulation/hg_sim_trade_page.jsx")));
+const hgSimTradeElement = (view) => hgLazyElement(<WrappedHGSimTradePage view={view} />, "正在加载模拟交易…");
 // 类目新建/编辑/删除为独立路由页；编辑与删除需要路由参数，均注入导航能力。
 const WrappedHGCommerceCategoryCreatePage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_category_create_page.jsx")));
 const WrappedHGCommerceCategoryEditPage = WithNavigation(React.lazy(() => import("../pages/mall/hg_commerce_category_edit_page.jsx")));
@@ -152,6 +154,13 @@ const HGRouter = createBrowserRouter([
         path: ROUTE_PATH.COMMERCE_DEBUG_TRADE,
         element: hgLazyElement(<WrappedHGCommerceDebugTradePage />, "正在加载隔离模拟交易..."),
       },
+      { path: ROUTE_PATH.COMMERCE_SIM_CHECKOUT, element: hgSimTradeElement("checkout") },
+      { path: ROUTE_PATH.COMMERCE_SIM_CASHIER, element: hgSimTradeElement("cashier") },
+      { path: ROUTE_PATH.COMMERCE_SIM_RESULT, element: hgSimTradeElement("result") },
+      { path: ROUTE_PATH.COMMERCE_SIM_ORDERS, element: hgSimTradeElement("list") },
+      { path: ROUTE_PATH.COMMERCE_SIM_ORDER, element: hgSimTradeElement("order") },
+      { path: ROUTE_PATH.COMMERCE_SIM_LOGISTICS, element: hgSimTradeElement("logistics") },
+      { path: ROUTE_PATH.COMMERCE_SIM_CARD, element: hgSimTradeElement("card") },
       ...(["pre", "release"].includes(import.meta.env.MODE) ? [{
         path: ROUTE_PATH.COMMERCE_CHECKOUT,
         element: hgLazyElement(<WrappedHGCommerceCheckoutPage />, "正在加载正式结算…"),

@@ -19,6 +19,13 @@ export const ROUTE_PATH = Object.freeze({
   COMMERCE_DETAIL: "/mall/commerce/:productId", // 已审核已上架商品详情
   COMMERCE_CART: "/mall/commerce/cart", // 人民币商城本人购物车
   COMMERCE_CHECKOUT: "/mall/commerce/checkout", // pre/release 正式结算；渠道是否可用由 Go 返回
+  COMMERCE_SIM_CHECKOUT: "/mall/simulation/checkout", // 冻结报价和本人地址。
+  COMMERCE_SIM_CASHIER: "/mall/simulation/cashier/:paymentId", // 本人虚拟卡收银台。
+  COMMERCE_SIM_RESULT: "/mall/simulation/payment/:paymentId", // 从主库核对本人付款事实。
+  COMMERCE_SIM_ORDERS: "/mall/simulation/orders", // 本人模拟订单列表。
+  COMMERCE_SIM_ORDER: "/mall/simulation/orders/:orderId", // 当前本人订单。
+  COMMERCE_SIM_LOGISTICS: "/mall/simulation/orders/:orderId/logistics", // 本人可信运单及轨迹。
+  COMMERCE_SIM_CARD: "/mall/simulation/card", // 本人模拟卡、流水及 PIN。
   COMMERCE_DEBUG_TRADE: "/mall/commerce-debug", // 仅 Vite debug 可见的隔离模拟交易工作台
   COMMERCE_CATEGORY_CREATE: "/mall/commerce/category/create", // 平台普通类目新建页（类目管理列表右上角进入）
   COMMERCE_CATEGORY_EDIT: "/mall/commerce/category/:categoryId/edit", // 平台普通叶子类目编辑页

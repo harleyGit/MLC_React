@@ -95,6 +95,7 @@ export const HGMANAGER_API = {
   COMMERCE_STOCK_ADJUST: "/api/v1/commerce/merchant/inventory/adjust", // 本店 debug 有审计的盘点
   COMMERCE_QUOTE: "/api/v1/commerce/orders/preview", // 生产 CNY debug 服务端报价
   COMMERCE_CHECKOUT_CAPABILITIES: "/api/v1/commerce/checkout/capabilities",
+  COMMERCE_SIMULATION: "/api/v1/commerce/simulation", // 独立模拟实例；与正式结算和旧沙箱接口分开。
   COMMERCE_CHECKOUT_PREVIEW: "/api/v1/commerce/checkout/preview",
   COMMERCE_CHECKOUT_ORDERS: "/api/v1/commerce/checkout/orders",
   COMMERCE_CHECKOUT_DETAIL: "/api/v1/commerce/checkout/orders/detail",

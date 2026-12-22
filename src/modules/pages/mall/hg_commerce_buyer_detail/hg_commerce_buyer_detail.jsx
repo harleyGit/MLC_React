@@ -6,6 +6,7 @@ import { normalizeVideoCoverUrl } from "../../bilibili/hg_bili_media_url.js";
 import { hgMatchedSKU, hgRestoreSKUSelection } from "../hg_commerce_sku.js";
 import styles from "../hg_commerce_studio.module.css";
 import HGCommerceVM from "../hg_commerce_vm.js";
+import HGSimTradeVM from "../hg_simulation/hg_sim_trade_vm.jsx";
 import { HGProductDetailFrame, HGProductLowerLayout, HGProductOverview } from "../hg_commerce_product_content/hg_product_detail_layout.jsx";
 import HGProductImageViewer from "../hg_commerce_product_content/hg_product_image_viewer.jsx";
 import HGCommerceDetailTabs from "./hg_commerce_detail_tabs.jsx";
@@ -36,6 +37,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
     hgCartMessage: "", // 加购结果或库存提示。
     hgCartError: "", // 加购失败仍可重试。
     hgFormalEnabled: false, // 只有对应环境和服务端渠道能力都满足才开放真实结算。
+    hgSimEnabled: false, // 由当前站点的隔离模拟能力决定，所有 Vite 环境均可探测。
     hgContent: null, // 懒读的结构化正文和附件；旧产品不需要单独查询。
     hgContentLoading: false, // 懒读取只允许一个在途请求。
     hgContentError: "", // 长图文档不可用时保留基础介绍。
@@ -51,11 +53,16 @@ export default class HGCommerceBuyerDetail extends React.Component {
   hgContentFlight = null; // 内容只在同一发布版本请求一次。
   hgVideoSequence = 0; // 关闭视频或换商品使迟到媒体结果过期。
   hgVideoDialog = React.createRef(); // 原生对话框管理焦点和 Escape。
+  hgSimCapability = null; // 当前商品详情的能力探测生命周期。
 
   componentDidMount() {
     this.hgMounted = true;
     void this.hgLoad();
     void this.hgLoadFormalCapability();
+    this.hgSimCapability = new AbortController();
+    void HGSimTradeVM.capabilities({ signal: this.hgSimCapability.signal }).then((capability) => {
+      if (this.hgMounted) this.setState({ hgSimEnabled: capability?.simulation === true && capability.acceptNew === true });
+    }).catch(() => {}); // 普通资金实例没有模拟路由，入口保持隐藏。
   }
 
   componentDidUpdate(hgPrevious) {
@@ -69,6 +76,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
 
   componentWillUnmount() {
     this.hgMounted = false;
+    this.hgSimCapability?.abort();
     this.hgSequence += 1;
     this.hgVideoSequence += 1;
   }
@@ -207,6 +215,8 @@ export default class HGCommerceBuyerDetail extends React.Component {
         <button type="button" className={styles.primary} disabled={!hgCanBuy || this.state.hgCartBusy}
           onClick={this.hgAddToCart}>{this.state.hgCartBusy ? "加入中…" : "加入购物车"}</button>
         {hgCanBuy && hgFormal && <Link className={styles.secondary} to={hgCheckout}>立即购买</Link>}
+        {hgCanBuy && this.state.hgSimEnabled && hgProduct.productType === "PHYSICAL" && <Link className={styles.secondary}
+          to={`${ROUTE_PATH.COMMERCE_SIM_CHECKOUT}?${hgParams}`}>使用虚拟卡购买</Link>}
         {hgCanBuy && hgFormal && hgSKU.groupPriceCent > 0 && !hgCompact && <Link className={styles.secondary} to={`${hgCheckout}&purchaseType=group_create`}>发起拼单</Link>}
         {hgCanBuy && import.meta.env.MODE === "debug" && !hgCompact && <Link className={styles.secondary}
           to={`${ROUTE_PATH.COMMERCE_DEBUG_TRADE}?${hgParams}`}>前往模拟下单</Link>}

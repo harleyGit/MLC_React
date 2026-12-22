@@ -356,6 +356,7 @@ export default class HGMessageCenterVM {
     if (!targetId) return "";
     if (targetType === "video") return `/bilibili/content/video/${encodeURIComponent(targetId)}`;
     if (targetType === "order") return `/mall/orders/${encodeURIComponent(targetId)}`;
+    if (targetType === "sim_trade") return `/mall/simulation/orders/${encodeURIComponent(targetId)}`;
     if (targetType === "user") return `/space/${encodeURIComponent(targetId)}`;
     return "";
   };

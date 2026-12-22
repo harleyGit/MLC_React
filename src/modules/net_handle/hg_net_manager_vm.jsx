@@ -173,13 +173,13 @@ class HGNetManagerVM extends HGNetManager {
   }
 
   // 获取本人收货地址列表；后端按 id 倒序返回，单用户最多 20 条。
-  getAddressList() {
-    return this.get(HGMANAGER_API.PROFILE_ADDRESSES);
+  getAddressList(options) {
+    return this.get(HGMANAGER_API.PROFILE_ADDRESSES, undefined, options);
   }
 
   // 新增本人收货地址；第一条地址由后端自动设为默认地址。
-  createAddress(addressBody) {
-    return this.post(HGMANAGER_API.PROFILE_ADDRESSES, addressBody);
+  createAddress(addressBody, options) {
+    return this.post(HGMANAGER_API.PROFILE_ADDRESSES, addressBody, options);
   }
 
   // 修改本人收货地址：接口以 query id 定位，请求体为全量字段，不改变默认状态。

@@ -3,11 +3,43 @@ import { hgOpenBrowser } from "./hg_browser_fixture.mjs";
 
 const build = process.argv[2];
 assert.ok(build, "传入预发布构建目录");
+const live = process.env.MLC_SIM_TRADE_BUYER_SCENARIO && JSON.parse(process.env.MLC_SIM_TRADE_BUYER_SCENARIO);
 const cart = new Map([["sku-blue", 1]]); // 本次浏览器的隔离购物车，便于验证提交与结算使用同一规格。
 const writes = [];
 let productState = "ready"; // 商品请求可分别注入失败、空列表和成功。
-const browser = await hgOpenBrowser(build, {
+let simEnabled = false; // 独立模拟接口只在买家用例中打开。
+let simPaid = false; // 本夹具的模拟权威付款状态，不作为后端验收证据。
+let simConfirmCalls = 0; // 用以核对刷新和关闭弹层不会重发命令。
+const browser = await hgOpenBrowser(build, live ? {
+  liveOrigin: live.origin,
+  initScript: `localStorage.setItem("manager_token", ${JSON.stringify(live.token)});`,
+} : {
   api(url, request) {
+    const simulation = "/api/v1/commerce/simulation";
+    if (url.pathname.startsWith(`${simulation}/`)) {
+      if (!simEnabled) return { status: 404 };
+      const path = url.pathname.slice(simulation.length);
+      const payment = { paymentId: "SIMPAY-TEST", orderId: "SIMORDER-TEST", amountMinor: "599900",
+        status: simPaid ? "PAID" : "READY", version: simPaid ? "2" : "1",
+        expiresAt: new Date(Date.now() + 120_000).toISOString(), serverNow: new Date().toISOString(), simulation: true };
+      switch (path) {
+        case "/capabilities": return { result: { simulation: true, acceptNew: true } };
+        case "/quotes": return { result: { quoteId: "SIMQUOTE-TEST", title: "隔离模拟手机", quantity: 1, specs: { 颜色: "冰川白" },
+          expiresAt: payment.expiresAt, serverNow: payment.serverNow,
+          breakdown: { subtotalMinor: "599900", shippingMinor: "0", discountMinor: "0", amountMinor: "599900" } } };
+        case "/orders": return { result: { orderId: payment.orderId, paymentId: payment.paymentId } };
+        case "/payments/cashier": return { result: { ...payment, acceptNew: true, pinReady: true, card: {
+          cardId: "SIMCARD-TEST", balanceMinor: "5000000", last4: "1024", frozen: false,
+        } } };
+        case "/payments/challenges": return { result: { challengeId: "SIMCHALLENGE-TEST" } };
+        case "/payments/confirm":
+          simConfirmCalls++;
+          simPaid = true;
+          return { status: 503, message: "夹具：已提交但响应中断" };
+        case "/payments/detail": return { result: payment };
+        default: return { status: 404 };
+      }
+    }
     if (url.pathname === "/api/v1/commerce/products") {
       if (productState === "error") return { status: 503, message: "夹具：商品列表暂不可用" };
       if (productState === "empty") return { result: { list: [], hasMore: false } };
@@ -39,12 +71,95 @@ const byText = (selector, text) => `Array.from(document.querySelectorAll(${JSON.
 const clickText = async (selector, text) => {
   await browser.wait(byText(selector, text));
   await browser.evaluate(`(() => {
-    ${byText(selector, text)}.setAttribute("data-responsive-click", "true");
+    const target = ${byText(selector, text)};
+    target.scrollIntoView({ block: "center", inline: "nearest" });
+    target.setAttribute("data-responsive-click", "true");
   })()`);
   await browser.click('[data-responsive-click="true"]');
   await browser.evaluate('document.querySelector("[data-responsive-click]")?.removeAttribute("data-responsive-click")');
 };
 
+async function hgBuyerAgainstGo() {
+  try {
+    await browser.resize(1440, 900);
+    await browser.navigate(`/mall/commerce/${live.product}?skuId=${live.sku}`, byText("a", "使用虚拟卡购买"));
+    await clickText("a", "使用虚拟卡购买");
+    await browser.wait(`${byText("button", "确认金额并提交订单")}?.disabled === false`);
+    assert.equal(await browser.evaluate('document.body.innerText.includes("¥5,999.00")'), true);
+    await clickText("button", "确认金额并提交订单");
+    const committed = (operation) => browser.evaluate(`fetch("/__hg_trade_committed?operation=${operation}",
+      { cache: "no-store" }).then(response => response.ok)`);
+    await browser.wait('document.body.innerText.includes("暂未确认建单结果")', 12_000);
+    assert.equal(await committed("order"), true);
+    // 后端已提交、连接实际关闭；重开同一路径只能查询原请求。
+    const checkout = await browser.evaluate("location.pathname + location.search");
+    await browser.navigate(checkout, 'location.pathname.includes("/simulation/cashier/") && document.body.innerText.includes("激活本人模拟卡")');
+    const cashier = await browser.evaluate("location.pathname");
+    await clickText("button", "激活本人模拟卡");
+    await browser.wait(`!${byText("button", "激活本人模拟卡")} && ${byText("a", "设置模拟支付密码")}`);
+    await clickText("a", "设置模拟支付密码");
+    await browser.wait(`${byText("button", "设置模拟支付密码")}?.disabled === false`);
+    await clickText("button", "设置模拟支付密码");
+    for (const [name, value] of Object.entries({ currentPassword: live.password, mfaCode: live.mfa, newPin: live.pin })) {
+      await browser.click(`dialog[open] [name="${name}"]`);
+      await browser.type(value);
+    }
+    await clickText("dialog[open] button", "保存模拟 PIN");
+    await browser.wait('document.body.innerText.includes("模拟 PIN 已生效")');
+    await browser.navigate(cashier, `${byText("button", "确认付款")}?.disabled === false`);
+    const enterPIN = async (pin) => {
+      await clickText("button", "确认付款");
+      await browser.click("dialog[open] input[type=password]");
+      await browser.type(pin);
+      await clickText("dialog[open] button", "提交模拟付款");
+    };
+    await enterPIN("000001");
+    await browser.wait('document.querySelector("main [role=alert]")?.textContent.includes("密码错误")');
+
+    const result = cashier.replace("/cashier/", "/payment/");
+    assert.equal(await browser.evaluate(`Boolean(window.hgTradePeer = window.open(${JSON.stringify(result)}, "hg-trade-peer"))`, true), true);
+    await browser.foreground();
+    // 第二个同源标签持有同一个支付 ID，以自己的页面状态补读，不交叉写入 PIN。
+    await enterPIN(live.pin);
+    await browser.wait(`document.body.innerText.includes("付款结果核对中") &&
+      ${byText("button", "查询权威状态")}?.disabled === false && !document.querySelector("dialog[open]")`, 12_000);
+    assert.equal(await committed("payment"), true);
+    assert.equal(await browser.evaluate(`${byText("button", "确认付款")}.disabled`), true);
+    assert.equal(await browser.evaluate(`Object.keys(sessionStorage).some(key => key.startsWith("mlc.sim.payment."))`), true);
+    assert.equal(await browser.evaluate(`JSON.stringify({ ...localStorage, ...sessionStorage }).includes(${JSON.stringify(live.pin)})`), false);
+    await browser.evaluate('fetch("/__hg_trade_reconnect", { method: "POST" }).then(response => response.ok)');
+    await browser.navigate(cashier, 'document.body.innerText.includes("模拟支付成功")');
+    // 用命名窗口重新取得页面引用，实际在另一标签重新打开权威结果。
+    await browser.evaluate(`window.hgTradePeer = window.open(${JSON.stringify(result)}, "hg-trade-peer"); true`, true);
+    await browser.foreground();
+    await browser.wait(`window.hgTradePeer?.document.body?.innerText.includes("模拟支付成功") ||
+      Boolean(Array.from(window.hgTradePeer?.document.querySelectorAll("button") || [])
+        .find(button => button.textContent === "查询权威状态"))`);
+    await browser.evaluate(`Array.from(window.hgTradePeer.document.querySelectorAll("button"))
+      .find(button => button.textContent === "查询权威状态")?.click(); true`);
+    await browser.wait('window.hgTradePeer?.document.body?.innerText.includes("模拟支付成功")');
+    await browser.evaluate("window.hgTradePeer.close(); true");
+
+    await clickText("a", "查看订单");
+    await browser.wait(byText("button", "申请售后"));
+    assert.equal(await browser.evaluate(`Boolean(${byText("button", "确认收货")})`), false);
+    assert.equal(await browser.evaluate(`Boolean(${byText("a", "查看物流")})`), false);
+    const orderPath = await browser.evaluate("location.pathname");
+    await browser.navigate(`${orderPath}/logistics`, 'document.body.innerText.includes("暂无有效模拟运单")');
+    await clickText("a", "返回订单详情");
+    await clickText("button", "申请售后");
+    await browser.click("dialog[open] textarea");
+    await browser.type("隔离浏览器售后验证");
+    await clickText("dialog[open] button", "确认");
+    await browser.wait('document.body.innerText.includes("待商家审核")');
+    assert.deepEqual(browser.exceptions, []);
+    console.log("通过：真实 Go 签名/JWT/MySQL/Redis 的买家下单、提交断线恢复、开卡与 MFA 设 PIN、错误 PIN、付款未知、双标签补读及售后。");
+  } finally {
+    await browser.close();
+  }
+}
+
+async function hgFixtureInteractions() {
 try {
   await browser.resize(1440, 900);
   await browser.navigate("/mall/commerce", 'document.querySelector(\'main[aria-label="人民币商品目录"]\')');
@@ -115,6 +230,39 @@ try {
   await clickText("button", "试算应付金额");
   await browser.wait('document.querySelector(\'[aria-label="正式人民币结算"]\')?.innerText.includes("确认金额并创建订单")');
   assert.ok(await browser.evaluate('document.querySelector(\'[aria-label="正式人民币结算"]\').innerText.includes("15.99")'));
+
+  // 实际浏览器检查模拟 PC/窄屏界面、Esc 和丢响应后只查询；接口响应为隔离 UI 夹具。
+  simEnabled = true;
+  await browser.resize(1440, 900);
+  await browser.navigate("/mall/commerce/123?skuId=sku-blue", byText("a", "使用虚拟卡购买"));
+  await clickText("a", "使用虚拟卡购买");
+  await browser.wait('Boolean(document.querySelector("main h1")?.textContent === "确认订单")');
+  await browser.wait(`${byText("button", "确认金额并提交订单")}?.disabled === false`);
+  const noOverflow = 'document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1';
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await browser.resize(width, 900);
+    assert.equal(await browser.evaluate(noOverflow), true, `模拟确认订单 ${width}px 无页面溢出`);
+  }
+  await clickText("button", "确认金额并提交订单");
+  await browser.wait(`${byText("button", "确认付款")}?.disabled === false`);
+  await clickText("button", "确认付款");
+  await browser.wait('document.querySelector("dialog[open] input[type=password]")');
+  await browser.click('dialog[open] input[type=password]');
+  await browser.type("000001");
+  await browser.key("Escape");
+  await browser.wait('!document.querySelector("dialog[open]")');
+  assert.equal(simConfirmCalls, 0);
+  await clickText("button", "确认付款");
+  assert.equal(await browser.evaluate('document.querySelector("dialog[open] input").value'), "");
+  await browser.click('dialog[open] input[type=password]');
+  await browser.type("000001");
+  await clickText("dialog[open] button", "提交模拟付款");
+  await browser.wait('document.body.innerText.includes("模拟支付成功")');
+  await browser.navigate("/mall/simulation/payment/SIMPAY-TEST", 'document.body.innerText.includes("模拟支付成功")');
+  assert.equal(simConfirmCalls, 1);
+  assert.equal(await browser.evaluate('JSON.stringify({ ...localStorage, ...sessionStorage }).includes("000001")'), false);
+  assert.equal(await browser.evaluate(noOverflow), true);
+  simEnabled = false;
 
   productState = "error";
   await browser.navigate("/mall/commerce", 'document.body.innerText.includes("重试读取商品")');
@@ -219,4 +367,8 @@ try {
 } finally {
   await guest.close();
 }
-console.log("通过：三端与桌面导航、嵌套滚动锁、商城筛选和 SKU、加购与报价、空态和重试、采集卡片、视频流、触屏裁剪、可视键盘及 IAM 负向场景。");
+console.log("通过：三端与桌面导航、嵌套滚动锁、商城筛选和 SKU、加购与报价、模拟结算响应式 / PIN / 失联查证、空态和重试、采集卡片、视频流、触屏裁剪、可视键盘及 IAM 负向场景。");
+}
+
+if (live) await hgBuyerAgainstGo();
+else await hgFixtureInteractions();

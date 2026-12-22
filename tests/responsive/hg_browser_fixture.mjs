@@ -197,9 +197,10 @@ function hgResponse(url, access, method) {
   return { items: [], list: [], records: [], rows: [], total: 0, next_cursor: "", nextCursor: "" };
 }
 
-/** 启动隔离用例；api 可覆盖特定夹具响应，initScript 仅注入本次测试源。 */
-export async function hgOpenBrowser(hgDirectory, { api, initScript = "" } = {}) {
-  const { server, origin } = await hgServeBuild(hgDirectory);
+/** 默认使用静态夹具；传入真实 Go 地址时所有 API 请求均由该回环服务接管。 */
+export async function hgOpenBrowser(hgDirectory, { api, initScript = "", liveOrigin } = {}) {
+  if (liveOrigin && !/^http:\/\/127\.0\.0\.1:\d+$/.test(liveOrigin)) throw new Error("只允许隔离回环 Go 地址");
+  const { server, origin } = liveOrigin ? { origin: liveOrigin } : await hgServeBuild(hgDirectory);
   const profile = await mkdtemp(join(process.env.HG_TMP_DIR || tmpdir(), "mlc-responsive-chrome-"));
   let chrome;
   let cdp;
@@ -210,7 +211,7 @@ export async function hgOpenBrowser(hgDirectory, { api, initScript = "" } = {}) 
       chrome.kill();
       await exited;
     }
-    await new Promise((done) => server.close(done));
+    if (server) await new Promise((done) => server.close(done));
     await rm(profile, { recursive: true, force: true, maxRetries: 2 });
   };
   try {
@@ -227,6 +228,12 @@ export async function hgOpenBrowser(hgDirectory, { api, initScript = "" } = {}) 
     cdp.on("Fetch.requestPaused", (event) => {
       const { requestId, request } = event;
       const url = new URL(request.url);
+      if (liveOrigin) {
+        const action = url.origin === origin ? "Fetch.continueRequest" : "Fetch.failRequest";
+        const params = url.origin === origin ? { requestId } : { requestId, errorReason: "BlockedByClient" };
+        void cdp.send(action, params).catch(() => {});
+        return;
+      }
       if (hgIsAPI(url.pathname)) {
         if (request.method !== "OPTIONS") {
           requests.push(url.pathname);
@@ -256,17 +263,18 @@ export async function hgOpenBrowser(hgDirectory, { api, initScript = "" } = {}) 
     });
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
-    await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+    // 真实回环请求不经 CDP 拦截，浏览器直接观察连接中断。
+    await cdp.send("Fetch.enable", { patterns: [{ urlPattern: liveOrigin ? "https://*" : "*" }] });
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `if (location.origin === ${JSON.stringify(origin)}) { ${hgSeedSession}\n${initScript} }`,
+      source: `if (location.origin === ${JSON.stringify(origin)}) { ${liveOrigin ? "" : hgSeedSession}\n${initScript} }`,
     });
-    const evaluate = async (expression) => {
-      const value = await cdp.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    const evaluate = async (expression, userGesture = false) => {
+      const value = await cdp.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture });
       if (value.exceptionDetails) throw new Error(value.exceptionDetails.exception?.description || value.exceptionDetails.text);
       return value.result.value;
     };
-    const wait = (predicate) => evaluate(`new Promise((resolve, reject) => {
-      const end = performance.now() + 4500;
+    const wait = (predicate, timeout = 4500) => evaluate(`new Promise((resolve, reject) => {
+      const end = performance.now() + ${timeout};
       function check() {
         if (${predicate}) resolve(true);
         else if (performance.now() >= end) reject(new Error("视图等待超时"));
@@ -287,6 +295,7 @@ export async function hgOpenBrowser(hgDirectory, { api, initScript = "" } = {}) 
     return {
       requests, calls, exceptions, close, evaluate, wait,
       access: (value) => { access = value; },
+      foreground: () => cdp.send("Page.bringToFront"),
       async navigate(path, ready = `document.querySelector("#root")?.innerText.length > 4
         && ![...document.querySelectorAll('[class*="_inlineRoot_"]')].some(node => /^正在加载.*[.。…]$/.test(node.innerText.trim()))`) {
         const loaded = new Promise((done) => cdp.on("Page.loadEventFired", done));

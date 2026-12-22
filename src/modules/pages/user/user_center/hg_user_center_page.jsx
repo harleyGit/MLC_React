@@ -14,6 +14,7 @@ import HGMerchantProductEditPage from "../../mall/hg_merchant_product_edit_page"
 import HGMerchantPublishPage from "../../mall/hg_merchant_publish/hg_merchant_publish_page.jsx";
 import HGMerchantCoinPublishPage from "../../mall/hg_merchant_coin_publish_page";
 import HGMerchantOrdersPage from "../../mall/hg_merchant_orders_page";
+import HGSimEntry from "../../mall/hg_simulation/hg_sim_entry.jsx";
 import HGMerchantCommercePage from "../../mall/hg_merchant_commerce_page";
 import HGMerchantMembershipPlansPage from "../../mall/hg_merchant_membership_plans_page";
 import HGImContactsPage from "../../im_contacts/hg_im_contacts_page";
@@ -92,10 +93,10 @@ class HGUserCenterPage extends Component {
   renderContent = () => {
     const selectedKey = this.getSelectedKey(); // URL 对应的业务菜单，浏览器前进/后退自动恢复。
     if (selectedKey === USER_CENTER_MENU_KEYS.UNPAID) {
-      return <HGMallPendingOrdersPage />;
+      return <><HGSimEntry to={ROUTE_PATH.COMMERCE_SIM_ORDERS}>我的模拟订单</HGSimEntry><HGMallPendingOrdersPage /></>;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.REVIEW) {
-      return <HGMallPaidOrdersPage />;
+      return <><HGSimEntry to={ROUTE_PATH.COMMERCE_SIM_ORDERS}>我的模拟订单</HGSimEntry><HGMallPaidOrdersPage /></>;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT) {
       // 商家入驻申请只展示申请卡片；商品、发布与订单由下面的子菜单各自渲染。

@@ -1,0 +1,46 @@
+.trade {
+  inline-size: min(100%, 80rem);
+  margin-inline: auto;
+  padding: clamp(.75rem, 2vw, 1.5rem);
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+
+.cols { display: grid; min-width: 0; gap: 1rem; align-items: start; }
+.bar { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.bar > * { max-width: 100%; }
+.hint { color: var(--hg-color-text-secondary); }
+.price { font-size: clamp(1.55rem, 4vw, 2rem); }
+.item { display: flex; gap: .85rem; align-items: center; min-width: 0; }
+.item img { inline-size: 4.5rem; block-size: 4.5rem; object-fit: cover; border-radius: .55rem; }
+.itemPlaceholder { flex: 0 0 4.5rem; block-size: 4.5rem; display: grid; place-items: center; background: var(--color-bg-subtle); border-radius: .55rem; }
+.itemPlaceholder svg { inline-size: 100%; block-size: 100%; }
+.item > :last-child { min-width: 0; }
+.steps { display: flex; flex-wrap: wrap; gap: .7rem 1.1rem; padding-inline-start: 1.4rem; margin: 0; }
+.steps [aria-current="step"] { font-weight: 750; color: var(--hg-color-primary-active); }
+.timeline { padding-inline-start: 1.25rem; margin: 0; display: grid; gap: 1rem; }
+.timeline time { display: block; color: var(--hg-color-text-secondary); font-size: .88rem; }
+.facts { display: grid; grid-template-columns: minmax(5rem, auto) minmax(0, 1fr); gap: .45rem .8rem; margin: 0; }
+.facts > dd { margin: 0; }
+.dialog {
+  inline-size: min(30rem, calc(100% - 1.5rem));
+  max-block-size: calc(100dvh - 2rem);
+  padding: 1.2rem;
+  color: var(--hg-color-text);
+  background: var(--hg-color-surface);
+  border: 1px solid var(--hg-color-border);
+  border-radius: .85rem;
+  overflow: auto;
+}
+.dialog::backdrop { background: rgb(0 0 0 / .5); }
+.dialog:not([open]) { display: none; }
+.trade :is(button, a[class]) { min-block-size: 44px; }
+.trade :is(input, textarea) { font-size: 1rem; }
+.code { font-variant-numeric: tabular-nums; }
+.table { overflow-x: auto; max-width: 100%; }
+.table table { border-collapse: collapse; min-width: 100%; text-align: start; }
+.table :is(th, td) { padding: .55rem; border-block-end: 1px solid var(--hg-color-border); text-align: start; }
+
+@media (min-width: 1024px) {
+  .cols { grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 1fr); }
+}

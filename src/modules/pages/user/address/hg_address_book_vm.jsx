@@ -20,11 +20,12 @@ const HG_PHONE_PATTERN = /^1[3-9]\d{9}$/;
 export default class HGAddressBookVM {
   /**
    * 读取本人收货地址列表。
+   * @param {Object} [options] 结算页可附加请求取消和账号校验。
    * @returns {Promise<Array<Object>>} 地址数组，服务端最多返回 20 条。
    * @throws {Error} 请求失败或响应结构异常时抛出。
    */
-  static listAddresses() {
-    return HGNet.getAddressList()
+  static listAddresses(options) {
+    return HGNet.getAddressList(options)
       .then((response) => {
         if (!Array.isArray(response)) {
           throw new Error("收货地址列表响应异常");
@@ -36,10 +37,11 @@ export default class HGAddressBookVM {
   /**
    * 新增本人收货地址。
    * @param {Object} addressInput 后端 HGAddressInput 字段。
+   * @param {Object} [options] 结算页可附加请求取消和账号校验。
    * @returns {Promise<Object>} 新建后的地址对象。
    */
-  static createAddress(addressInput) {
-    return HGNet.createAddress(addressInput);
+  static createAddress(addressInput, options) {
+    return HGNet.createAddress(addressInput, options);
   }
 
   /**
