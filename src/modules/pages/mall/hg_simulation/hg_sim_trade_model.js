@@ -1,5 +1,8 @@
+import { hgSecureRequestId } from "../hg_mall_security.js";
+
 /** 模拟交易只接受稳定业务 ID；不把用户输入当作路径或价格。 */
 export const hgSimID = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
+export const hgSimIDPattern = String.raw`[A-Za-z0-9_\-]{1,64}`; // 浏览器 pattern 使用 Unicode v 模式，需要转义连字符。
 
 /** 路由只替换第一个业务 ID 参数。 */
 export const hgSimRoute = (route, value) => route.replace(/:\w+/, encodeURIComponent(value));
@@ -55,6 +58,18 @@ export function hgSimSavePending(scope, id, until = 0) {
 export function hgSimTime(value) {
   const time = Date.parse(value);
   return Number.isFinite(time) ? new Date(time).toLocaleString("zh-CN") : "—";
+}
+
+/** 履约及售后每次按原版本单笔受理；传输未知时保留原键，只保存非认证参数，最多记 50 笔。 */
+export function hgSimCommandKey(commands, path, body) {
+  const key = JSON.stringify([path, body]);
+  let requestId = commands.get(key);
+  if (!requestId) {
+    requestId = hgSecureRequestId();
+    if (commands.size >= 50) commands.delete(commands.keys().next().value);
+    commands.set(key, requestId);
+  }
+  return requestId;
 }
 
 /** 稳定状态名映射；未知值原样显示，不猜测业务结果。 */

@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import React from "react";
 import { HGFormatCoin } from "./hg_mall_amount.js";
 import * as hgSubNav from "../../../components/hg_navigation/hg_sub_nav.js";
+import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
 import {
   HG_MALL_ORDER_PAGE_SIZE,
   hgOrderCursorAt,
@@ -31,6 +32,9 @@ function hgPage(hgPath, hgVM, hgProps = {}) {
       if (hgDependency === "react") return React;
       if (hgDependency === "react-router-dom") return { Link: "a" };
       if (hgDependency.includes("hg_sub_nav")) return hgSubNav;
+      if (hgDependency.endsWith("hg_permission_codes.js")) return { HG_PERMISSIONS };
+      if (hgDependency.endsWith("hg_permission.jsx")) return { HGPermissionGate: "HGPermissionGate" };
+      if (hgDependency.endsWith("hg_sim_entry.jsx")) return { default: "HGSimEntry", __esModule: true };
       if (hgDependency.includes("hg_router_path") || hgDependency.includes("hg_route_path"))
         return {
           ROUTE_PATH: {

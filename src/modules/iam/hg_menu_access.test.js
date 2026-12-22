@@ -95,3 +95,17 @@ test("全站媒体盘点要求全局独立授权，本人资源入口不依赖�
   assert.equal(hgCanOpenOperation(inventoryRead, "resource_file_list"), false);
   assert.equal(hgCanOpenOperation(snapshot(HG_PERMISSIONS.MEDIA_INVENTORY_READ, "shop", "42"), "resource_media_inventory"), false);
 });
+
+test("虚拟银行入口须同时有隔离能力和全局读权限", () => {
+  const { hgFilterOperationMenu } = hgLoadMenuAccess();
+  const items = [{ key: "mall", children: [
+    { key: "mall_sim_bank", simulationOnly: true }, { key: "mall_sim_logistics", simulationOnly: true },
+  ] }];
+  const snapshot = {
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    grants: [{ scope_type: "global", scope_id: "", permission: HG_PERMISSIONS.MALL_SIM_BANK_READ }],
+  };
+  assert.equal(hgFilterOperationMenu(items, snapshot, false).length, 0);
+  assert.equal(hgFilterOperationMenu(items, { ...snapshot, grants: [] }, true).length, 0);
+  assert.equal(hgFilterOperationMenu(items, snapshot, true)[0].children.map((item) => item.key).join(","), "mall_sim_bank");
+});

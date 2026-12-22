@@ -23,16 +23,16 @@ export default class HGSimCardPage extends React.Component {
   scope = new AbortController(); // 退出页面清理在途 API。
   form = React.createRef(); // 直接清理 DOM 密码字段。
   dialog = React.createRef(); // 复用浏览器的键盘焦点范围。
-  stopSync = null; // 本人钱包通知监听。
+  sync = null; // 本人钱包通知监听。
   busy = false; // 同帧提交保护。
   read = 0; // 防止翻页时旧流水覆盖新结果。
 
   componentDidMount() {
     this.scope = new AbortController();
-    this.stopSync = hgSimSync(this.refresh, "wallet");
+    this.sync = hgSimSync(this.refresh, "wallet");
   }
   componentWillUnmount() {
-    this.stopSync?.();
+    this.sync?.stop();
     this.scope.abort();
     this.form.current?.reset();
   }

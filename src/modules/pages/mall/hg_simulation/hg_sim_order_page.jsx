@@ -35,14 +35,14 @@ export default class HGSimOrderPage extends React.Component {
   write = false; // 提交门闩。
   saleDraft = null; // 本页原售后请求，网络错误时保持同一请求及正文。
   dialog = React.createRef(); // 确认取消、收货及售后的焦点范围。
-  stopSync = null; // 离开本人订单后清理刷新。
+  sync = null; // 离开本人订单后清理刷新。
 
   componentDidMount() {
     this.scope = new AbortController();
-    this.stopSync = hgSimSync(this.refresh);
+    this.sync = hgSimSync(this.refresh);
   }
   componentWillUnmount() {
-    this.stopSync?.();
+    this.sync?.stop();
     this.scope.abort();
     this.read?.abort();
   }
@@ -126,7 +126,7 @@ export default class HGSimOrderPage extends React.Component {
       this.write = false;
       if (!this.scope.signal.aborted) {
         this.setState({ busy: false });
-        void this.refresh();
+        this.sync?.recheck();
       }
     }
   };

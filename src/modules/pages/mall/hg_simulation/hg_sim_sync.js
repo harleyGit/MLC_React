@@ -47,12 +47,13 @@ export function hgSimSync(refresh, category = "trade") {
   window.addEventListener("focus", recheck);
   window.addEventListener("hg:notification-changed", notice);
   void run(true);
-  return () => {
+  function stop() {
     stopped = true;
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", recheck);
     window.removeEventListener("online", recheck);
     window.removeEventListener("focus", recheck);
     window.removeEventListener("hg:notification-changed", notice);
-  };
+  }
+  return { recheck, stop }; // 本页提交命令后可重启退避轮询；卸载时释放监听。
 }

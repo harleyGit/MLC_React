@@ -7,6 +7,7 @@ import HGSimCheckoutPage from "./hg_sim_checkout_page.jsx";
 import HGSimCashierPage from "./hg_sim_cashier_page.jsx";
 import HGSimOrderPage from "./hg_sim_order_page.jsx";
 import HGSimCardPage from "./hg_sim_card_page.jsx";
+import HGSimMerchantPage from "./hg_sim_merchant_page.jsx";
 import { hgSimID } from "./hg_sim_trade_model.js";
 
 function hgSubscribeTradeOwner(listener) {
@@ -27,6 +28,7 @@ export default function HGSimTradePage(props) {
 const hgTitles = {
   checkout: "确认订单", cashier: "MLC 收银台", result: "模拟支付结果",
   list: "我的模拟订单", order: "模拟订单详情", logistics: "模拟物流轨迹", card: "我的虚拟卡",
+  merchant: "本店模拟交易",
 };
 
 class HGSimTradeScope extends React.Component {
@@ -66,6 +68,8 @@ class HGSimTradeScope extends React.Component {
           result={view === "result"} /> : <p role="alert">支付单编号无效。</p>;
       case "card":
         return <HGSimCardPage owner={owner} acceptNew={acceptNew} />;
+      case "merchant":
+        return <HGSimMerchantPage owner={owner} />;
       default:
         return view === "list" || hgSimID(params.orderId) ? <HGSimOrderPage owner={owner} view={view} orderId={params.orderId} />
           : <p role="alert">订单编号无效。</p>;

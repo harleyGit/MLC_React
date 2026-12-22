@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { hgOpenBrowser } from "./hg_browser_fixture.mjs";
 
 const build = process.argv[2];
@@ -10,12 +11,18 @@ let productState = "ready"; // 商品请求可分别注入失败、空列表和�
 let simEnabled = false; // 独立模拟接口只在买家用例中打开。
 let simPaid = false; // 本夹具的模拟权威付款状态，不作为后端验收证据。
 let simConfirmCalls = 0; // 用以核对刷新和关闭弹层不会重发命令。
+let simShop = false; // 仅 UI 夹具使用，真实店铺与权限另有隔离集成。
+const simPacked = new Set(); // 记下已受理打包，用于验证页面不会把冲突行当成已打包。
+const simPackCalls = []; // 记录非敏感业务 ID，断言逐单提交。
 const browser = await hgOpenBrowser(build, live ? {
   liveOrigin: live.origin,
-  initScript: `localStorage.setItem("manager_token", ${JSON.stringify(live.token)});`,
+  initScript: `if (!localStorage.getItem("manager_token")) localStorage.setItem("manager_token", ${JSON.stringify(live.token)});`,
 } : {
   api(url, request) {
     const simulation = "/api/v1/commerce/simulation";
+    if (simShop && url.pathname === "/api/v1/mall/merchant") {
+      return { result: { status: 1, merchantId: "SIM-SHOP", shopName: "响应式夹具店铺" } };
+    }
     if (url.pathname.startsWith(`${simulation}/`)) {
       if (!simEnabled) return { status: 404 };
       const path = url.pathname.slice(simulation.length);
@@ -37,6 +44,20 @@ const browser = await hgOpenBrowser(build, live ? {
           simPaid = true;
           return { status: 503, message: "夹具：已提交但响应中断" };
         case "/payments/detail": return { result: payment };
+        case "/merchant/orders":
+          return url.searchParams.get("cursor") ? { result: { items: [], nextCursor: "" } } : { result: {
+            items: ["SIMPACKED", "SIMCONFLICT"].map((orderId) => ({ orderId, title: `测试打包 ${orderId}`, remainingQuantity: 1,
+              amountMinor: "599900", fulfillmentStatus: simPacked.has(orderId) ? "PACKED" : "WAIT_PACK",
+              version: "2", allowedActions: simPacked.has(orderId) ? [] : ["pack"] })),
+            nextCursor: "sim-fixture-next",
+          } };
+        case "/merchant/fulfillment/pack": {
+          const { orderId } = JSON.parse(request.postData);
+          simPackCalls.push(orderId);
+          if (orderId === "SIMCONFLICT") return { status: 409, message: "夹具：订单状态已变化" };
+          simPacked.add(orderId);
+          return { result: { orderId } };
+        }
         default: return { status: 404 };
       }
     }
@@ -152,11 +173,148 @@ async function hgBuyerAgainstGo() {
     await browser.type("隔离浏览器售后验证");
     await clickText("dialog[open] button", "确认");
     await browser.wait('document.body.innerText.includes("待商家审核")');
+    if (live.staff) await hgStaffAgainstGo(orderPath);
     assert.deepEqual(browser.exceptions, []);
     console.log("通过：真实 Go 签名/JWT/MySQL/Redis 的买家下单、提交断线恢复、开卡与 MFA 设 PIN、错误 PIN、付款未知、双标签补读及售后。");
   } finally {
     await browser.close();
   }
+}
+
+async function hgStaffAgainstGo(orderPath) {
+  const merchant = "/mall/simulation/merchant"; // 实际商城工作台地址。
+  const bank = "/operation?menu=mall_sim_bank"; // 现有运维壳里的菜单页。
+  const orderId = orderPath.split("/").at(-1);
+  const sheet = '[role="dialog"]';
+  const hasText = (text) => `document.body.innerText.includes(${JSON.stringify(text)})`;
+  const enter = async (selector, value) => { await browser.click(selector); await browser.type(value); };
+  const activateActor = (token) => browser.evaluate(`localStorage.setItem("manager_token", ${JSON.stringify(token)}); true`);
+  const setTime = (name, minutes = 0) => browser.evaluate(`(() => {
+    const date = new Date(Date.now() + ${minutes} * 60_000);
+    const field = document.querySelector('input[name="${name}"]');
+    field.value = new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, field.step === "1" ? 19 : 16);
+    return true;
+  })()`);
+  const enterMFA = async ({ password, seed }) => {
+    const time = Buffer.alloc(8); // 标准 TOTP 的 30 秒时间步；仅使用本次临时运营主体。
+    time.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+    const hash = createHmac("sha1", Buffer.from(seed, "hex")).update(time).digest();
+    const code = ((hash.readUInt32BE(hash.at(-1) & 15) & 0x7fffffff) % 1_000_000).toString().padStart(6, "0");
+    await enter(`${sheet} input[name=currentPassword]`, password);
+    await enter(`${sheet} input[name=mfaCode]`, code);
+  };
+  const openApproval = async () => {
+    const row = `Array.from(document.querySelectorAll('[aria-label="虚拟银行审批队列"] tbody tr'))
+      .find(row => row.cells[0].textContent === ${JSON.stringify(live.ticket)})`;
+    await browser.wait(row);
+    await browser.evaluate(`(() => {
+      const button = ${row}.querySelector("button");
+      button.scrollIntoView({ block: "center" });
+      button.dataset.hgTestApproval = "true";
+    })()`);
+    await browser.click("[data-hg-test-approval=true]");
+    await browser.wait(`${hasText(live.ticket)} && Boolean(document.querySelector(${JSON.stringify(sheet)}))`);
+  };
+
+  // 买家直达商家和银行页均看不到业务操作。
+  await browser.navigate(merchant, hasText("已审核店主才可处理"));
+  await browser.navigate(bank, 'document.querySelector("[role=alert] h1")?.textContent === "403"');
+  await activateActor(live.staff.seller);
+  await browser.navigate(merchant, byText("button", "查看履约"));
+  for (const width of [1440, 1024, 390, 320]) {
+    await browser.resize(width, 900);
+    assert.equal(await browser.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1"), true);
+  }
+  await browser.resize(1440, 900);
+  await clickText("button", "售后审核");
+  await clickText("button", "拒绝售后");
+  await enter(`${sheet} textarea[name=reason]`, "本次隔离售后审核");
+  await clickText(`${sheet} button`, "提交售后审核");
+  await browser.wait(hasText("售后当前状态：已拒绝"));
+  await clickText("button", "订单与发货");
+  await browser.wait('document.querySelector(\'input[aria-label^="选择打包 "]\')');
+  await browser.click('input[aria-label^="选择打包 "]');
+  await clickText("button", "批量确认打包（1/20）");
+  await browser.wait(hasText("成功：已打包"));
+  await clickText("button", "查看履约");
+  await browser.wait(byText(`${sheet} button`, "审计解封收件信息"));
+  assert.equal(await browser.evaluate(hasText("本机验收地址")), false);
+  await clickText(`${sheet} button`, "审计解封收件信息");
+  await browser.wait(hasText("本机验收地址"));
+  await clickText(`${sheet} button`, "遮蔽收件人");
+  assert.equal(await browser.evaluate(hasText("本机验收地址")), false);
+  await clickText(`${sheet} button`, "设置默认模拟取件点");
+  await enter(`${sheet} input[name=label]`, "隔离浏览器取件点");
+  await clickText(`${sheet} button`, "确认提交履约动作");
+  await browser.wait('!document.querySelector(\'[role="dialog"] input[name=label]\')');
+  await clickText(`${sheet} button`, "预约模拟取件");
+  await browser.wait(`${byText(`${sheet} button`, "确认提交履约动作")}?.disabled === false`);
+  await setTime("start", 60);
+  await setTime("end", 120);
+  await clickText(`${sheet} button`, "确认提交履约动作");
+  await browser.wait(hasText("尚未揽收"));
+  await browser.wait(hasText("MLC 模拟快递 · DEMO-"), 10_000);
+  await browser.key("Escape");
+  await browser.wait('!document.querySelector(\'[role="dialog"]\')');
+
+  // 真正独立的承运商账号提交可信事件；店主的预约不能直接确认收货。
+  await activateActor(live.staff.requester.token);
+  await browser.navigate("/operation?menu=mall_sim_logistics", 'document.querySelector("h1")?.textContent === "模拟承运商"');
+  await enter('input[name=id]', orderId);
+  await clickText("button", "查询");
+  await browser.wait(hasText("MLC_DEMO · DEMO-"));
+  for (const [next, label] of [["已揽收", ""], ["运输中", "运输中"], ["派送中", "派送中"], ["已签收", "已签收"]]) {
+    if (label) {
+      await browser.click("#hg-sim-carrier-type");
+      await clickText("button", label);
+    }
+    await setTime("occurredAt");
+    await clickText("button", "登记可信模拟轨迹");
+    await browser.wait(`Array.from(document.querySelectorAll("ol li strong")).some(node => node.textContent === ${JSON.stringify(next)})`);
+  }
+  await activateActor(live.token);
+  await browser.navigate(orderPath, byText("button", "确认收货"));
+  await clickText("button", "确认收货");
+  await clickText("dialog[open] button", "确认");
+  await browser.wait(hasText("已结算"), 12_000);
+  await activateActor(live.staff.seller);
+  await browser.navigate(merchant, byText("button", "结算流水"));
+  await clickText("button", "结算流水");
+  await browser.wait(hasText("已结算"));
+
+  await activateActor(live.staff.requester.token);
+  await browser.navigate(bank, 'Boolean(document.querySelector(\'[aria-label="模拟银行账户"] tbody tr\'))');
+  await enter('input[name=userId]', live.buyer);
+  await browser.wait(`document.querySelector("input[name=userId]").value === ${JSON.stringify(live.buyer)}`);
+  await clickText("button", "查询模拟卡");
+  await browser.wait(`document.querySelectorAll('[aria-label="模拟银行账户"] tbody tr').length === 1 && ${hasText(live.buyer)}`);
+  await clickText("button", "查看模拟流水");
+  await browser.wait(hasText("44,001.00"));
+  await browser.key("Escape");
+  await clickText("button", "申请调账");
+  await enter(`${sheet} input[name=ticket]`, live.ticket);
+  await enter(`${sheet} textarea[name=reason]`, "隔离双人调账验收");
+  await enter(`${sheet} input[name=minor]`, "1000");
+  await enterMFA(live.staff.requester);
+  await clickText(`${sheet} button`, "提交独立审批申请");
+  await browser.wait(`!document.querySelector(${JSON.stringify(sheet)}) &&
+    Array.from(document.querySelectorAll('[role="status"]')).some(node => node.innerText.includes("待审批"))`);
+  await clickText("button", "审批队列");
+  await openApproval();
+  await browser.wait(hasText("自己的申请须由另一位"));
+  assert.equal(await browser.evaluate(`Boolean(${byText("button", "提交独立裁决")})`), false);
+  await activateActor(live.staff.approver.token);
+  await browser.navigate(bank, byText("button", "审批队列"));
+  assert.equal(await browser.evaluate(`Boolean(${byText("button", "申请变更开户策略")})`), false);
+  await clickText("button", "审批队列");
+  await openApproval();
+  await browser.wait(byText(`${sheet} button`, "提交独立裁决"));
+  await browser.click(`${sheet} input[value=approve]`);
+  await enterMFA(live.staff.approver);
+  await clickText(`${sheet} button`, "提交独立裁决");
+  await browser.wait(`!document.querySelector(${JSON.stringify(sheet)}) &&
+    Array.from(document.querySelectorAll('[role="status"]')).some(node => node.innerText.includes("已生效"))`);
+  console.log("通过：店铺作用域、审计解封、批量打包、取件、可信物流、买家签收与真实结算、售后审核、两名超管 TOTP 调账与自批门禁。");
 }
 
 async function hgFixtureInteractions() {
@@ -262,7 +420,21 @@ try {
   assert.equal(simConfirmCalls, 1);
   assert.equal(await browser.evaluate('JSON.stringify({ ...localStorage, ...sessionStorage }).includes("000001")'), false);
   assert.equal(await browser.evaluate(noOverflow), true);
+  simShop = true;
+  await browser.resize(1024, 900);
+  await browser.navigate("/mall/simulation/merchant", byText("button", "查看履约"));
+  for (const orderId of ["SIMPACKED", "SIMCONFLICT"]) await browser.click(`input[aria-label="选择打包 ${orderId}"]`);
+  await clickText("button", "批量确认打包（2/20）");
+  await browser.wait('document.querySelector(\'[aria-label="批量打包结果"]\')?.children.length === 2');
+  assert.deepEqual(simPackCalls, ["SIMPACKED", "SIMCONFLICT"]);
+  assert.equal(await browser.evaluate('document.body.innerText.includes("成功：已打包") && document.body.innerText.includes("订单状态已变化")'), true);
+  await clickText("button", "下一页");
+  await browser.wait('document.body.innerText.includes("本页暂无符合条件的记录")');
+  await clickText("button", "返回首页");
+  await browser.wait(byText("button", "查看履约"));
+  simShop = false;
   simEnabled = false;
+  await browser.resize(390, 900); // 后续既有栏目导航、筛选及软键盘验证使用手机布局。
 
   productState = "error";
   await browser.navigate("/mall/commerce", 'document.body.innerText.includes("重试读取商品")');

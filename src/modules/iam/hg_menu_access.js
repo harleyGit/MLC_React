@@ -26,6 +26,9 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
   hg_recharge_sku: HG_PERMISSIONS.RECHARGE_READ,
   mall_commerce_categories: [HG_PERMISSIONS.MALL_REVIEW, HG_PERMISSIONS.MALL_TEMPLATE_READ],
   mall_commerce_attributes: HG_PERMISSIONS.MALL_ATTRIBUTE_READ,
+  mall_sim_bank: HG_PERMISSIONS.MALL_SIM_BANK_READ,
+  mall_sim_logistics: HG_PERMISSIONS.MALL_SIM_LOGISTICS_WRITE,
+  mall_sim_cases: HG_PERMISSIONS.MALL_SIM_TRADE_READ,
   mall_pending_merchants: HG_PERMISSIONS.MALL_REVIEW,
   mall_pending_products: HG_PERMISSIONS.MALL_REVIEW,
   mall_pending_media: HG_PERMISSIONS.MALL_REVIEW,
@@ -80,8 +83,9 @@ export function hgCanOpenOperation(snapshot, key) {
 }
 
 /** 逐层过滤叶子和空分类，避免嵌套通知菜单泄露无权访问的入口。 */
-export function hgFilterOperationMenu(items, snapshot) {
+export function hgFilterOperationMenu(items, snapshot, simulation = false) {
   return items.map((item) => item.children
-    ? { ...item, children: hgFilterOperationMenu(item.children, snapshot) }
-    : item).filter((item) => item.children ? item.children.length > 0 : hgCanOpenOperation(snapshot, item.key));
+    ? { ...item, children: hgFilterOperationMenu(item.children, snapshot, simulation) }
+    : item).filter((item) => item.children ? item.children.length > 0 :
+    (!item.simulationOnly || simulation) && hgCanOpenOperation(snapshot, item.key));
 }

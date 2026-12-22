@@ -40,6 +40,11 @@
 .table { overflow-x: auto; max-width: 100%; }
 .table table { border-collapse: collapse; min-width: 100%; text-align: start; }
 .table :is(th, td) { padding: .55rem; border-block-end: 1px solid var(--hg-color-border); text-align: start; }
+.table :is(th, td) { min-inline-size: 6rem; }
+.table input[type="checkbox"] { min-inline-size: 1.3rem; block-size: 1.3rem; }
+.checkTarget { min-block-size: 44px; min-inline-size: 44px; display: inline-grid; place-items: center; }
+.bankControls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); align-items: end; gap: .75rem; }
+.privacy { background: var(--color-bg-subtle); padding: .8rem; border-radius: .65rem; overflow-wrap: anywhere; }
 
 @media (min-width: 1024px) {
   .cols { grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 1fr); }

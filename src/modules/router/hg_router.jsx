@@ -161,6 +161,7 @@ const HGRouter = createBrowserRouter([
       { path: ROUTE_PATH.COMMERCE_SIM_ORDER, element: hgSimTradeElement("order") },
       { path: ROUTE_PATH.COMMERCE_SIM_LOGISTICS, element: hgSimTradeElement("logistics") },
       { path: ROUTE_PATH.COMMERCE_SIM_CARD, element: hgSimTradeElement("card") },
+      { path: ROUTE_PATH.COMMERCE_SIM_MERCHANT, element: hgSimTradeElement("merchant") },
       ...(["pre", "release"].includes(import.meta.env.MODE) ? [{
         path: ROUTE_PATH.COMMERCE_CHECKOUT,
         element: hgLazyElement(<WrappedHGCommerceCheckoutPage />, "正在加载正式结算…"),

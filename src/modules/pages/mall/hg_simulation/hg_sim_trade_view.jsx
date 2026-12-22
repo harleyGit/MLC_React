@@ -42,3 +42,11 @@ export function HGSimAmount({ minor }) {
 export function HGSimState({ value }) {
   return <strong>{hgSimLabels[value] || value || "—"}</strong>;
 }
+
+/** 稀疏筛选的空页仍可能有下一游标；禁用在途翻页，避免混入其他筛选。 */
+export function HGSimPager({ cursor, next, loading, onPage }) {
+  return <div className={sim.bar}>
+    {cursor && <button type="button" className={styles.secondary} disabled={loading} onClick={() => onPage("")}>返回首页</button>}
+    {next && <button type="button" className={styles.secondary} disabled={loading} onClick={() => onPage(next)}>下一页</button>}
+  </div>;
+}

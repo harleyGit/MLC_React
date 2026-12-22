@@ -30,7 +30,7 @@ export default class HGSimCashierPage extends React.Component {
   pending = null; // 同一帧查询与按钮共享的尝试引用。
   busy = false; // 防止一拍发生多次提交。
   receivedAt = 0; // 最近接受服务端快照的单调毫秒。
-  stopSync = null; // 本人通知及重连补读清理。
+  sync = null; // 本人通知及重连补读清理。
   clock = null; // 可见倒计时。
   read = 0; // 更晚请求优先，旧收银台响应不能覆盖较新的余额。
 
@@ -38,13 +38,13 @@ export default class HGSimCashierPage extends React.Component {
     this.scope = new AbortController();
     this.pending = hgSimReadPending(this.pendingScope());
     this.setState({ pending: this.pending });
-    this.stopSync = hgSimSync(this.refresh);
+    this.sync = hgSimSync(this.refresh);
     this.clock = setInterval(this.tick, 500);
   }
 
   componentWillUnmount() {
     this.scope.abort();
-    this.stopSync?.();
+    this.sync?.stop();
     clearInterval(this.clock);
     this.erasePIN();
   }
@@ -194,7 +194,7 @@ export default class HGSimCashierPage extends React.Component {
       this.busy = false;
       if (!this.scope.signal.aborted) {
         this.setState({ busy: false });
-        void this.refresh(true);
+        this.sync?.recheck();
       }
     }
   };
