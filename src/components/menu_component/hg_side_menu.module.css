@@ -10,6 +10,8 @@
 }
 
 .sideMenu {
+  /* 收起时箭头向右，与展开角度相差 90°，避免切换时绕远。 */
+  --hg-menu-collapsed-arrow-rotation: 270deg;
   border-right: none;
 }
 

@@ -28,8 +28,8 @@ class HGSideMenuPage extends Component {
     menuItems: [],
     /** 受控当前菜单 key，默认 undefined 不高亮叶子项。 @type {string|undefined} */
     selectedKey: undefined,
-    /** 初始展开的分组 key；省略时全部展开，空数组表示全部收起。 @type {string[]|undefined} */
-    defaultOpenKeys: undefined,
+    /** 初始展开的分组 key；默认 []（全部收起），仅在挂载时读取。 @type {string[]} */
+    defaultOpenKeys: [],
     /** 选中菜单通知，默认 undefined 不执行页面切换。 @type {Function|undefined} */
     onSelect: undefined,
     /** 折叠时的菜单标题；缺省为“栏目导航”。 */
@@ -38,9 +38,8 @@ class HGSideMenuPage extends Component {
 
   constructor(props) {
     super(props);
-    const { menuItems = [], defaultOpenKeys } = props;
     this.state = {
-      openKeys: defaultOpenKeys ?? HGSideMenuVM.collectParentKeys(menuItems), // 初始值只在挂载时读取，之后由点击事件维护。
+      openKeys: props.defaultOpenKeys ?? HGSideMenuPage.defaultProps.defaultOpenKeys, // 初始化后由分组点击更新。
       hgExpanded: false, // 窄屏幕时栏目抽屉的显隐。
     };
     this.hgTrigger = React.createRef(); // 触屏关闭栏目弹层后返回同一个按钮。

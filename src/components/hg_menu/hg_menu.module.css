@@ -197,7 +197,7 @@
   flex-shrink: 0;
   margin-left: auto;
   transition: transform 0.2s;
-  transform: rotate(0deg);
+  transform: rotate(var(--hg-menu-collapsed-arrow-rotation, 0deg));
 }
 
 .arrowIconOpen {
