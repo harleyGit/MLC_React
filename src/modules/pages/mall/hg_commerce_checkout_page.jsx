@@ -16,6 +16,7 @@ export default class HGCommerceCheckoutPage extends React.Component {
 
   state = {
     hgAvailable: false, // 未配置正式渠道时只展示关闭提示。
+    hgChannel: "", // 由正式结算能力接口返回，兼容尚未返回渠道的旧服务。
     hgLoading: true, // 首次读取能力、规格和本人地址。
     hgCoinsAllowed: false, // 是否提供 M 币抵扣，默认不显示抵扣输入。
     hgProduct: null, // 已公开实物摘要；null 表示只显示订单。
@@ -80,7 +81,7 @@ export default class HGCommerceCheckoutPage extends React.Component {
       const hgQuantity = hgParams.get("quantity") || "1";
       const hgPurchaseType = hgGroupID ? "group_join" : hgParams.get("purchaseType") === "group_create" && hgSKU?.groupPriceCent ? "group_create" : "single";
       this.setState({
-        hgAvailable: true, hgCoinsAllowed: hgCapabilities.coins === true, hgProduct, hgSKU, hgGroups, hgAddresses,
+        hgAvailable: true, hgChannel: hgCapabilities.channel || "", hgCoinsAllowed: hgCapabilities.coins === true, hgProduct, hgSKU, hgGroups, hgAddresses,
         hgAddress: (hgAddresses.find((hgRecord) => hgRecord.isDefault) || hgAddresses[0])?.addressId || "",
         hgPurchaseType, hgGroupID, hgQuantity: /^(?:[1-9]|10)$/.test(hgQuantity) ? hgQuantity : "1", hgCoins: "",
         hgOrders: hgPage.list || [], hgNext: hgPage.hasMore ? hgPage.nextCursor : "",
@@ -195,7 +196,9 @@ export default class HGCommerceCheckoutPage extends React.Component {
   }
 
   renderOrder() {
-    const { hgOrder, hgBusy, hgRedirect } = this.state;
+    const { hgOrder, hgBusy, hgRedirect, hgChannel } = this.state;
+    // 只展示已装配的正式渠道，旧版本没有渠道字段时沿用通用入口。
+    const hgPaymentLabel = hgChannel === "WECHAT" ? "微信支付" : hgChannel === "ALIPAY" ? "支付宝支付" : "获取正式付款入口";
     if (!hgOrder) return null;
     const hgGroup = hgOrder.group; // 无团时不展示拼单人数或分享入口。
     const hgShare = hgGroup ? `${ROUTE_PATH.COMMERCE_CHECKOUT}?${new URLSearchParams({ productId: hgGroup.productId, skuId: hgGroup.skuId, groupId: hgGroup.groupId })}` : "";
@@ -208,7 +211,7 @@ export default class HGCommerceCheckoutPage extends React.Component {
           return { hgNotice: "已复制拼单邀请链接。" };
         })}>复制拼单邀请链接</button>}</p>}
       <div className={styles.row}>
-        {hgOrder.status === 1 && !hgOrder.closing && <><button type="button" className={styles.primary} disabled={hgBusy} onClick={() => this.hgAction("pay")}>获取正式付款入口</button>
+        {hgOrder.status === 1 && !hgOrder.closing && <><button type="button" className={styles.primary} disabled={hgBusy} onClick={() => this.hgAction("pay")}>{hgPaymentLabel}</button>
           <button type="button" className={styles.secondary} disabled={hgBusy} onClick={() => this.hgAction("cancel")}>取消待付订单</button></>}
         {hgRedirect && hgOrder.status === 1 && !hgOrder.closing && <a href={hgRedirect} target="_blank" rel="noopener noreferrer" className={styles.primary}>打开渠道付款页</a>}
         <button type="button" className={styles.secondary} disabled={hgBusy} onClick={() => this.hgAction("refresh")}>查询支付或退款状态</button>

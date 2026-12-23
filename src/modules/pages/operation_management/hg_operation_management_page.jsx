@@ -435,7 +435,8 @@ const HIDDEN_BREADCRUMB_PATHS = {
  */
 class HGOperationManagementPage extends Component {
   static contextType = HGIAMContext;
-  state = { simOwner: "", simAvailable: false }; // 能力结果绑定发起查询的运维账号。
+  state = { simOwner: "", simAvailable: false, simChecking: false }; // 模拟能力和查询状态均绑定当前运维账号。
+  static hgRefreshedPolicy = ""; // 路由守卫复核时会卸载本页，跨挂载仅保存最近核过的账号和策略版本。
   simScope = null; // 当前运维能力探测，退出或换账号时终止。
   simProbed = ""; // 最近探测的账号；空值表示未发起。
 
@@ -445,6 +446,14 @@ class HGOperationManagementPage extends Component {
 
   checkSimulation = (force = false) => {
     const snapshot = this.context?.snapshot; // 同一真实 IAM 授权快照决定能否查询能力。
+    const hgPolicy = `${snapshot?.user_id}:${snapshot?.policy_version}`; // 旧本地快照在策略变更后仍可能未过期。
+    if (import.meta.env.MODE === "debug" && this.context?.status === "ready" && snapshot?.user_id &&
+      snapshot.roles?.includes("super_admin") && HGOperationManagementPage.hgRefreshedPolicy !== hgPolicy &&
+      hgSimulationMenus.some((key) => !hgCanOpenOperation(snapshot, key))) {
+      HGOperationManagementPage.hgRefreshedPolicy = hgPolicy;
+      void this.context.refresh({ sync: false });
+      return;
+    }
     const owner = this.context?.status === "ready" && hgSimulationMenus.some((key) => hgCanOpenOperation(snapshot, key))
       ? snapshot.user_id : "";
     if (owner === this.simProbed && !force) return;
@@ -453,10 +462,12 @@ class HGOperationManagementPage extends Component {
     if (!owner) return;
     const scope = new AbortController();
     this.simScope = scope;
-    this.setState({ simOwner: "", simAvailable: false });
+    this.setState({ simOwner: owner, simAvailable: false, simChecking: true });
     void HGSimTradeVM.capabilities({ owner, signal: scope.signal }).then((capability) => {
-      if (!scope.signal.aborted) this.setState({ simOwner: owner, simAvailable: capability?.simulation === true });
-    }).catch(() => {});
+      if (!scope.signal.aborted) this.setState({ simOwner: owner, simAvailable: capability?.simulation === true, simChecking: false });
+    }).catch(() => {
+      if (!scope.signal.aborted) this.setState({ simOwner: owner, simAvailable: false, simChecking: false });
+    });
   };
 
   hasSimulation() {
@@ -539,7 +550,9 @@ class HGOperationManagementPage extends Component {
       return <div className={styles.contentBody} role="alert">没有该模块的访问权限</div>;
     }
     if (hgSimulationMenus.includes(selectedKey) && !this.hasSimulation()) {
-      return <div className={styles.contentBody} role="status">未确认隔离模拟交易服务。
+      if (this.state.simChecking) return <HGLoading text="正在确认模拟交易服务…" />;
+      return <div className={styles.contentBody} role="status">
+        <p>模拟交易服务暂不可用。请确认已启动启用模拟交易的 Go debug 服务。</p>
         <button type="button" onClick={() => this.checkSimulation(true)}>重试能力查询</button></div>;
     }
     const PageComponent = PAGE_MAP[selectedKey];
@@ -568,8 +581,10 @@ class HGOperationManagementPage extends Component {
 
   render() {
     const selectedKey = this.getSelectedKey();
+    // debug 超管可从已授权菜单诊断停服和重试。业务页仍等能力确认，其他账号保持原门禁。
+    const hgDebugAdmin = import.meta.env.MODE === "debug" && this.context?.snapshot?.roles?.includes("super_admin");
     const menuItems = this.context?.status === "ready"
-      ? hgFilterOperationMenu(OPERATION_MENU_ITEMS, this.context.snapshot, this.hasSimulation()) : [];
+      ? hgFilterOperationMenu(OPERATION_MENU_ITEMS, this.context.snapshot, this.hasSimulation() || hgDebugAdmin) : [];
     // 隐藏子页（如创建角色）高亮其父菜单，使「角色列表」保持选中态。
     const highlightKey = hgResolveHighlightKey(
       selectedKey,

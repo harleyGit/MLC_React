@@ -269,6 +269,13 @@ async function hgStaffAgainstGo(orderPath) {
   // 真正独立的承运商账号提交可信事件；店主的预约不能直接确认收货。
   await activateActor(live.staff.requester.token);
   await browser.navigate("/operation?menu=mall_sim_logistics", 'document.querySelector("h1")?.textContent === "模拟承运商"');
+  // 展开真实运维菜单，检查三个入口均可点击，不能只凭直达路由判断菜单可见。
+  const hgMenu = 'nav[aria-label="栏目导航"] button';
+  await clickText(hgMenu, "商城");
+  for (const hgTitle of ["虚拟银行卡管理", "模拟售后核对", "模拟承运商"]) {
+    await clickText(hgMenu, hgTitle);
+    await browser.wait(`document.querySelector("h1")?.textContent === ${JSON.stringify(hgTitle)}`);
+  }
   await enter('input[name=id]', orderId);
   await clickText("button", "查询");
   await browser.wait(hasText("MLC_DEMO · DEMO-"));
