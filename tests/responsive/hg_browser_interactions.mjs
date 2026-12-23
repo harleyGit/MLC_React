@@ -247,13 +247,22 @@ async function hgStaffAgainstGo(orderPath) {
   await enter(`${sheet} input[name=label]`, "隔离浏览器取件点");
   await clickText(`${sheet} button`, "确认提交履约动作");
   await browser.wait('!document.querySelector(\'[role="dialog"] input[name=label]\')');
-  await clickText(`${sheet} button`, "预约模拟取件");
-  await browser.wait(`${byText(`${sheet} button`, "确认提交履约动作")}?.disabled === false`);
-  await setTime("start", 60);
-  await setTime("end", 120);
+  // 提交当次取件窗口，等后台分配真实模拟运单后再继续。
+  const bookPickup = async () => {
+    await clickText(`${sheet} button`, "预约模拟取件");
+    await browser.wait(`${byText(`${sheet} button`, "确认提交履约动作")}?.disabled === false`);
+    await setTime("start", 60);
+    await setTime("end", 120);
+    await clickText(`${sheet} button`, "确认提交履约动作");
+    await browser.wait(hasText("尚未揽收"));
+    await browser.wait(hasText("MLC 模拟快递 · DEMO-"), 10_000);
+  };
+  await bookPickup();
+  // 真实撤销并重约，让签名验收同时覆盖旧代次迟到事件。
+  await clickText(`${sheet} button`, "撤销未揽收运单");
   await clickText(`${sheet} button`, "确认提交履约动作");
-  await browser.wait(hasText("尚未揽收"));
-  await browser.wait(hasText("MLC 模拟快递 · DEMO-"), 10_000);
+  await browser.wait(`!${hasText("MLC 模拟快递 · DEMO-")} && ${byText(`${sheet} button`, "预约模拟取件")}`);
+  await bookPickup();
   await browser.key("Escape");
   await browser.wait('!document.querySelector(\'[role="dialog"]\')');
 
@@ -263,7 +272,7 @@ async function hgStaffAgainstGo(orderPath) {
   await enter('input[name=id]', orderId);
   await clickText("button", "查询");
   await browser.wait(hasText("MLC_DEMO · DEMO-"));
-  for (const [next, label] of [["已揽收", ""], ["运输中", "运输中"], ["派送中", "派送中"], ["已签收", "已签收"]]) {
+  for (const [next, label] of [["已揽收", ""], ["运输中", "运输中"], ["派送中", "派送中"]]) {
     if (label) {
       await browser.click("#hg-sim-carrier-type");
       await clickText("button", label);
@@ -272,6 +281,10 @@ async function hgStaffAgainstGo(orderPath) {
     await clickText("button", "登记可信模拟轨迹");
     await browser.wait(`Array.from(document.querySelectorAll("ol li strong")).some(node => node.textContent === ${JSON.stringify(next)})`);
   }
+  // 签收由测试承运商服务带独立渠道签名走 Go HTTP 路由，浏览器不持有渠道密钥。
+  assert.equal(await browser.evaluate('fetch("/__hg_trade_signed_delivery", { method: "POST" }).then(response => response.status)'), 204);
+  await clickText("button", "查询");
+  await browser.wait('Array.from(document.querySelectorAll("ol li strong")).some(node => node.textContent === "已签收")');
   await activateActor(live.token);
   await browser.navigate(orderPath, byText("button", "确认收货"));
   await clickText("button", "确认收货");
