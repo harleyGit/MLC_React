@@ -31,6 +31,7 @@ const hgLayouts = {
   [R.COMMERCE_CART]: hgDetail("购物车", R.COMMERCE_PRODUCTS),
   [R.COMMERCE_CHECKOUT]: hgDetail("订单结算", R.COMMERCE_CART),
   [R.COMMERCE_DEBUG_TRADE]: hgDetail("隔离模拟交易", R.COMMERCE_PRODUCTS),
+  [R.COMMERCE_SIM_CARD]: hgDetail("我的虚拟卡", R.WALLET),
   [R.COMMERCE_SIM_MERCHANT]: hgDetail("本店模拟交易", R.USER_CENTER),
   [R.COMMERCE_CATEGORY_CREATE]: hgDetail("新建类目", R.OPERATION_MANAGEMENT),
   [R.COMMERCE_CATEGORY_EDIT]: hgDetail("编辑类目", R.OPERATION_MANAGEMENT),
@@ -43,7 +44,10 @@ const hgLayouts = {
   [R.USER_PROFILE]: hgDetail("用户资料", R.USER_CENTER),
   [R.UPDATE_USER_PROIFE]: hgDetail("编辑资料", R.USER_PROFILE),
   [R.USER_EDIT_ROLE]: hgDetail("编辑用户", R.OPERATION_MANAGEMENT),
-  [R.EDIT_USER_INFO]: hgDetail("账号设置", R.USER_CENTER),
+  [R.EDIT_USER_INFO]: {
+    ...hgDetail("账号设置", R.USER_CENTER),
+    contentPadding: "page", // 账号设置的双栏组件提供外间距，主布局只处理屏幕安全区。
+  },
   [R.ADDRESS_BOOK]: hgDetail("收货地址", R.USER_CENTER),
   [R.USER_CENTER]: { title: "个人中心" },
   [R.WALLET]: hgDetail("我的钱包", R.USER_CENTER),

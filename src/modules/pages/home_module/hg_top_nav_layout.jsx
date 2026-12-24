@@ -536,8 +536,12 @@ class HGTopNavLayout extends Component {
    * @returns {React.ReactNode} 页面内容节点。
    */
   renderContent = () => {
+    // 路由指定由页面提供外间距时，主内容容器只补横向安全区。
+    const contentClass = this.props.hgLayout?.contentPadding === "page"
+      ? `${styles.content} ${styles.contentWithPagePadding}`
+      : styles.content;
     return (
-      <Content className={styles.content}>
+      <Content className={contentClass}>
         <div className={styles.contentWrapper}>
           <Outlet /> {/* 渲染子路由 */}
         </div>

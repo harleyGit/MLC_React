@@ -1,7 +1,13 @@
 .page {
+  container-type: inline-size;
   min-height: 100vh;
   background: #f5f7fb;
   color: #17223b;
+}
+
+/* 账号设置面板由侧栏布局决定高度。 */
+.embedded {
+  min-height: 0;
 }
 
 .page,
@@ -252,8 +258,11 @@
 }
 .quickGrid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
+}
+.quickGrid:has(> :nth-child(4)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .quickCard {
   display: flex;
@@ -291,6 +300,10 @@
 .purpleIcon {
   background: #f1ecff;
   color: #7959da;
+}
+.bankIcon {
+  background: #e5f8f1;
+  color: #19876e;
 }
 .orangeIcon {
   background: #fff2e4;
@@ -396,7 +409,14 @@
 .pageButton:disabled,
 .retryButton:disabled { color: #b8c0ce; cursor: not-allowed; }
 
-@media (max-width: 720px) {
+/* 快捷入口数量取决于模拟服务能力，按面板宽度排布。 */
+@container (max-width: 900px) {
+  .quickGrid:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (width < 768px) {
   .backButton,
   .headerInner,
   .main {
@@ -412,8 +432,9 @@
     padding-top: 18px;
   }
   .balanceCard {
-    align-items: flex-start;
-    min-height: 270px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 22px;
     padding: 24px;
   }
   .balanceValue {
@@ -421,23 +442,20 @@
   }
   .walletIllustration {
     right: 16px;
-    bottom: 85px;
-    opacity: 0.55;
+    top: 12px;
+    opacity: 0.35;
   }
   .balanceActions {
-    position: absolute;
-    left: 24px;
-    right: 24px;
-    bottom: 22px;
     margin: 0;
-    flex-wrap: wrap;
   }
   .primaryButton,
   .ghostButton {
+    min-height: var(--hg-touch-target);
     padding: 10px;
   }
-  .quickGrid {
-    grid-template-columns: 1fr;
+  .quickGrid,
+  .quickGrid:has(> :nth-child(4)) {
+    grid-template-columns: minmax(0, 1fr);
   }
   .sectionNote {
     display: none;

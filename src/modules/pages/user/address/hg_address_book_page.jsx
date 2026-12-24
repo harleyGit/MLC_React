@@ -10,7 +10,8 @@ import HGAddressFormModal from "./hg_address_form_modal";
 import styles from "./hg_address_book_page.module.css";
 
 /**
- * 收货地址管理页：账号设置「收货地址」入口打开的独立路由页面。
+ * 收货地址管理页，支持独立路由与账号设置右侧面板。
+ * props.hgEmbedded 为 true 时由侧栏提供导航，缺省时显示独立页返回按钮。
  * 约束：地址读写全部走本人鉴权接口，前端不落本地缓存；列表复用 HGCollectionView 以保持滑动与刷新手势一致。
  */
 class HGAddressBookPage extends React.Component {
@@ -200,10 +201,12 @@ class HGAddressBookPage extends React.Component {
   renderHeader = () => {
     return (
       <header className={styles.header}>
-        <button type="button" className={styles.backButton} onClick={this.handleBack}>
-          <span aria-hidden="true">‹</span>
-          账号设置
-        </button>
+        {!this.props.hgEmbedded && (
+          <button type="button" className={styles.backButton} onClick={this.handleBack}>
+            <span aria-hidden="true">‹</span>
+            账号设置
+          </button>
+        )}
         <div className={styles.headerInner}>
           <div className={styles.brandMark} aria-hidden="true">
             M
@@ -384,8 +387,9 @@ class HGAddressBookPage extends React.Component {
 
   render() {
     const { error } = this.state;
+    const hgEmbedded = this.props.hgEmbedded; // 侧栏内按内容高度展示，独立页保留整屏高度。
     return (
-      <div className={styles.page}>
+      <div className={hgEmbedded ? `${styles.page} ${styles.embedded}` : styles.page}>
         {this.renderHeader()}
         <main className={styles.main}>
           {this.renderSummary()}

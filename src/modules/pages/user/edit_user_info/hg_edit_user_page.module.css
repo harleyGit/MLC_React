@@ -1,23 +1,20 @@
 .page {
+  display: flex;
+  flex-direction: column;
   min-height: var(--hg-page-height, var(--hg-viewport-height));
-  padding: 24px;
   background: #f4f6fb;
   box-sizing: border-box;
 }
 
 .panel {
-  max-width: 1100px;
-  margin: 0 auto;
   min-height: 700px;
   background: #fff;
   border-radius: 12px;
   box-shadow: 0 8px 24px rgba(20, 35, 80, 0.08);
   overflow: hidden;
-  display: flex;
 }
 
 .menuWrap {
-  width: 220px;
   border-right: 1px solid #eceff5;
   background: #fafbff;
   padding: 24px 16px;
@@ -35,6 +32,7 @@
 }
 
 .menuItem {
+  min-height: var(--hg-touch-target);
   border: 0;
   background: transparent;
   text-align: left;
@@ -56,8 +54,6 @@
 }
 
 .contentWrap {
-  flex: 1;
-  min-width: 0;
   padding: 28px 32px;
   box-sizing: border-box;
 }
@@ -187,14 +183,12 @@
   min-width: 0;
 }
 
-@media (max-width: 1023.98px) {
+@media not all and (min-width: 1024px) {
   .panel {
-    flex-direction: column;
     min-height: 0;
   }
 
   .menuWrap {
-    width: 100%;
     border-right: 0;
     border-bottom: 1px solid #eceff5;
     flex-direction: row;
@@ -217,10 +211,10 @@
 }
 
 @media (max-width: 767.98px) {
-  .page, .contentWrap { padding: var(--hg-page-padding); }
+  .contentWrap { padding: var(--hg-page-padding); }
   .menuWrap { flex-wrap: nowrap; overflow-x: auto; padding: 8px; }
   .menuTitle { display: none; }
-  .menuItem { min-height: var(--hg-touch-target); flex: none; }
+  .menuItem { flex: none; }
   .genderGroup { flex-wrap: wrap; }
   .userIdRow { overflow-wrap: anywhere; }
 }

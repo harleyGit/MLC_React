@@ -27,6 +27,11 @@
   overflow: visible;
 }
 
+.content.contentWithPagePadding {
+  padding-block: 0;
+  padding-inline: var(--hg-safe-left) var(--hg-safe-right);
+}
+
 .logo {
   width: 120px;
   height: 31px;

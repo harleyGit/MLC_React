@@ -1,16 +1,26 @@
 import React from "react";
 import { handleError } from "../../../../api/HttpManagerV1";
+import HGSidebarLayout from "../../../../components/hg_layout/hg_sidebar_layout";
 import HGLoading from "../../../../components/hg_loading/hg_loading";
-import HGUserProfileStorage from "../../../storage/hg_user_profile_storage";
-import styles from "./hg_edit_user_page.module.css";
-import HGAccountSecurityPage from "./hg_account_security_page";
-import HGEditUserPageVM, { MENU_KEYS, MENU_LIST } from "./hg_edit_user_page_vm";
-import HGVideoUploadPage from "../../hg_video_upload/hg_video_upload_page";
-import { PAGE } from "../../../../components/hg_navigation/hg_page_registry";
+import { getHGPageConfig, PAGE } from "../../../../components/hg_navigation/hg_page_registry";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path";
-import { hgBuildSubMenuUrl, hgReadSubMenuKey } from "../../../../components/hg_navigation/hg_sub_nav";
+import {
+  hgBuildSubMenuUrl,
+  hgReadSubMenuKey,
+} from "../../../../components/hg_navigation/hg_sub_nav";
 import HGImagePicker from "../../../../utils/hg_image_picker/hg_image_picker.jsx";
 import { hgApplyImagePreviews } from "../../../../utils/hg_image_picker/hg_image_selection.js";
+import HGUserProfileStorage from "../../../storage/hg_user_profile_storage";
+import HGVideoUploadPage from "../../hg_video_upload/hg_video_upload_page";
+import HGAccountSecurityPage from "./hg_account_security_page";
+import styles from "./hg_edit_user_page.module.css";
+import HGEditUserPageVM, { MENU_KEYS, MENU_LIST } from "./hg_edit_user_page_vm";
+
+// 账号设置中复用独立路由的懒加载组件，只有选中的页面会挂载。
+const hgEmbeddedPages = new Map([
+  [MENU_KEYS.ADDRESS, getHGPageConfig(PAGE.ADDRESS_BOOK).component],
+  [MENU_KEYS.WALLET, getHGPageConfig(PAGE.WALLET).component],
+]);
 
 class HGEditUserPage extends React.Component {
   hgMounted = false; // 头像请求完成时只更新仍挂载的页面。
@@ -65,8 +75,11 @@ class HGEditUserPage extends React.Component {
   }
 
   componentDidUpdate(hgPreviousProps) {
-    if (hgReadSubMenuKey(hgPreviousProps.location?.search, MENU_KEYS.INFO) === MENU_KEYS.AVATAR &&
-        this.getActiveMenuKey() !== MENU_KEYS.AVATAR) {
+    if (
+      hgReadSubMenuKey(hgPreviousProps.location?.search, MENU_KEYS.INFO) ===
+        MENU_KEYS.AVATAR &&
+      this.getActiveMenuKey() !== MENU_KEYS.AVATAR
+    ) {
       this.hgAvatarUpload?.abort();
       if (this.state.hgAvatarEditing) this.setState({ hgAvatarEditing: false });
     }
@@ -84,32 +97,31 @@ class HGEditUserPage extends React.Component {
   /**
    * 切换左侧菜单。
    * @param {string} menuKey MENU_KEYS 中的目标菜单标识。
-   * 约束：钱包与收货地址跳转独立路由（收货地址页需要列表与弹窗的完整空间）；其他模块原地切换并清空操作提示。
+   * 只更新账号设置的子菜单参数，保留侧栏和资料草稿，并支持浏览器前进、后退。
    */
   handleMenuClick = (menuKey) => {
-    if (menuKey === MENU_KEYS.WALLET) {
-      this.props.pageNavigator?.open({ page: PAGE.WALLET });
-      return;
-    }
-
-    if (menuKey === MENU_KEYS.ADDRESS) {
-      this.props.pageNavigator?.open({ page: PAGE.ADDRESS_BOOK });
-      return;
-    }
-
     if (menuKey === this.getActiveMenuKey()) return;
     this.setState({ operationTips: "" });
     this.props.navigate(hgBuildSubMenuUrl(ROUTE_PATH.EDIT_USER_INFO, menuKey));
   };
 
   /** 账号设置子菜单从当前历史项恢复，不依赖离页前的组件内存。 */
-  getActiveMenuKey = () => hgReadSubMenuKey(this.props.location?.search, MENU_KEYS.INFO);
+  getActiveMenuKey = () =>
+    hgReadSubMenuKey(this.props.location?.search, MENU_KEYS.INFO);
 
   /** URL 仅记录安全项名称，不包含密码、手机号、验证码或表单草稿。 */
-  navigateSecurity = (security) => this.props.navigate(hgBuildSubMenuUrl(ROUTE_PATH.EDIT_USER_INFO, MENU_KEYS.SECURITY, { security }));
+  navigateSecurity = (security) =>
+    this.props.navigate(
+      hgBuildSubMenuUrl(ROUTE_PATH.EDIT_USER_INFO, MENU_KEYS.SECURITY, {
+        security,
+      })
+    );
 
   /** 返回与浏览器后退一致；直达安全详情时以明确的安全列表替换。 */
-  backSecurity = () => this.props.pageNavigator.back(hgBuildSubMenuUrl(ROUTE_PATH.EDIT_USER_INFO, MENU_KEYS.SECURITY));
+  backSecurity = () =>
+    this.props.pageNavigator.back(
+      hgBuildSubMenuUrl(ROUTE_PATH.EDIT_USER_INFO, MENU_KEYS.SECURITY)
+    );
 
   /**
    * 同步账号安全子模块更新后的用户资料快照。
@@ -159,7 +171,9 @@ class HGEditUserPage extends React.Component {
       const newProfileForm = {
         nickName: response.nickname ?? profileForm.nickName,
         signature: response.signature ?? profileForm.signature,
-        gender: HGEditUserPageVM.genderValueToText(response.gender) ?? profileForm.gender,
+        gender:
+          HGEditUserPageVM.genderValueToText(response.gender) ??
+          profileForm.gender,
         birthMonth: response.birth_month ?? profileForm.birthMonth,
       };
       this.setState({
@@ -183,10 +197,15 @@ class HGEditUserPage extends React.Component {
   /** 仅接受选择器确认的场景化成品；删除本地候选不会删除当前已保存头像。 */
   handleAvatarChange = (hgImages) => {
     if (this.hgAvatarUpload) return;
-    const hgAvatarImages = hgApplyImagePreviews(this.state.hgAvatarImages, hgImages);
+    const hgAvatarImages = hgApplyImagePreviews(
+      this.state.hgAvatarImages,
+      hgImages
+    );
     this.setState({
       hgAvatarImages,
-      operationTips: hgAvatarImages.length ? "头像已编辑，点击保存后生效。" : "",
+      operationTips: hgAvatarImages.length
+        ? "头像已编辑，点击保存后生效。"
+        : "",
     });
   };
 
@@ -196,7 +215,8 @@ class HGEditUserPage extends React.Component {
    */
   handleSaveAvatar = async () => {
     const hgFile = this.state.hgAvatarImages[0]?.file; // 上传成品，不发送源图或本地预览地址。
-    if (this.hgAvatarUpload || this.state.hgAvatarEditing || this.state.loading) return;
+    if (this.hgAvatarUpload || this.state.hgAvatarEditing || this.state.loading)
+      return;
     if (!hgFile) {
       this.setState({
         operationTips: "请先选择头像图片。",
@@ -207,19 +227,28 @@ class HGEditUserPage extends React.Component {
     this.hgAvatarUpload = hgUpload;
     this.setState({ hgAvatarSaving: true, operationTips: "" });
     try {
-      const result = await HGEditUserPageVM.uploadAvatar(hgFile, hgUpload.signal);
+      const result = await HGEditUserPageVM.uploadAvatar(
+        hgFile,
+        hgUpload.signal
+      );
       if (!this.hgMounted) return;
       if (!result?.avatarUrl) throw new Error("未能确认头像保存结果");
       hgApplyImagePreviews(this.state.hgAvatarImages, []);
       this.setState({
         avatarPreviewUrl: result.avatarUrl,
         hgAvatarImages: [],
-        operationTips: result.isNew ? "头像已上传成功。" : "头像已存在，直接使用。",
+        operationTips: result.isNew
+          ? "头像已上传成功。"
+          : "头像已存在，直接使用。",
       });
     } catch (error) {
       if (!this.hgMounted) return;
       if (!hgUpload.signal.aborted) handleError(error);
-      this.setState({ operationTips: hgUpload.signal.aborted ? "已取消等待头像上传；如需确认结果，请刷新头像。" : "头像保存失败，请稍后重试。" });
+      this.setState({
+        operationTips: hgUpload.signal.aborted
+          ? "已取消等待头像上传；如需确认结果，请刷新头像。"
+          : "头像保存失败，请稍后重试。",
+      });
     } finally {
       this.hgAvatarUpload = null;
       if (this.hgMounted) this.setState({ hgAvatarSaving: false });
@@ -244,13 +273,13 @@ class HGEditUserPage extends React.Component {
   };
 
   /**
-   * 渲染左侧菜单区域。
-   * @returns {React.ReactNode} 菜单 JSX。
+   * 渲染侧栏中的账号设置菜单。
+   * @returns {React.ReactNode} 侧栏插槽使用的菜单 JSX。
    */
   renderLeftMenu = () => {
     const activeMenuKey = this.getActiveMenuKey(); // 当前 URL 中的设置菜单。
     return (
-      <aside className={styles.menuWrap}>
+      <>
         <h2 className={styles.menuTitle}>用户中心</h2>
         {MENU_LIST.map((menuItem) => {
           const isActive = activeMenuKey === menuItem.key;
@@ -258,14 +287,16 @@ class HGEditUserPage extends React.Component {
             <button
               key={menuItem.key}
               type="button"
-              className={`${styles.menuItem} ${isActive ? styles.menuItemActive : ""}`}
+              className={`${styles.menuItem} ${
+                isActive ? styles.menuItemActive : ""
+              }`}
               onClick={() => this.handleMenuClick(menuItem.key)}
             >
               {menuItem.label}
             </button>
           );
         })}
-      </aside>
+      </>
     );
   };
 
@@ -351,7 +382,13 @@ class HGEditUserPage extends React.Component {
    * @returns {React.ReactNode} 头像上传与预览 JSX。
    */
   renderAvatarContent = () => {
-    const { avatarPreviewUrl, hgAvatarImages, hgAvatarEditing, hgAvatarSaving, loading } = this.state; // 当前头像与待保存候选独立显示。
+    const {
+      avatarPreviewUrl,
+      hgAvatarImages,
+      hgAvatarEditing,
+      hgAvatarSaving,
+      loading,
+    } = this.state; // 当前头像与待保存候选独立显示。
     return (
       <section className={styles.contentBlock}>
         <h3 className={styles.contentTitle}>我的头像</h3>
@@ -365,7 +402,9 @@ class HGEditUserPage extends React.Component {
                 onError={() => {
                   // 只取消失效的本地预览，不更新资料，也不覆盖更新后的头像。
                   this.setState((hgState) =>
-                    hgState.avatarPreviewUrl === avatarPreviewUrl ? { avatarPreviewUrl: "" } : null
+                    hgState.avatarPreviewUrl === avatarPreviewUrl
+                      ? { avatarPreviewUrl: "" }
+                      : null
                   );
                 }}
               />
@@ -380,18 +419,32 @@ class HGEditUserPage extends React.Component {
               disabled={loading || hgAvatarSaving}
               title="裁切头像"
               uploadText="选择头像"
-              onBusyChange={(hgAvatarEditing) => this.setState({ hgAvatarEditing })}
+              onBusyChange={(hgAvatarEditing) =>
+                this.setState({ hgAvatarEditing })
+              }
               onChange={this.handleAvatarChange}
             />
             <button
               type="button"
               className={styles.primaryButton}
               onClick={this.handleSaveAvatar}
-              disabled={!hgAvatarImages.length || loading || hgAvatarEditing || hgAvatarSaving}
+              disabled={
+                !hgAvatarImages.length ||
+                loading ||
+                hgAvatarEditing ||
+                hgAvatarSaving
+              }
             >
               {hgAvatarSaving ? "正在保存头像…" : "保存头像"}
             </button>
-            {hgAvatarSaving && <button type="button" onClick={() => this.hgAvatarUpload?.abort()}>取消上传</button>}
+            {hgAvatarSaving && (
+              <button
+                type="button"
+                onClick={() => this.hgAvatarUpload?.abort()}
+              >
+                取消上传
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -403,7 +456,8 @@ class HGEditUserPage extends React.Component {
    * @returns {React.ReactNode} 独立账号安全子模块。
    */
   renderSecurityContent = () => {
-    const security = new URLSearchParams(this.props.location?.search).get("security") || ""; // 仅作为安全项标识，子页校验允许值。
+    const security =
+      new URLSearchParams(this.props.location?.search).get("security") || ""; // 仅作为安全项标识，子页校验允许值。
     return (
       <HGAccountSecurityPage
         key={security}
@@ -421,7 +475,9 @@ class HGEditUserPage extends React.Component {
    * @returns {React.ReactNode} 视频投稿上传入口 JSX。
    */
   renderUploadContent = () => {
-    return <HGVideoUploadPage onVideoSelected={this.handleUploadVideoSelected} />;
+    return (
+      <HGVideoUploadPage onVideoSelected={this.handleUploadVideoSelected} />
+    );
   };
 
   /**
@@ -439,33 +495,45 @@ class HGEditUserPage extends React.Component {
     if (activeMenuKey === MENU_KEYS.UPLOAD) {
       return this.renderUploadContent();
     }
+    const HGMenuPage = hgEmbeddedPages.get(activeMenuKey); // 未注册的菜单回退到我的信息。
+    if (HGMenuPage) {
+      return (
+        <React.Suspense fallback={<HGLoading />}>
+          <HGMenuPage
+            hgEmbedded
+            location={this.props.location}
+            pageNavigator={this.props.pageNavigator}
+          />
+        </React.Suspense>
+      );
+    }
     return this.renderInfoContent();
   };
 
   /**
-   * 组件主渲染：组装整体双栏布局与提示区。
+   * 组装全屏加载提示与共享侧栏布局。
    * @returns {React.ReactNode} 页面根节点 JSX。
    */
   render() {
     const activeMenuKey = this.getActiveMenuKey(); // URL 控制内容，组件状态只保存表单和加载情况。
-    const { loading, operationTips } = this.state;
-    const shouldShowTips = operationTips && activeMenuKey !== MENU_KEYS.SECURITY;
+    const { loading, operationTips } = this.state; // loading 控制全屏提示，operationTips 为空时隐藏结果提示。
+    const hgEmbedded = hgEmbeddedPages.has(activeMenuKey); // 地址和钱包各自提供内容区间距。
+    const shouldShowTips =
+      operationTips && activeMenuKey !== MENU_KEYS.SECURITY && !hgEmbedded; // 独立业务模块显示自己的操作结果。
     return (
       <div className={styles.page}>
-        <HGLoading
-          fullscreen
-          text="正在处理用户资料..."
-          visible={loading}
-        />
-        <div className={styles.panel}>
-          {this.renderLeftMenu()}
-          <main className={styles.contentWrap}>
-            {shouldShowTips ? (
-              <div className={styles.operationTips}>{operationTips}</div>
-            ) : null}
-            {this.renderRightContent()}
-          </main>
-        </div>
+        <HGLoading fullscreen text="正在处理用户资料..." visible={loading} />
+        <HGSidebarLayout
+          sidebar={this.renderLeftMenu()}
+          panelClassName={styles.panel}
+          sidebarClassName={styles.menuWrap}
+          contentClassName={hgEmbedded ? "" : styles.contentWrap}
+        >
+          {shouldShowTips ? (
+            <div className={styles.operationTips}>{operationTips}</div>
+          ) : null}
+          {this.renderRightContent()}
+        </HGSidebarLayout>
       </div>
     );
   }

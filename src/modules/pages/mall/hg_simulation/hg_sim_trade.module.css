@@ -6,9 +6,6 @@
   overflow-wrap: anywhere;
 }
 
-/* 钱包主体已提供页面留白，内嵌区与余额卡对齐。 */
-.embedded { margin-block-start: 1.5rem; padding: 0; }
-
 .cols { display: grid; min-width: 0; gap: 1rem; align-items: start; }
 .bar { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
 .bar > * { max-width: 100%; }

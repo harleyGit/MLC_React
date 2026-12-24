@@ -1,8 +1,14 @@
 /* 收货地址管理页样式：沿用钱包页的白色卡片 + 蓝色渐变主色，保持账号设置下的视觉一致 */
 .page {
+  container-type: inline-size;
   min-height: 100vh;
   background: #f5f7fb;
   color: #17223b;
+}
+
+/* 账号设置面板由侧栏布局决定高度。 */
+.embedded {
+  min-height: 0;
 }
 
 .page,
@@ -372,7 +378,8 @@
   outline-offset: 3px;
 }
 
-@media (max-width: 900px) {
+/* 侧栏占用部分视口，按地址面板的实际可用宽度调整布局。 */
+@container (max-width: 900px) {
   .summary {
     grid-template-columns: 1fr 1fr;
     gap: 14px 18px;
@@ -383,7 +390,7 @@
   }
 }
 
-@media (max-width: 620px) {
+@container (max-width: 620px) {
   .headerInner,
   .main,
   .backButton {
@@ -391,7 +398,18 @@
   }
 
   .createButton {
+    min-height: var(--hg-touch-target);
     padding: 9px 16px;
+    white-space: nowrap;
+  }
+
+  .headerInner {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .eyebrow {
+    display: none;
   }
 
   .summary {
