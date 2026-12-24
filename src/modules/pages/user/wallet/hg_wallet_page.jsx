@@ -8,8 +8,12 @@ import styles from "./hg_wallet_page.module.css";
 import HGWalletVM from "./hg_wallet_vm.js";
 import HGWalletRecordsPage from "./hg_wallet_records_page.jsx";
 
+// debug 钱包按需复用模拟交易页，开卡、PIN 与账号隔离沿用同一实现。
+const HGWalletSimCard = React.lazy(() => import("../../mall/hg_simulation/hg_sim_trade_page.jsx")
+  .then((hgModule) => ({ default: hgModule.HGWalletSimCard })));
+
 /**
- * 我的钱包页：展示资产概览、充值入口及最近记录，全部记录由独立路由承载。
+ * 我的钱包页：展示资产概览、充值入口及最近记录；debug 同页提供本人虚拟卡激活与管理。
  * props.pageNavigator：由 WithNavigation 注入的站内导航器，无业务默认值。
  * props.location：由 WithNavigation 注入的路由位置，key 变化时刷新余额。
  */
@@ -144,6 +148,15 @@ class HGWalletPage extends React.Component {
     );
   };
 
+  /** debug 钱包直接展示本人模拟卡；服务端能力确认后才允许开户或读取存量。 */
+  renderVirtualCard = () => {
+    return (
+      <React.Suspense fallback={<p role="status">正在加载钱包服务…</p>}>
+        <HGWalletSimCard location={this.props.location} />
+      </React.Suspense>
+    );
+  };
+
   /** 渲染钱包快捷服务入口。 */
   renderQuickServices = () => {
     return (
@@ -202,6 +215,7 @@ class HGWalletPage extends React.Component {
       <main className={styles.main}>
         <p className={styles.serviceNotice}>可查看余额、充值记录及已支付商品的消费记录。微信、支付宝未接入；仅后端显式开放的 debug 模拟充值会写入真实平台币，不扣人民币，仅限隔离测试。</p>
         {this.renderBalanceCard()}
+        {this.renderVirtualCard()}
         {this.renderQuickServices()}
         {this.renderTransactionRecords()}
       </main>

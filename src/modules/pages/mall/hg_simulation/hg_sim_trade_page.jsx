@@ -25,6 +25,12 @@ export default function HGSimTradePage(props) {
   return <HGSimTradeScope {...props} owner={owner} key={`${owner}:${props.location.pathname}:${props.location.search}`} />;
 }
 
+/** 钱包内嵌入口仅在 debug 装配；其他环境不探测模拟接口，也不展示开户控件。 */
+export function HGWalletSimCard(props) {
+  if (import.meta.env.MODE !== "debug") return null;
+  return <HGSimTradePage {...props} view="card" embedded />;
+}
+
 const hgTitles = {
   checkout: "确认订单", cashier: "MLC 收银台", result: "模拟支付结果",
   list: "我的模拟订单", order: "模拟订单详情", logistics: "模拟物流轨迹", card: "我的虚拟卡",
@@ -78,7 +84,7 @@ class HGSimTradeScope extends React.Component {
 
   render() {
     const { loading, capability, error } = this.state;
-    return <HGSimFrame title={hgTitles[this.props.view]}>
+    return <HGSimFrame title={hgTitles[this.props.view]} embedded={this.props.embedded}>
       {loading ? <p role="status">正在确认模拟交易服务…</p> : capability?.simulation === true ? this.renderContent() :
         <section className={`${styles.surface} ${styles.stack}`}>
           <p role="alert">{error || "当前站点未启用隔离模拟交易。"}</p>
