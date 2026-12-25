@@ -79,7 +79,7 @@
 }
 
 .stepBtn:hover:not(:disabled) {
-  color: #1677ff;
+  color: var(--hg-color-primary, #3478F6);
 }
 
 .stepBtn:disabled {

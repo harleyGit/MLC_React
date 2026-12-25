@@ -7,10 +7,10 @@
  * @Description: 这是默认设置,请设置`customMade`, 打开koroFileHeader查看配置 进行设置: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
  */
 import React from "react";
-import DomainDetectVM from "./domain_detect_vm";
-import "./domain_detect.css";
 import { isMobile } from "../../../utils/SystemInfoUtil";
 import TimeUtils from "../../../utils/TimeUtils";
+import "./domain_detect.css";
+import DomainDetectVM from "./domain_detect_vm";
 
 class DomainDetectView extends React.Component {
   // 默认字符串
@@ -186,7 +186,7 @@ class DomainDetectView extends React.Component {
     const { lookupDomain, result } = this.state;
     return (
       <div className="domainDetectPage-head-container domainDetectPage-head-detect-card">
-        {this.headTitleView("域名 Lookup (模拟 nslookup)")}
+        {this.headTitleView("域名 Lookup ( nslookup)")}
         <div className="domainDetectPage-head-input-container">
           <div className="domainDetectPage-head-input-border">
             <div style={{ width: "80px" }}>域名输入: </div>

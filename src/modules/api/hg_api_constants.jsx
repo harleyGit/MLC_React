@@ -46,9 +46,12 @@ export const HGMANAGER_API = {
   COMMERCE_PUBLIC_CATEGORIES: "/api/v1/commerce/categories", // 买家只读普通类目；parentId 仅下钻直属子类目
   COMMERCE_CATEGORY_TEMPLATE: "/api/v1/commerce/categories/template", // 商家读取已发布模板版本
   COMMERCE_ADMIN_TEMPLATE: "/api/v1/commerce/admin/categories/template", // 平台读取或保存新的模板草稿
-  COMMERCE_ADMIN_TEMPLATE_PUBLISH: "/api/v1/commerce/admin/categories/template/publish", // 平台发布模板草稿
-  COMMERCE_ADMIN_TEMPLATE_VALIDATE: "/api/v1/commerce/admin/categories/template/validate", // 编译预览，不写库
-  COMMERCE_ADMIN_TEMPLATE_HISTORY: "/api/v1/commerce/admin/categories/template/history", // 平台查看版本时间线
+  COMMERCE_ADMIN_TEMPLATE_PUBLISH:
+    "/api/v1/commerce/admin/categories/template/publish", // 平台发布模板草稿
+  COMMERCE_ADMIN_TEMPLATE_VALIDATE:
+    "/api/v1/commerce/admin/categories/template/validate", // 编译预览，不写库
+  COMMERCE_ADMIN_TEMPLATE_HISTORY:
+    "/api/v1/commerce/admin/categories/template/history", // 平台查看版本时间线
   COMMERCE_ATTRIBUTES: "/api/v1/commerce/admin/attributes", // 公共属性游标查询或创建
   COMMERCE_ATTRIBUTE_DETAIL: "/api/v1/commerce/admin/attributes/detail", // 编辑回填含标准值
   COMMERCE_ATTRIBUTE_GROUPS: "/api/v1/commerce/admin/attributes/groups", // 公共属性分组
@@ -70,12 +73,14 @@ export const HGMANAGER_API = {
   COMMERCE_MINE_DETAIL: "/api/v1/commerce/merchant/products/detail", // 本人草稿详情
   COMMERCE_COMPOSE_WORKSPACE: "/api/v1/commerce/merchant/products/compose", // 本店新商品编辑工作稿
   COMMERCE_EDIT_WORKSPACE: "/api/v1/commerce/merchant/products/workspace", // 本店已有商品编辑工作稿
-  COMMERCE_VALIDATE_COMPOSE: "/api/v1/commerce/merchant/products/compose/validate", // 只读预检新商品
-  COMMERCE_VALIDATE_WORKSPACE: "/api/v1/commerce/merchant/products/workspace/validate", // 只读预检已有商品
+  COMMERCE_VALIDATE_COMPOSE:
+    "/api/v1/commerce/merchant/products/compose/validate", // 只读预检新商品
+  COMMERCE_VALIDATE_WORKSPACE:
+    "/api/v1/commerce/merchant/products/workspace/validate", // 只读预检已有商品
   COMMERCE_OFFERS: "/api/v1/commerce/merchant/products/offers", // 已审核 SKU 的独立价格、库存和停售管理
   COMMERCE_MEMBERSHIP_PLANS: "/api/v1/commerce/merchant/membership-plans", // 本店方案的有界列表及新增版本
   COMMERCE_CART_ITEMS: "/api/v1/commerce/cart/items", // 本人购物车，数量 0 移除
-  COMMERCE_MY_MEMBERSHIPS: "/api/v1/commerce/membership/me", // 本人隔离模拟会员权益
+  COMMERCE_MY_MEMBERSHIPS: "/api/v1/commerce/membership/me", // 本人隔离会员权益
   COMMERCE_PRODUCTS: "/api/v1/commerce/products", // 已审核已上架公开目录
   COMMERCE_DETAIL: "/api/v1/commerce/products/detail", // 公开线上版本详情
   COMMERCE_SKU_OPTIONS: "/api/v1/commerce/products/sku-options", // 单商品规格矩阵，目录首次交互时才加载
@@ -95,7 +100,7 @@ export const HGMANAGER_API = {
   COMMERCE_STOCK_ADJUST: "/api/v1/commerce/merchant/inventory/adjust", // 本店 debug 有审计的盘点
   COMMERCE_QUOTE: "/api/v1/commerce/orders/preview", // 生产 CNY debug 服务端报价
   COMMERCE_CHECKOUT_CAPABILITIES: "/api/v1/commerce/checkout/capabilities",
-  COMMERCE_SIMULATION: "/api/v1/commerce/simulation", // 独立模拟实例；与正式结算和旧沙箱接口分开。
+  COMMERCE_SIMULATION: "/api/v1/commerce/simulation", // 独立实例；与正式结算和旧沙箱接口分开。
   COMMERCE_CHECKOUT_PREVIEW: "/api/v1/commerce/checkout/preview",
   COMMERCE_CHECKOUT_ORDERS: "/api/v1/commerce/checkout/orders",
   COMMERCE_CHECKOUT_DETAIL: "/api/v1/commerce/checkout/orders/detail",
@@ -107,14 +112,14 @@ export const HGMANAGER_API = {
   COMMERCE_ORDER_CREATE: "/api/v1/commerce/orders", // 生产 CNY debug 库存预占
   COMMERCE_ORDERS: "/api/v1/commerce/orders", // 本人订单游标页
   COMMERCE_ORDER_DETAIL: "/api/v1/commerce/orders/detail", // 本人订单详情
-  COMMERCE_ORDER_PAY: "/api/v1/commerce/orders/payment", // 仅创建 debug 模拟待回调尝试
+  COMMERCE_ORDER_PAY: "/api/v1/commerce/orders/payment", // 仅创建 debug 待回调尝试
   COMMERCE_ORDER_CANCEL: "/api/v1/commerce/orders/cancel", // 本人未付订单取消
-  COMMERCE_ORDER_REFUND: "/api/v1/commerce/orders/refund", // 本人模拟未发货退款
+  COMMERCE_ORDER_REFUND: "/api/v1/commerce/orders/refund", // 本人未发货退款
   COMMERCE_SELLER_ORDERS: "/api/v1/commerce/merchant/orders", // 本店已付订单游标页
   COMMERCE_SELLER_DETAIL: "/api/v1/commerce/merchant/orders/detail", // 本店已付订单详情
-  COMMERCE_ORDER_SHIP: "/api/v1/commerce/merchant/orders/ship", // 本店模拟已付订单发货
-  COMMERCE_SIM_SETTLE: "/api/v1/commerce/admin/simulated-payment/settle", // 审核员触发独立模拟验签事件
-  COMMERCE_SIM_RECONCILE: "/api/v1/commerce/admin/simulated-payment/reconcile", // 审核员只读模拟漂移
+  COMMERCE_ORDER_SHIP: "/api/v1/commerce/merchant/orders/ship", // 本店已付订单发货
+  COMMERCE_SIM_SETTLE: "/api/v1/commerce/admin/simulated-payment/settle", // 审核员触发独立验签事件
+  COMMERCE_SIM_RECONCILE: "/api/v1/commerce/admin/simulated-payment/reconcile", // 审核员只读漂移
   MALL_CNY_DETAIL: "/api/v1/mall/cny/products/detail", // 人民币商品详情
   MALL_CNY_PUBLISH: "/api/v1/mall/cny/products/publish", // debug 沙箱商家发布
   MALL_CNY_COUPON_CREATE: "/api/v1/mall/cny/coupons/create", // debug 沙箱创建券
@@ -126,9 +131,9 @@ export const HGMANAGER_API = {
   MALL_CNY_GROUP: "/api/v1/mall/cny/groups/detail", // 拼团进度
   MALL_CNY_ORDERS: "/api/v1/mall/cny/orders", // 本人订单列表
   MALL_CNY_ORDER: "/api/v1/mall/cny/orders/detail", // 本人订单详情
-  MALL_CNY_PAY: "/api/v1/mall/cny/orders/pay", // debug 模拟支付宝付款
+  MALL_CNY_PAY: "/api/v1/mall/cny/orders/pay", // debug 支付宝付款
   MALL_CNY_CANCEL: "/api/v1/mall/cny/orders/cancel", // 取消待支付订单
-  MALL_CNY_REFUND: "/api/v1/mall/cny/orders/refund", // debug 模拟全额退款
+  MALL_CNY_REFUND: "/api/v1/mall/cny/orders/refund", // debug 全额退款
   MALL_CNY_CAPABILITIES: "/api/v1/mall/cny/capabilities", // 当前进程沙箱能力
   MALL_ADMIN_STATUS: "/api/v1/mall/admin-status", // 服务端当前有效管理员身份
   MALL_PRODUCT_IMAGE: "/api/v1/mall/products/image", // 本人商家上传展示图片
@@ -284,7 +289,8 @@ export const HGMANAGER_API = {
   MEDIA_ADMIN_PREVIEW: "/api/v1/media/admin/assets/preview", // 额外需 media:asset:preview，只对合规封存资源签名
   MEDIA_ADMIN_AVATAR_PREVIEW: "/api/v1/media/admin/avatars/preview", // 需盘点和预览权限；站内头像按记录 ID 返回图片字节
   MEDIA_ADMIN_LEGACY_IMAGE_DELETE: "/api/v1/media/admin/legacy-images/delete", // 按来源与 ID 预约删除本人旧商城图。
-  MEDIA_ADMIN_LEGACY_IMAGE_UNDO: "/api/v1/media/admin/legacy-images/delete/undo", // 原商城权限与归属，按当前截止时间撤销。
+  MEDIA_ADMIN_LEGACY_IMAGE_UNDO:
+    "/api/v1/media/admin/legacy-images/delete/undo", // 原商城权限与归属，按当前截止时间撤销。
   MEDIA_ADMIN_LEGACY_IM_DELETE: "/api/v1/media/admin/legacy-im/delete", // 需专有存储，预约删除本人已封存旧附件。
   MEDIA_ADMIN_LEGACY_IM_UNDO: "/api/v1/media/admin/legacy-im/delete/undo", // 本人附件撤销预约，不另授予预览或下载。
   MEDIA_ADMIN_DOWNLOAD: "/api/v1/media/admin/assets/download", // 额外需 media:asset:preview，只下载本人已审核且未绑定的合规附件
@@ -301,12 +307,15 @@ export const HGMANAGER_API = {
   ADMIN_NOTIFY_DELIVERIES: "/admin/v1/notification/deliveries", // 已入箱的站内通知记录，按主键游标分页
   ADMIN_NOTIFY_TEST_SEND: "/admin/v1/notification/test-send", // 管理员本人站内试通知
   ADMIN_NOTIFY_TEMPLATE_LIST: "/api/v1/admin/notification/templates", // 模板游标列表；发送页仅选择当前已发布版
-  ADMIN_NOTIFY_TEMPLATE_PUBLISHED: "/api/v1/admin/notification/templates/published", // 当前通用或发送发布版快照；须按 publication_status 区分发送资格
-  ADMIN_NOTIFY_TEMPLATE_PUBLISH_SEND: "/api/v1/admin/notification/templates/publish-send", // 另一位管理员复核并发布
+  ADMIN_NOTIFY_TEMPLATE_PUBLISHED:
+    "/api/v1/admin/notification/templates/published", // 当前通用或发送发布版快照；须按 publication_status 区分发送资格
+  ADMIN_NOTIFY_TEMPLATE_PUBLISH_SEND:
+    "/api/v1/admin/notification/templates/publish-send", // 另一位管理员复核并发布
   ADMIN_NOTIFY_SEND_TASK: "/api/v1/admin/notification/send-tasks", // 最多 100 人的即时站内任务
   ADMIN_NOTIFY_SEND_TASK_DETAIL: "/api/v1/admin/notification/send-tasks/detail", // 仅创建人可读
   ADMIN_NOTIFY_SEND_TASK_CANCEL: "/api/v1/admin/notification/send-tasks/cancel", // 仅创建人可取消
   ADMIN_NOTIFY_SEND_REVIEW: "/api/v1/admin/notification/send-tasks/review", // 他人的待审批任务
-  ADMIN_NOTIFY_SEND_REVIEW_DETAIL: "/api/v1/admin/notification/send-tasks/review/detail", // 已渲染文案
+  ADMIN_NOTIFY_SEND_REVIEW_DETAIL:
+    "/api/v1/admin/notification/send-tasks/review/detail", // 已渲染文案
   ADMIN_NOTIFY_SEND_APPROVE: "/api/v1/admin/notification/send-tasks/approve", // 双人复核并调度
 };

@@ -1,14 +1,14 @@
 import React, { useSyncExternalStore } from "react";
 import { hgCurrentIAMUser } from "../../../iam/hg_iam_session.js";
 import styles from "../hg_commerce_studio.module.css";
-import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
-import { HGSimFrame } from "./hg_sim_trade_view.jsx";
-import HGSimCheckoutPage from "./hg_sim_checkout_page.jsx";
-import HGSimCashierPage from "./hg_sim_cashier_page.jsx";
-import HGSimOrderPage from "./hg_sim_order_page.jsx";
 import HGSimCardPage from "./hg_sim_card_page.jsx";
+import HGSimCashierPage from "./hg_sim_cashier_page.jsx";
+import HGSimCheckoutPage from "./hg_sim_checkout_page.jsx";
 import HGSimMerchantPage from "./hg_sim_merchant_page.jsx";
+import HGSimOrderPage from "./hg_sim_order_page.jsx";
 import { hgSimID } from "./hg_sim_trade_model.js";
+import { HGSimFrame } from "./hg_sim_trade_view.jsx";
+import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
 
 function hgSubscribeTradeOwner(listener) {
   window.addEventListener("hg:auth-changed", listener);
@@ -22,13 +22,24 @@ function hgSubscribeTradeOwner(listener) {
 /** 切换账号或业务资源时 remount，旧账号的地址、卡或命令状态不跨主体。 */
 export default function HGSimTradePage(props) {
   const owner = useSyncExternalStore(hgSubscribeTradeOwner, hgCurrentIAMUser);
-  return <HGSimTradeScope {...props} owner={owner} key={`${owner}:${props.location.pathname}:${props.location.search}`} />;
+  return (
+    <HGSimTradeScope
+      {...props}
+      owner={owner}
+      key={`${owner}:${props.location.pathname}:${props.location.search}`}
+    />
+  );
 }
 
 const hgTitles = {
-  checkout: "确认订单", cashier: "MLC 收银台", result: "模拟支付结果",
-  list: "我的模拟订单", order: "模拟订单详情", logistics: "模拟物流轨迹", card: "我的虚拟卡",
-  merchant: "本店模拟交易",
+  checkout: "确认订单",
+  cashier: "MLC 收银台",
+  result: "支付结果",
+  list: "我的订单",
+  order: "订单详情",
+  logistics: "物流轨迹",
+  card: "银行卡",
+  merchant: "本店交易",
 };
 
 class HGSimTradeScope extends React.Component {
@@ -39,8 +50,12 @@ class HGSimTradeScope extends React.Component {
   };
   scope = null; // 当前能力请求的取消控制器。
 
-  componentDidMount() { void this.check(); }
-  componentWillUnmount() { this.scope?.abort(); }
+  componentDidMount() {
+    void this.check();
+  }
+  componentWillUnmount() {
+    this.scope?.abort();
+  }
 
   check = async () => {
     this.scope?.abort();
@@ -48,11 +63,20 @@ class HGSimTradeScope extends React.Component {
     this.scope = scope;
     this.setState({ loading: true, error: "" });
     try {
-      const capability = await HGSimTradeVM.capabilities({ signal: scope.signal, owner: this.props.owner });
+      const capability = await HGSimTradeVM.capabilities({
+        signal: scope.signal,
+        owner: this.props.owner,
+      });
       if (!scope.signal.aborted) this.setState({ capability, loading: false });
     } catch (error) {
-      if (!scope.signal.aborted) this.setState({ loading: false, error: error.status === 404
-        ? "当前站点未启用隔离模拟交易。" : "暂时无法确认模拟交易服务，请重试。" });
+      if (!scope.signal.aborted)
+        this.setState({
+          loading: false,
+          error:
+            error.status === 404
+              ? "当前站点未启用隔离交易。"
+              : "暂时无法确认交易服务，请重试。",
+        });
     }
   };
 
@@ -61,29 +85,66 @@ class HGSimTradeScope extends React.Component {
     const acceptNew = this.state.capability.acceptNew === true;
     switch (view) {
       case "checkout":
-        return <HGSimCheckoutPage owner={owner} location={location} navigate={navigate} acceptNew={acceptNew} />;
+        return (
+          <HGSimCheckoutPage
+            owner={owner}
+            location={location}
+            navigate={navigate}
+            acceptNew={acceptNew}
+          />
+        );
       case "cashier":
       case "result":
-        return hgSimID(params.paymentId) ? <HGSimCashierPage owner={owner} paymentId={params.paymentId} navigate={navigate}
-          result={view === "result"} /> : <p role="alert">支付单编号无效。</p>;
+        return hgSimID(params.paymentId) ? (
+          <HGSimCashierPage
+            owner={owner}
+            paymentId={params.paymentId}
+            navigate={navigate}
+            result={view === "result"}
+          />
+        ) : (
+          <p role="alert">支付单编号无效。</p>
+        );
       case "card":
-        return <HGSimCardPage owner={owner} acceptNew={acceptNew} />;
+        return (
+          <HGSimCardPage
+            owner={owner}
+            acceptNew={acceptNew}
+            navigate={navigate}
+          />
+        );
       case "merchant":
         return <HGSimMerchantPage owner={owner} />;
       default:
-        return view === "list" || hgSimID(params.orderId) ? <HGSimOrderPage owner={owner} view={view} orderId={params.orderId} />
-          : <p role="alert">订单编号无效。</p>;
+        return view === "list" || hgSimID(params.orderId) ? (
+          <HGSimOrderPage owner={owner} view={view} orderId={params.orderId} />
+        ) : (
+          <p role="alert">订单编号无效。</p>
+        );
     }
   }
 
   render() {
     const { loading, capability, error } = this.state;
-    return <HGSimFrame title={hgTitles[this.props.view]}>
-      {loading ? <p role="status">正在确认模拟交易服务…</p> : capability?.simulation === true ? this.renderContent() :
-        <section className={`${styles.surface} ${styles.stack}`}>
-          <p role="alert">{error || "当前站点未启用隔离模拟交易。"}</p>
-          <button type="button" className={styles.secondary} onClick={this.check}>重新查询服务</button>
-        </section>}
-    </HGSimFrame>;
+    return (
+      <HGSimFrame title={hgTitles[this.props.view]}>
+        {loading ? (
+          <p role="status">正在确认交易服务…</p>
+        ) : capability?.simulation === true ? (
+          this.renderContent()
+        ) : (
+          <section className={`${styles.surface} ${styles.stack}`}>
+            <p role="alert">{error || "当前站点未启用隔离交易。"}</p>
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={this.check}
+            >
+              重新查询服务
+            </button>
+          </section>
+        )}
+      </HGSimFrame>
+    );
   }
 }

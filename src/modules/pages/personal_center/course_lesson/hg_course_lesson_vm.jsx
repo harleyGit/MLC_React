@@ -8,7 +8,7 @@
  */
 
 /**
- * 模拟课程数据。
+ * 课程数据。
  */
 const MOCK_COURSES = [
   { id: 1, name: "React 入门到精通" },
@@ -19,7 +19,7 @@ const MOCK_COURSES = [
 ];
 
 /**
- * 模拟目录数据。
+ * 目录数据。
  */
 const MOCK_CATALOGS = [
   { id: 1, name: "基础入门", course_id: 1 },
@@ -35,14 +35,59 @@ const MOCK_CATALOGS = [
 ];
 
 /**
- * 模拟课时数据。
+ * 课时数据。
  */
 const MOCK_LESSONS = [
-  { id: 1, goods_id: 1, catalog_id: 1, name: "React 简介", enable_trial: true, status: true, video_key: "video_001", sort: 1 },
-  { id: 2, goods_id: 1, catalog_id: 2, name: "安装 Node.js", enable_trial: true, status: true, video_key: "video_002", sort: 1 },
-  { id: 3, goods_id: 1, catalog_id: 2, name: "创建第一个项目", enable_trial: false, status: true, video_key: "video_003", sort: 2 },
-  { id: 4, goods_id: 1, catalog_id: 3, name: "JSX 基础语法", enable_trial: false, status: true, video_key: "video_004", sort: 1 },
-  { id: 5, goods_id: 1, catalog_id: 3, name: "JSX 表达式", enable_trial: false, status: false, video_key: "video_005", sort: 2 },
+  {
+    id: 1,
+    goods_id: 1,
+    catalog_id: 1,
+    name: "React 简介",
+    enable_trial: true,
+    status: true,
+    video_key: "video_001",
+    sort: 1,
+  },
+  {
+    id: 2,
+    goods_id: 1,
+    catalog_id: 2,
+    name: "安装 Node.js",
+    enable_trial: true,
+    status: true,
+    video_key: "video_002",
+    sort: 1,
+  },
+  {
+    id: 3,
+    goods_id: 1,
+    catalog_id: 2,
+    name: "创建第一个项目",
+    enable_trial: false,
+    status: true,
+    video_key: "video_003",
+    sort: 2,
+  },
+  {
+    id: 4,
+    goods_id: 1,
+    catalog_id: 3,
+    name: "JSX 基础语法",
+    enable_trial: false,
+    status: true,
+    video_key: "video_004",
+    sort: 1,
+  },
+  {
+    id: 5,
+    goods_id: 1,
+    catalog_id: 3,
+    name: "JSX 表达式",
+    enable_trial: false,
+    status: false,
+    video_key: "video_005",
+    sort: 2,
+  },
 ];
 
 /**
@@ -129,7 +174,11 @@ class HGCourseLessonVM {
       errors.video_key = "请上传视频文件";
     }
 
-    if (formData.sort === undefined || formData.sort === null || formData.sort < 0) {
+    if (
+      formData.sort === undefined ||
+      formData.sort === null ||
+      formData.sort < 0
+    ) {
       errors.sort = "请输入有效的排序值";
     }
 
@@ -163,7 +212,7 @@ class HGCourseLessonVM {
   }
 
   /**
-   * 上传视频（模拟）。
+   * 上传视频（）。
    * @param {File} file 视频文件。
    * @returns {Promise<Object>} 上传结果。
    */

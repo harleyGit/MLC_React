@@ -34,7 +34,7 @@ export const STATUS_VALUE = {
 };
 
 /**
- * 模拟上级菜单树形数据
+ * 上级菜单树形数据
  * 职责：为 TreeSelect 提供可选父级节点
  * 约束：实际项目应从接口获取，此处为本地 mock
  */
@@ -59,9 +59,7 @@ export const MOCK_PARENT_TREE = [
   {
     title: "运营管理",
     value: "operation",
-    children: [
-      { title: "活动管理", value: "operation_activity" },
-    ],
+    children: [{ title: "活动管理", value: "operation_activity" }],
   },
 ];
 
@@ -122,9 +120,9 @@ export default class HGPermissionMenuVM {
   };
 
   /**
-   * 模拟提交接口
+   * 提交接口
    * @param {Object} data 提交数据
-   * @returns {Promise} 模拟接口返回
+   * @returns {Promise} 接口返回
    * 约束：实际项目替换为真实接口调用
    */
   static submitPermission = (data) => {

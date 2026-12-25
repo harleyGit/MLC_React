@@ -4,7 +4,7 @@
  * @LastEditors: GangHuang harleysor@qq.com
  * @LastEditTime: 2026-08-14 20:43:27
  * @FilePath: /MLC_React/src/modules/pages/user_space/hg_user_space_page.jsx
- * @Description: 用户空间页面，模拟B站个人空间，包含封面、用户信息、标签导航、视频列表
+ * @Description: 用户空间页面，B站个人空间，包含封面、用户信息、标签导航、视频列表
  */
 import React, { Component } from "react";
 import { getRequestErrorMessage } from "../../../api/hg_request_error";

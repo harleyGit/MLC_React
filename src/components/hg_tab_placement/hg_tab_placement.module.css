@@ -64,10 +64,10 @@
   transition: color 0.15s ease;
 }
 .tabItem:hover {
-  color: var(--hg-color-primary-active, #0958d9);
+  color: var(--hg-color-primary-active, #3478F6);
 }
 .tabItem:focus-visible {
-  outline: 2px solid var(--hg-color-primary, #1677ff);
+  outline: 2px solid var(--hg-color-primary, #3478F6);
   outline-offset: -2px;
   border-radius: 4px;
 }
@@ -76,13 +76,13 @@
   cursor: not-allowed;
 }
 .tabItem[aria-selected="true"] {
-  color: var(--hg-color-primary-active, #0958d9);
+  color: var(--hg-color-primary-active, #3478F6);
   font-weight: 600;
 }
 .tabItem[aria-selected="true"]::after {
   content: "";
   position: absolute;
-  background: var(--hg-color-primary, #1677ff);
+  background: var(--hg-color-primary, #3478F6);
 }
 .placementTop .tabItem[aria-selected="true"]::after {
   left: 0;
@@ -149,12 +149,12 @@
     border-color 0.15s ease;
 }
 .variantPill .tabItem:hover {
-  color: var(--hg-color-primary-active, #0958d9);
-  border-color: var(--hg-color-primary, #1677ff);
+  color: var(--hg-color-primary-active, #3478F6);
+  border-color: var(--hg-color-primary, #3478F6);
 }
 .variantPill .tabItem[aria-selected="true"] {
-  color: var(--hg-color-primary-active, #0958d9);
-  border-color: var(--hg-color-primary, #1677ff);
+  color: var(--hg-color-primary-active, #3478F6);
+  border-color: var(--hg-color-primary, #3478F6);
   background: var(--color-primary-soft, #eaf4ff);
   font-weight: 600;
 }

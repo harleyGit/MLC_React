@@ -1,22 +1,22 @@
+import { build } from "esbuild";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { test } from "node:test";
-import { build } from "esbuild";
 
 // Vite 工程的源码使用省略扩展名的导入；测试在内存中打包后用 Node 执行，不写入构建产物。
 const bundle = await build({
   stdin: {
     contents: [
       'export { HGBaseRepository } from "./HGBaseRepository.js";',
-      'export { hgCloseDatabase } from "./HGDatabase.js";'
+      'export { hgCloseDatabase } from "./HGDatabase.js";',
     ].join("\n"),
     resolveDir: new URL(".", import.meta.url).pathname,
-    sourcefile: "HGDatabaseTestEntry.js"
+    sourcefile: "HGDatabaseTestEntry.js",
   },
   bundle: true,
   platform: "node",
   format: "esm",
-  write: false
+  write: false,
 });
 const code = Buffer.from(bundle.outputFiles[0].text).toString("base64");
 let moduleId = 0;
@@ -27,7 +27,7 @@ async function loadDatabaseModule() {
   return import(`data:text/javascript;base64,${code}#${moduleId}`);
 }
 
-// 只模拟本组用例需要的 IndexedDB 升级、提交及请求顺序；不替代真实浏览器兼容性测试。
+// 只本组用例需要的 IndexedDB 升级、提交及请求顺序；不替代真实浏览器兼容性测试。
 function createDatabaseMock(initialVersion = 0) {
   let version = initialVersion;
   const stores = new Map();
@@ -46,7 +46,9 @@ function createDatabaseMock(initialVersion = 0) {
         indexNames: { contains: (indexName) => indexes.has(indexName) },
         createIndex: (indexName) => indexes.add(indexName),
         put(value) {
-          const key = Array.isArray(keyPath) ? keyPath.map((field) => value[field]) : value[keyPath];
+          const key = Array.isArray(keyPath)
+            ? keyPath.map((field) => value[field])
+            : value[keyPath];
           const request = {};
           queueMicrotask(() => {
             records.set(JSON.stringify(key), value);
@@ -63,7 +65,7 @@ function createDatabaseMock(initialVersion = 0) {
           });
           return request;
         },
-        records
+        records,
       };
       stores.set(name, store);
       return store;
@@ -74,7 +76,7 @@ function createDatabaseMock(initialVersion = 0) {
         objectStore: (name) => stores.get(name),
         abort() {
           queueMicrotask(() => tx.onabort?.());
-        }
+        },
       };
       if (!stores.has(storeName)) throw new Error("不存在的表");
       // 在所有已入队请求回调后提交，验证 Repository 不在单个请求成功时提前返回。
@@ -84,7 +86,7 @@ function createDatabaseMock(initialVersion = 0) {
     close() {
       database.closed = true;
     },
-    closed: false
+    closed: false,
   };
 
   const indexedDB = {
@@ -98,7 +100,7 @@ function createDatabaseMock(initialVersion = 0) {
             abort() {
               aborted = true;
               request.onerror?.();
-            }
+            },
           };
           request.transaction = tx;
           request.onupgradeneeded?.({ oldVersion: version });
@@ -119,7 +121,7 @@ function createDatabaseMock(initialVersion = 0) {
         queueMicrotask(complete);
       }
       return request;
-    }
+    },
   };
   return {
     indexedDB,
@@ -127,9 +129,13 @@ function createDatabaseMock(initialVersion = 0) {
     stores,
     connections,
     pendingOpens,
-    blockOnce: () => { blockNextOpen = true; },
-    delayOnce: () => { delayNextOpen = true; },
-    getVersion: () => version
+    blockOnce: () => {
+      blockNextOpen = true;
+    },
+    delayOnce: () => {
+      delayNextOpen = true;
+    },
+    getVersion: () => version,
   };
 }
 
@@ -139,12 +145,23 @@ test("新库升级至 v2 后具备文档中的全部表和索引，写入后可�
   try {
     const { HGBaseRepository } = await loadDatabaseModule();
     const repository = new HGBaseRepository("user_preferences");
-    assert.deepEqual(await repository.put({ user_id: "a", key: "theme", value: "dark" }), ["a", "theme"]);
+    assert.deepEqual(
+      await repository.put({ user_id: "a", key: "theme", value: "dark" }),
+      ["a", "theme"]
+    );
     assert.equal((await repository.get(["a", "theme"])).value, "dark");
     assert.equal(mock.getVersion(), 2);
     assert.equal(mock.stores.size, 13);
-    assert.equal(mock.stores.get("im_messages").indexNames.contains("conversation_time"), true);
-    assert.equal(mock.stores.get("verification_messages").indexNames.contains("expires_at"), true);
+    assert.equal(
+      mock.stores.get("im_messages").indexNames.contains("conversation_time"),
+      true
+    );
+    assert.equal(
+      mock.stores
+        .get("verification_messages")
+        .indexNames.contains("expires_at"),
+      true
+    );
   } finally {
     delete globalThis.indexedDB;
   }
@@ -152,8 +169,13 @@ test("新库升级至 v2 后具备文档中的全部表和索引，写入后可�
 
 test("升级旧版空库时补齐全部表，保留旧库已有记录", async () => {
   const mock = createDatabaseMock(1);
-  const users = mock.database.createObjectStore("user_profiles", { keyPath: "user_id" });
-  users.records.set(JSON.stringify("a"), { user_id: "a", nickname: "已有数据" });
+  const users = mock.database.createObjectStore("user_profiles", {
+    keyPath: "user_id",
+  });
+  users.records.set(JSON.stringify("a"), {
+    user_id: "a",
+    nickname: "已有数据",
+  });
   globalThis.indexedDB = mock.indexedDB;
   try {
     const { HGBaseRepository } = await loadDatabaseModule();
@@ -204,19 +226,25 @@ test("打开期间主动关闭时不会向调用方返回过期连接", async ()
 test("分页参数无效时拒绝查询，避免零限制游标全表扫描", async () => {
   const { HGBaseRepository } = await loadDatabaseModule();
   const repository = new HGBaseRepository("im_messages");
-  await assert.rejects(repository.getPageByIndex("conversation_time", null, { limit: 0 }), {
-    code: "INVALID_ARGUMENT"
-  });
-  await assert.rejects(repository.getPageByIndex("conversation_time", null, { limit: 501 }), {
-    code: "INVALID_ARGUMENT"
-  });
+  await assert.rejects(
+    repository.getPageByIndex("conversation_time", null, { limit: 0 }),
+    {
+      code: "INVALID_ARGUMENT",
+    }
+  );
+  await assert.rejects(
+    repository.getPageByIndex("conversation_time", null, { limit: 501 }),
+    {
+      code: "INVALID_ARGUMENT",
+    }
+  );
 });
 
 test("数据库不可用时明确返回打开失败", async () => {
   delete globalThis.indexedDB;
   const { HGBaseRepository } = await loadDatabaseModule();
   await assert.rejects(new HGBaseRepository("user_profiles").get("a"), {
-    code: "OPEN_FAILED"
+    code: "OPEN_FAILED",
   });
 });
 

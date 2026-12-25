@@ -55,9 +55,13 @@ export function normalizeHGRechargeSKUs(result) {
 export function canHGSelectRechargeSKU(hgSKU) {
   if (hgSKU?.supported !== true || hgSKU.currency !== "CNY") return false;
   const hgBaseCoin = hgRechargeBaseCoins(hgSKU.payAmount); // 仅复核选购资格，不改写目录或订单快照。
-  return hgBaseCoin !== null && hgSKU.coinAmount === hgBaseCoin &&
-    Number.isSafeInteger(hgSKU.totalCoin) && hgSKU.totalCoin >= hgBaseCoin &&
-    hgSKU.bonusCoin === hgSKU.totalCoin - hgBaseCoin;
+  return (
+    hgBaseCoin !== null &&
+    hgSKU.coinAmount === hgBaseCoin &&
+    Number.isSafeInteger(hgSKU.totalCoin) &&
+    hgSKU.totalCoin >= hgBaseCoin &&
+    hgSKU.bonusCoin === hgSKU.totalCoin - hgBaseCoin
+  );
 }
 
 /** 开发本机入口改用 LAN；无可用地址则拒绝生成，详情仍需手机登录同一用户。
@@ -157,12 +161,10 @@ export default class HGWalletVM {
     return this.hgRequest("get", "WALLET_RECHARGE_ORDER_DETAIL", { orderId });
   }
 
-  /** 未选第三方时才默认 debug；显式第三方选择绝不降级为模拟充值。 */
+  /** 未选第三方时才默认 debug；显式第三方选择绝不降级为充值。 */
   static payOrderIfAvailable(order, paymentMethod = "platform_debug") {
     if (paymentMethod !== "platform_debug") {
-      return Promise.reject(
-        new Error("微信、支付宝尚未接入，不会转为模拟充值")
-      );
+      return Promise.reject(new Error("微信、支付宝尚未接入，不会转为充值"));
     }
     if (!canHGDebugPay(order)) {
       return Promise.reject(new Error("支付渠道暂未配置"));

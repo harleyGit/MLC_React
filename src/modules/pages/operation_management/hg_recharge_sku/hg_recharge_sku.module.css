@@ -56,7 +56,7 @@
   border: 1px solid #d8deea;
   border-radius: 6px;
   background: #fff;
-  color: #1677ff;
+  color: var(--hg-color-primary, #3478F6);
   cursor: pointer;
 }
 .toolbar > button:disabled {
@@ -65,7 +65,7 @@
 }
 .action {
   margin-right: 14px;
-  color: #1677ff;
+  color: var(--hg-color-primary, #3478F6);
 }
 .dangerAction {
   color: #d9363e;

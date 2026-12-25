@@ -1,10 +1,10 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
 import styles from "../hg_commerce_studio.module.css";
+import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
 
 /**
- * 仅在模拟服务可用时展示入口，维护模式仍能浏览存量。
+ * 仅在服务可用时展示入口，维护模式仍能浏览存量。
  * props.hgDebugOnly 为 true 时仅在 debug 探测，默认按服务端能力决定。
  * props.className 可覆盖入口样式，缺省时使用商城次级按钮样式。
  */
@@ -17,15 +17,27 @@ export default class HGSimEntry extends React.Component {
     if (this.props.hgDebugOnly && import.meta.env.MODE !== "debug") return;
     const scope = new AbortController();
     this.scope = scope;
-    void HGSimTradeVM.capabilities({ signal: scope.signal }).then((capability) => {
-      if (!scope.signal.aborted && capability?.simulation === true) this.setState({ visible: true });
-    }).catch(() => {});
+    void HGSimTradeVM.capabilities({ signal: scope.signal })
+      .then((capability) => {
+        if (!scope.signal.aborted && capability?.simulation === true)
+          this.setState({ visible: true });
+      })
+      .catch(() => {});
   }
 
-  componentWillUnmount() { this.scope.abort(); }
+  componentWillUnmount() {
+    this.scope.abort();
+  }
 
   render() {
     if (!this.state.visible) return null;
-    return <Link className={this.props.className ?? styles.secondary} to={this.props.to}>{this.props.children}</Link>;
+    return (
+      <Link
+        className={this.props.className ?? styles.secondary}
+        to={this.props.to}
+      >
+        {this.props.children}
+      </Link>
+    );
   }
 }

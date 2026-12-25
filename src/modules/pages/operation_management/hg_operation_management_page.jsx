@@ -7,6 +7,7 @@
  * @Description: 运维管理主页面，左侧多级菜单 + 右侧内容区
  */
 import React, { Component, lazy, Suspense } from "react";
+import HGMenuBreadcrumb from "../../../components/hg_breadcrumb/hg_menu_breadcrumb";
 import HGLoading from "../../../components/hg_loading/hg_loading";
 import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path";
 import {
@@ -15,16 +16,22 @@ import {
   hgResolveHighlightKey,
 } from "../../../components/hg_navigation/hg_sub_nav";
 import HGSideMenuPage from "../../../components/menu_component/hg_side_menu_page";
-import HGMenuBreadcrumb from "../../../components/hg_breadcrumb/hg_menu_breadcrumb";
+import { HGIAMContext } from "../../../modules/iam/hg_iam_provider";
+import {
+  hgCanOpenOperation,
+  hgFilterOperationMenu,
+} from "../../../modules/iam/hg_menu_access";
+import HGSimTradeVM from "../mall/hg_simulation/hg_sim_trade_vm.jsx";
 import styles from "./hg_operation_management.module.css";
 import HGOperationManagementVM, {
   OPERATION_MENU_ITEMS,
 } from "./hg_operation_management_vm";
-import { HGIAMContext } from "../../../modules/iam/hg_iam_provider";
-import { hgCanOpenOperation, hgFilterOperationMenu } from "../../../modules/iam/hg_menu_access";
-import HGSimTradeVM from "../mall/hg_simulation/hg_sim_trade_vm.jsx";
 
-const hgSimulationMenus = ["mall_sim_bank", "mall_sim_logistics", "mall_sim_cases"]; // 下列入口必须由隔离模拟服务确认。
+const hgSimulationMenus = [
+  "mall_sim_bank",
+  "mall_sim_logistics",
+  "mall_sim_cases",
+]; // 下列入口必须由隔离服务确认。
 // 真实业务页按菜单项独立拆包；占位页保留同步渲染，避免无意义的小 chunk。
 const HGAdminAddPage = lazy(() => import("./admin_add/hg_admin_add_page"));
 const HGAdminListPage = lazy(() => import("./admin_list/hg_admin_list_page"));
@@ -59,12 +66,20 @@ const HGRoleCreatePage = lazy(() =>
 );
 const HGRoleListPage = lazy(() => import("./role_list/hg_role_list_page"));
 // 权限目录的列表与表单按子页懒加载，不增加普通角色页的请求。
-const HGPermissionCatalogPage = lazy(() => import("./hg_permission_catalog/hg_permission_catalog_page"));
-const HGPermissionCatalogEditorPage = lazy(() => import("./hg_permission_catalog/hg_permission_catalog_editor_page"));
+const HGPermissionCatalogPage = lazy(() =>
+  import("./hg_permission_catalog/hg_permission_catalog_page")
+);
+const HGPermissionCatalogEditorPage = lazy(() =>
+  import("./hg_permission_catalog/hg_permission_catalog_editor_page")
+);
 const HGScopeTypePage = lazy(() => import("./scope_type/hg_scope_type_page"));
 // 资源目录和新建/编辑表单独立加载，不让作用域字典页查询资源。
-const HGScopeResourcePage = lazy(() => import("./scope_resource/hg_scope_resource_page"));
-const HGScopeResourceEditorPage = lazy(() => import("./scope_resource/hg_scope_resource_editor_page"));
+const HGScopeResourcePage = lazy(() =>
+  import("./scope_resource/hg_scope_resource_page")
+);
+const HGScopeResourceEditorPage = lazy(() =>
+  import("./scope_resource/hg_scope_resource_editor_page")
+);
 const HGSmsTemplatePage = lazy(() =>
   import("./sms_template/hg_sms_template_page")
 );
@@ -303,12 +318,28 @@ const PAGE_MAP = {
   hg_recharge_sku: HGRechargeSkuPage,
   // 商城管理：商品类目独立维护；四类待审资源分别维护列表状态，避免菜单切换时混用游标。
   mall_commerce_categories: HGCommerceCategoryPage,
-  mall_commerce_attributes: lazy(() => import("../mall/hg_commerce_attributes_page.jsx")),
-  mall_sim_bank: lazy(() => import("../mall/hg_simulation/hg_sim_bank_ops.jsx")),
-  mall_sim_logistics: lazy(() => import("../mall/hg_simulation/hg_sim_trade_ops.jsx")),
-  mall_sim_cases: lazy(() => import("../mall/hg_simulation/hg_sim_trade_ops.jsx")),
-  mall_commerce_attribute_create: lazy(() => import("../mall/hg_commerce_attribute_editor/hg_commerce_attribute_editor_page.jsx")),
-  mall_commerce_attribute_edit: lazy(() => import("../mall/hg_commerce_attribute_editor/hg_commerce_attribute_editor_page.jsx")),
+  mall_commerce_attributes: lazy(() =>
+    import("../mall/hg_commerce_attributes_page.jsx")
+  ),
+  mall_sim_bank: lazy(() =>
+    import("../mall/hg_simulation/hg_sim_bank_ops.jsx")
+  ),
+  mall_sim_logistics: lazy(() =>
+    import("../mall/hg_simulation/hg_sim_trade_ops.jsx")
+  ),
+  mall_sim_cases: lazy(() =>
+    import("../mall/hg_simulation/hg_sim_trade_ops.jsx")
+  ),
+  mall_commerce_attribute_create: lazy(() =>
+    import(
+      "../mall/hg_commerce_attribute_editor/hg_commerce_attribute_editor_page.jsx"
+    )
+  ),
+  mall_commerce_attribute_edit: lazy(() =>
+    import(
+      "../mall/hg_commerce_attribute_editor/hg_commerce_attribute_editor_page.jsx"
+    )
+  ),
   mall_pending_merchants: HGPendingMerchantReviewPage,
   mall_pending_products: HGPendingProductReviewPage,
   mall_pending_media: HGPendingMediaReviewPage,
@@ -435,27 +466,41 @@ const HIDDEN_BREADCRUMB_PATHS = {
  */
 class HGOperationManagementPage extends Component {
   static contextType = HGIAMContext;
-  state = { simOwner: "", simAvailable: false, simChecking: false }; // 模拟能力和查询状态均绑定当前运维账号。
+  state = { simOwner: "", simAvailable: false, simChecking: false }; // 能力和查询状态均绑定当前运维账号。
   static hgRefreshedPolicy = ""; // 路由守卫复核时会卸载本页，跨挂载仅保存最近核过的账号和策略版本。
   simScope = null; // 当前运维能力探测，退出或换账号时终止。
   simProbed = ""; // 最近探测的账号；空值表示未发起。
 
-  componentDidMount() { this.checkSimulation(); }
-  componentDidUpdate() { this.checkSimulation(); }
-  componentWillUnmount() { this.simScope?.abort(); }
+  componentDidMount() {
+    this.checkSimulation();
+  }
+  componentDidUpdate() {
+    this.checkSimulation();
+  }
+  componentWillUnmount() {
+    this.simScope?.abort();
+  }
 
   checkSimulation = (force = false) => {
     const snapshot = this.context?.snapshot; // 同一真实 IAM 授权快照决定能否查询能力。
     const hgPolicy = `${snapshot?.user_id}:${snapshot?.policy_version}`; // 旧本地快照在策略变更后仍可能未过期。
-    if (import.meta.env.MODE === "debug" && this.context?.status === "ready" && snapshot?.user_id &&
-      snapshot.roles?.includes("super_admin") && HGOperationManagementPage.hgRefreshedPolicy !== hgPolicy &&
-      hgSimulationMenus.some((key) => !hgCanOpenOperation(snapshot, key))) {
+    if (
+      import.meta.env.MODE === "debug" &&
+      this.context?.status === "ready" &&
+      snapshot?.user_id &&
+      snapshot.roles?.includes("super_admin") &&
+      HGOperationManagementPage.hgRefreshedPolicy !== hgPolicy &&
+      hgSimulationMenus.some((key) => !hgCanOpenOperation(snapshot, key))
+    ) {
       HGOperationManagementPage.hgRefreshedPolicy = hgPolicy;
       void this.context.refresh({ sync: false });
       return;
     }
-    const owner = this.context?.status === "ready" && hgSimulationMenus.some((key) => hgCanOpenOperation(snapshot, key))
-      ? snapshot.user_id : "";
+    const owner =
+      this.context?.status === "ready" &&
+      hgSimulationMenus.some((key) => hgCanOpenOperation(snapshot, key))
+        ? snapshot.user_id
+        : "";
     if (owner === this.simProbed && !force) return;
     this.simScope?.abort();
     this.simProbed = owner;
@@ -463,19 +508,37 @@ class HGOperationManagementPage extends Component {
     const scope = new AbortController();
     this.simScope = scope;
     this.setState({ simOwner: owner, simAvailable: false, simChecking: true });
-    void HGSimTradeVM.capabilities({ owner, signal: scope.signal }).then((capability) => {
-      if (!scope.signal.aborted) this.setState({ simOwner: owner, simAvailable: capability?.simulation === true, simChecking: false });
-    }).catch(() => {
-      if (!scope.signal.aborted) this.setState({ simOwner: owner, simAvailable: false, simChecking: false });
-    });
+    void HGSimTradeVM.capabilities({ owner, signal: scope.signal })
+      .then((capability) => {
+        if (!scope.signal.aborted)
+          this.setState({
+            simOwner: owner,
+            simAvailable: capability?.simulation === true,
+            simChecking: false,
+          });
+      })
+      .catch(() => {
+        if (!scope.signal.aborted)
+          this.setState({
+            simOwner: owner,
+            simAvailable: false,
+            simChecking: false,
+          });
+      });
   };
 
   hasSimulation() {
-    return this.state.simAvailable && this.state.simOwner === this.context?.snapshot?.user_id;
+    return (
+      this.state.simAvailable &&
+      this.state.simOwner === this.context?.snapshot?.user_id
+    );
   }
   /** 隐藏子页 -> 父菜单 key 的映射，用于菜单高亮。 */
   static HIDDEN_PARENT_KEY = Object.fromEntries(
-    Object.entries(HIDDEN_BREADCRUMB_PATHS).map(([key, cfg]) => [key, cfg.parentKey])
+    Object.entries(HIDDEN_BREADCRUMB_PATHS).map(([key, cfg]) => [
+      key,
+      cfg.parentKey,
+    ])
   );
 
   /**
@@ -494,7 +557,9 @@ class HGOperationManagementPage extends Component {
    */
   handleMenuSelect = (key) => {
     if (key === this.getSelectedKey()) return;
-    this.props.navigate(hgBuildSubMenuUrl(ROUTE_PATH.OPERATION_MANAGEMENT, key));
+    this.props.navigate(
+      hgBuildSubMenuUrl(ROUTE_PATH.OPERATION_MANAGEMENT, key)
+    );
   };
 
   /**
@@ -515,7 +580,10 @@ class HGOperationManagementPage extends Component {
   /** 有来源时与浏览器后退一致；直达编辑网址时回到明确父列表。 */
   back = () => {
     const parent = HIDDEN_BREADCRUMB_PATHS[this.getSelectedKey()]?.parentKey; // 隐藏子页对应的列表。
-    if (parent) return this.props.pageNavigator.back(hgBuildSubMenuUrl(ROUTE_PATH.OPERATION_MANAGEMENT, parent));
+    if (parent)
+      return this.props.pageNavigator.back(
+        hgBuildSubMenuUrl(ROUTE_PATH.OPERATION_MANAGEMENT, parent)
+      );
     return this.props.navigate(-1);
   };
 
@@ -531,10 +599,15 @@ class HGOperationManagementPage extends Component {
    */
   renderBreadcrumb = (selectedKey, menuItems) => {
     return (
-      <HGMenuBreadcrumb menuItems={menuItems} selectedKey={selectedKey}
-        basePath={ROUTE_PATH.OPERATION_MANAGEMENT} rootLabel="运维管理"
+      <HGMenuBreadcrumb
+        menuItems={menuItems}
+        selectedKey={selectedKey}
+        basePath={ROUTE_PATH.OPERATION_MANAGEMENT}
+        rootLabel="运维管理"
         hiddenPath={HIDDEN_BREADCRUMB_PATHS[selectedKey]?.breadcrumb}
-        onNavigate={this.navigateBreadcrumb} className={styles.breadcrumb} />
+        onNavigate={this.navigateBreadcrumb}
+        className={styles.breadcrumb}
+      />
     );
   };
 
@@ -546,14 +619,26 @@ class HGOperationManagementPage extends Component {
    * @returns {React.ReactNode} 右侧内容区节点
    */
   renderContent = (selectedKey) => {
-    if (this.context?.status !== "ready" || !hgCanOpenOperation(this.context.snapshot, selectedKey)) {
-      return <div className={styles.contentBody} role="alert">没有该模块的访问权限</div>;
+    if (
+      this.context?.status !== "ready" ||
+      !hgCanOpenOperation(this.context.snapshot, selectedKey)
+    ) {
+      return (
+        <div className={styles.contentBody} role="alert">
+          没有该模块的访问权限
+        </div>
+      );
     }
     if (hgSimulationMenus.includes(selectedKey) && !this.hasSimulation()) {
-      if (this.state.simChecking) return <HGLoading text="正在确认模拟交易服务…" />;
-      return <div className={styles.contentBody} role="status">
-        <p>模拟交易服务暂不可用。请确认已启动启用模拟交易的 Go debug 服务。</p>
-        <button type="button" onClick={() => this.checkSimulation(true)}>重试能力查询</button></div>;
+      if (this.state.simChecking) return <HGLoading text="正在确认交易服务…" />;
+      return (
+        <div className={styles.contentBody} role="status">
+          <p>交易服务暂不可用。请确认已启动启用交易的 Go debug 服务。</p>
+          <button type="button" onClick={() => this.checkSimulation(true)}>
+            重试能力查询
+          </button>
+        </div>
+      );
     }
     const PageComponent = PAGE_MAP[selectedKey];
     if (PageComponent) {
@@ -582,9 +667,17 @@ class HGOperationManagementPage extends Component {
   render() {
     const selectedKey = this.getSelectedKey();
     // debug 超管可从已授权菜单诊断停服和重试。业务页仍等能力确认，其他账号保持原门禁。
-    const hgDebugAdmin = import.meta.env.MODE === "debug" && this.context?.snapshot?.roles?.includes("super_admin");
-    const menuItems = this.context?.status === "ready"
-      ? hgFilterOperationMenu(OPERATION_MENU_ITEMS, this.context.snapshot, this.hasSimulation() || hgDebugAdmin) : [];
+    const hgDebugAdmin =
+      import.meta.env.MODE === "debug" &&
+      this.context?.snapshot?.roles?.includes("super_admin");
+    const menuItems =
+      this.context?.status === "ready"
+        ? hgFilterOperationMenu(
+            OPERATION_MENU_ITEMS,
+            this.context.snapshot,
+            this.hasSimulation() || hgDebugAdmin
+          )
+        : [];
     // 隐藏子页（如创建角色）高亮其父菜单，使「角色列表」保持选中态。
     const highlightKey = hgResolveHighlightKey(
       selectedKey,

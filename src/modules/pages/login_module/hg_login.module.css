@@ -70,7 +70,7 @@
   }
 
   .recentAccountItem:focus-visible {
-    outline: 2px solid #1677ff;
+    outline: 2px solid var(--color-border-focus, #3478F6);
     outline-offset: -2px;
   }
 
@@ -83,7 +83,7 @@
   }
 
   .link {
-    color: var(--hg-color-primary-active, #0958d9);
+    color: var(--hg-color-primary-active, #3478F6);
     border: 0;
     background: transparent;
     padding: 0;
@@ -97,8 +97,8 @@
 
   /* 登录文字与白底、白字与登录按钮都要达到普通文本对比度。 */
   .card .submit, .card .submit:hover, .card .submit:active {
-    background: var(--hg-color-primary-active, #0958d9);
-    border-color: var(--hg-color-primary-active, #0958d9);
+    background: var(--hg-color-primary-active, #3478F6);
+    border-color: var(--hg-color-primary-active, #3478F6);
     color: #fff;
   }
 

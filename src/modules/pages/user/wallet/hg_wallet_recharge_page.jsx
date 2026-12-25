@@ -94,7 +94,8 @@ export default class HGWalletRechargePage extends React.Component {
       () => this.setState({ hgNow: Date.now() + this.hgOffset }),
       1000
     );
-    if (hgOrderId !== undefined) this.hgLoadDetail(hgOrderId, this.hgGeneration);
+    if (hgOrderId !== undefined)
+      this.hgLoadDetail(hgOrderId, this.hgGeneration);
     else this.hgLoadSKUs("0");
   };
 
@@ -166,7 +167,7 @@ export default class HGWalletRechargePage extends React.Component {
     this.setState({ hgOrder, hgNow: Date.now() + this.hgOffset, hgError: "" });
     if (hgOrder.status === "paid") {
       clearInterval(this.hgClock);
-      this.setState({ hgNotice: "模拟充值成功，平台币已入账；未扣人民币。" });
+      this.setState({ hgNotice: "充值成功，平台币已入账；未扣人民币。" });
       this.hgRefreshBalance();
     } else if (
       hgOrder.status === "pending" &&
@@ -233,13 +234,20 @@ export default class HGWalletRechargePage extends React.Component {
   /** 切档只变更选择；创建失败重试保留幂等键，防止网络超时重复建单。 */
   hgSelect = (hgSelected) => {
     if (hgSelected === this.state.hgSelected || this.hgCreating) return;
-    if (!canHGSelectRechargeSKU(this.state.hgSKUs.find((hgSKU) => hgSKU.skuId === hgSelected))) return;
+    if (
+      !canHGSelectRechargeSKU(
+        this.state.hgSKUs.find((hgSKU) => hgSKU.skuId === hgSelected)
+      )
+    )
+      return;
     this.hgRequestID = null;
     this.setState({ hgSelected, hgError: "" });
   };
 
   hgCreate = async () => {
-    const hgSKU = this.state.hgSKUs.find((hgItem) => hgItem.skuId === this.state.hgSelected); // 本次仍可购买的目录档位。
+    const hgSKU = this.state.hgSKUs.find(
+      (hgItem) => hgItem.skuId === this.state.hgSelected
+    ); // 本次仍可购买的目录档位。
     if (this.hgCreating || !canHGSelectRechargeSKU(hgSKU)) return;
     this.hgCreating = true;
     const hgGeneration = this.hgGeneration;
@@ -328,26 +336,37 @@ export default class HGWalletRechargePage extends React.Component {
     clearTimeout(this.hgPoll);
     // 保留订单查询错误，直到成功取得新快照，避免重查期间恢复付款。
     const hgOrderId =
-      this.state.hgOrder?.orderId ||
-      this.props.pageNavigation.params.orderId;
-    if (hgOrderId !== undefined) this.hgLoadDetail(hgOrderId, this.hgGeneration);
+      this.state.hgOrder?.orderId || this.props.pageNavigation.params.orderId;
+    if (hgOrderId !== undefined)
+      this.hgLoadDetail(hgOrderId, this.hgGeneration);
     else this.hgLoadSKUs("0");
   };
 
   /** 只接管当前窗口的普通左键；付款成功仍留页，直到用户明确返回才完成会话。 */
   hgBackToWallet = async (hgEvent) => {
-    if (hgEvent.defaultPrevented || hgEvent.button !== 0 || hgEvent.metaKey ||
-        hgEvent.ctrlKey || hgEvent.shiftKey || hgEvent.altKey ||
-        (hgEvent.currentTarget.target && hgEvent.currentTarget.target !== "_self")) return;
+    if (
+      hgEvent.defaultPrevented ||
+      hgEvent.button !== 0 ||
+      hgEvent.metaKey ||
+      hgEvent.ctrlKey ||
+      hgEvent.shiftKey ||
+      hgEvent.altKey ||
+      (hgEvent.currentTarget.target && hgEvent.currentTarget.target !== "_self")
+    )
+      return;
     hgEvent.preventDefault();
     // pending 期间仍阻止 Link 默认跳转，避免重复消费后的 false 触发兜底。
     if (this.hgReturning) return;
     this.hgReturning = true;
     try {
       const hgOrder = this.state.hgOrder;
-      const hgFinished = hgOrder?.status === "paid"
-        ? await this.props.pageNavigation.success({ orderId: hgOrder.orderId, status: "paid" })
-        : await this.props.pageNavigation.cancel();
+      const hgFinished =
+        hgOrder?.status === "paid"
+          ? await this.props.pageNavigation.success({
+              orderId: hgOrder.orderId,
+              status: "paid",
+            })
+          : await this.props.pageNavigation.cancel();
       if (hgFinished === false && this.hgMounted)
         this.props.pageNavigator.open({ page: PAGE.WALLET, replace: true });
     } finally {
@@ -385,14 +404,16 @@ export default class HGWalletRechargePage extends React.Component {
       hgHasMore,
       hgCursor,
     } = this.state;
-    if (this.props.pageNavigation.params.orderId !== undefined)
-      return null;
+    if (this.props.pageNavigation.params.orderId !== undefined) return null;
     // 档位金额和赠送币仅从本次服务端目录计算展示，订单提交仍由服务端重新校验。
     const hgSelectedSKU = hgSKUs.find((hgSKU) => hgSKU.skuId === hgSelected);
     return (
       <section className={styles.panel}>
         <h2>选择充值档位</h2>
-        <p>新充值只接受整元：1 元 = 1 基础 M 币。赠币另计，已创建的订单仍按原金额和币数结算。</p>
+        <p>
+          新充值只接受整元：1 元 = 1 基础 M
+          币。赠币另计，已创建的订单仍按原金额和币数结算。
+        </p>
         <div className={styles.grid}>
           {hgSKUs.map((hgSKU) => (
             <button
@@ -402,11 +423,7 @@ export default class HGWalletRechargePage extends React.Component {
                 hgSelected === hgSKU.skuId ? styles.selected : styles.sku
               }
               aria-pressed={hgSelected === hgSKU.skuId}
-              disabled={
-                hgBusy ||
-                !!hgOrder ||
-                !canHGSelectRechargeSKU(hgSKU)
-              }
+              disabled={hgBusy || !!hgOrder || !canHGSelectRechargeSKU(hgSKU)}
               onClick={() => this.hgSelect(hgSKU.skuId)}
             >
               <strong>
@@ -414,9 +431,14 @@ export default class HGWalletRechargePage extends React.Component {
                 <small> M币</small>
               </strong>
               <span>人民币 {formatHGYuanFromFen(hgSKU.payAmount)} 元</span>
-              <span>基础 {hgSKU.coinAmount} M币{hgSKU.bonusCoin > 0 ? ` · 赠 ${hgSKU.bonusCoin} M币` : ""}</span>
+              <span>
+                基础 {hgSKU.coinAmount} M币
+                {hgSKU.bonusCoin > 0 ? ` · 赠 ${hgSKU.bonusCoin} M币` : ""}
+              </span>
               <span>{hgSKU.title}</span>
-              {hgSKU.currency === "CNY" && !canHGSelectRechargeSKU(hgSKU) && <span>该档位暂不可充值</span>}
+              {hgSKU.currency === "CNY" && !canHGSelectRechargeSKU(hgSKU) && (
+                <span>该档位暂不可充值</span>
+              )}
               {hgSKU.currency !== "CNY" && <span>暂不支持此币种</span>}
             </button>
           ))}
@@ -426,11 +448,18 @@ export default class HGWalletRechargePage extends React.Component {
         )}
         {!hgOrder && (
           <div className={styles.actions}>
-            {hgSelectedSKU && <p role="status">应付 ¥{formatHGYuanFromFen(hgSelectedSKU.payAmount)}，预计获得 {hgSelectedSKU.totalCoin} M币（以订单快照为准）</p>}
+            {hgSelectedSKU && (
+              <p role="status">
+                应付 ¥{formatHGYuanFromFen(hgSelectedSKU.payAmount)}，预计获得{" "}
+                {hgSelectedSKU.totalCoin} M币（以订单快照为准）
+              </p>
+            )}
             <button
               type="button"
               className={styles.primary}
-              disabled={!canHGSelectRechargeSKU(hgSelectedSKU) || hgBusy || hgLoading}
+              disabled={
+                !canHGSelectRechargeSKU(hgSelectedSKU) || hgBusy || hgLoading
+              }
               onClick={this.hgCreate}
             >
               {hgBusy ? "正在创建订单..." : "创建充值订单 / 查看确认页"}
@@ -481,7 +510,7 @@ export default class HGWalletRechargePage extends React.Component {
           <dt>订单状态</dt>
           <dd>
             {hgOrder.status === "paid"
-              ? "模拟充值成功，已入账"
+              ? "充值成功，已入账"
               : hgOrder.status === "expired" || !hgSeconds
               ? "已过期，请重新选择档位创建订单"
               : hgOrder.status === "pending"
@@ -510,7 +539,9 @@ export default class HGWalletRechargePage extends React.Component {
           ) : (
             <>
               <dt>剩余时间</dt>
-              <dd role="timer">{hgCountdown}（新订单有效期 15 分钟；历史订单按原截止时间）</dd>
+              <dd role="timer">
+                {hgCountdown}（新订单有效期 15 分钟；历史订单按原截止时间）
+              </dd>
             </>
           )}
         </dl>
@@ -520,18 +551,13 @@ export default class HGWalletRechargePage extends React.Component {
 
   renderDetailLink() {
     const { hgOrder, hgQR, hgQRError } = this.state;
-    if (
-      !hgOrder ||
-      this.props.pageNavigation.params.orderId !== undefined
-    )
+    if (!hgOrder || this.props.pageNavigation.params.orderId !== undefined)
       return null;
     const hgURL = this.hgQRURL;
     return (
       <section className={styles.panel}>
         <h2>
-          {hgOrder.status === "paid"
-            ? "模拟充值已完成"
-            : "订单已创建，尚未入账"}
+          {hgOrder.status === "paid" ? "充值已完成" : "订单已创建，尚未入账"}
         </h2>
         {this.renderOrder()}
         <div className={styles.linkArea}>
@@ -555,8 +581,7 @@ export default class HGWalletRechargePage extends React.Component {
             <h3>手机扫码查看订单</h3>
             <p>
               这是订单确认页二维码，不是第三方支付码。仅后端明确开放时支持 debug
-              模拟充值。手机必须登录创建订单的同一 MLC
-              用户，二维码不包含登录凭证。
+              充值。手机必须登录创建订单的同一 MLC 用户，二维码不包含登录凭证。
             </p>
             {hgURL && <a href={hgURL}>{hgURL}</a>}
             <p>
@@ -582,7 +607,7 @@ export default class HGWalletRechargePage extends React.Component {
                 hgOrder.orderId
               )}`}
             >
-              在当前设备查看 / 确认模拟充值
+              在当前设备查看 / 确认充值
             </Link>
           </div>
         </div>
@@ -595,10 +620,7 @@ export default class HGWalletRechargePage extends React.Component {
 
   renderPaymentModal() {
     const { hgOrder, hgBusy, hgNotice, hgNow, hgError, hgLoading } = this.state;
-    if (
-      !hgOrder ||
-      this.props.pageNavigation.params.orderId === undefined
-    )
+    if (!hgOrder || this.props.pageNavigation.params.orderId === undefined)
       return null;
     const hgAvailable = canHGDebugPay(hgOrder);
     const hgRemainingSeconds = getHGRemainingSeconds(hgOrder.expiresAt, hgNow);
@@ -614,9 +636,9 @@ export default class HGWalletRechargePage extends React.Component {
       : hgOrder.status !== "pending"
       ? "订单状态暂不支持充值。"
       : !hgAvailable && hgOrder.paymentMode === "unavailable"
-      ? "该订单创建时未开启模拟充值，请返回充值中心创建新订单。"
+      ? "该订单创建时未开启充值，请返回充值中心创建新订单。"
       : !hgAvailable
-      ? "当前后端未开启模拟充值，请先重新查询订单。"
+      ? "当前后端未开启充值，请先重新查询订单。"
       : "";
     return (
       <HGModalPage
@@ -634,7 +656,7 @@ export default class HGWalletRechargePage extends React.Component {
         >
           {this.renderOrder()}
           <p className={styles.warning}>
-            隔离测试专用：模拟充值不扣人民币，但会写入真实平台币余额和流水。请确认是你本人创建的测试订单。
+            隔离测试专用：充值不扣人民币，但会写入真实平台币余额和流水。请确认是你本人创建的测试订单。
           </p>
           <div className={styles.actions} aria-label="支付渠道">
             <button type="button" disabled>
@@ -683,7 +705,7 @@ export default class HGWalletRechargePage extends React.Component {
               disabled={!!hgPaymentDisabledReason}
               onClick={this.hgPay}
             >
-              {hgBusy ? "正在确认原订单..." : "模拟充值（仅debug）"}
+              {hgBusy ? "正在确认原订单..." : "充值（仅debug）"}
             </button>
             <Link
               autoFocus={!!hgPaymentDisabledReason}
@@ -718,7 +740,7 @@ export default class HGWalletRechargePage extends React.Component {
         </p>
         <p>3. 本人订单仅限同一账号查看与确认，请勿向他人提供登录凭证。</p>
         <p>
-          4. 微信、支付宝未接入，请勿向任何个人账户转账。模拟充值仅供 debug
+          4. 微信、支付宝未接入，请勿向任何个人账户转账。充值仅供 debug
           隔离测试，不扣人民币，但会写入真实平台币。只有服务端返回 paid
           才表示入账成功。
         </p>
@@ -731,8 +753,14 @@ export default class HGWalletRechargePage extends React.Component {
     return (
       <main className={styles.page}>
         <header className={styles.header}>
-          <Link to={ROUTE_PATH.WALLET} onClick={this.hgBackToWallet}>返回我的钱包</Link>
-          <span> · <Link to={ROUTE_PATH.PRODUCTS}>商品目录</Link> · <Link to={ROUTE_PATH.WALLET_RECORDS}>充值记录</Link></span>
+          <Link to={ROUTE_PATH.WALLET} onClick={this.hgBackToWallet}>
+            返回我的钱包
+          </Link>
+          <span>
+            {" "}
+            · <Link to={ROUTE_PATH.PRODUCTS}>商品目录</Link> ·{" "}
+            <Link to={ROUTE_PATH.WALLET_RECORDS}>充值记录</Link>
+          </span>
           <p className={styles.eyebrow}>MLC / RECHARGE</p>
           <h1>M币充值中心</h1>
           <p>
@@ -745,7 +773,7 @@ export default class HGWalletRechargePage extends React.Component {
         </header>
         <p className={styles.warning}>
           隔离测试：仅后端显式开放 debug
-          模拟充值时可入账，不扣人民币，但会写入真实平台币。创建订单本身不会增加余额；微信、支付宝未接入。
+          充值时可入账，不扣人民币，但会写入真实平台币。创建订单本身不会增加余额；微信、支付宝未接入。
         </p>
         {this.state.hgError && (
           <div role="alert" className={styles.warning}>

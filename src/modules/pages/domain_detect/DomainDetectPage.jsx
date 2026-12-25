@@ -108,20 +108,29 @@ class DomainDetectPage extends Component {
     DomainDetectVM.requestDomainLatencyInfo({
       domain: domain,
       callback: (result) => {
-        if (this.state.domain === domain) this.setState({ delayResult: result });
+        if (this.state.domain === domain)
+          this.setState({ delayResult: result });
       },
     });
     try {
-      const ips = await DomainDetectVM.requestDNSARecords(MTRTool.normalizeTarget(domain));
-      if (this.state.domain === domain) this.setState({ domainIPs: ips.join(", ") || "无 A 记录" });
+      const ips = await DomainDetectVM.requestDNSARecords(
+        MTRTool.normalizeTarget(domain)
+      );
+      if (this.state.domain === domain)
+        this.setState({ domainIPs: ips.join(", ") || "无 A 记录" });
     } catch (error) {
-      if (this.state.domain === domain) this.setState({ domainIPs: error.message || "解析失败" });
+      if (this.state.domain === domain)
+        this.setState({ domainIPs: error.message || "解析失败" });
     }
   };
 
   // 处理输入变化
   handleDomainChange = (event) => {
-    this.setState({ domain: event.target.value, delayResult: "--", domainIPs: "未检测" });
+    this.setState({
+      domain: event.target.value,
+      delayResult: "--",
+      domainIPs: "未检测",
+    });
   };
 
   handleLookupDomainChange = (e) => {
@@ -178,7 +187,9 @@ class DomainDetectPage extends Component {
       });
       // console.log("🍎 获取MTRInfo: ", report, "text:", report.text);
       // MTR 的 warning 与正文分开返回，不能丢弃权限以外的部分报告/单跳风险提示。
-      this.setState({ mtrResult: [report.text, report.warning].filter(Boolean).join("\n\n") });
+      this.setState({
+        mtrResult: [report.text, report.warning].filter(Boolean).join("\n\n"),
+      });
     } catch (err) {
       this.setState({ mtrResult: "查询失败: " + (err?.message || err) });
     } finally {
@@ -191,8 +202,7 @@ class DomainDetectPage extends Component {
 
     if (!domain) {
       this.setState({
-        tracerouteResult:
-          "查询失败: 请输入正确域名或 IP，比如：google.com",
+        tracerouteResult: "查询失败: 请输入正确域名或 IP，比如：google.com",
       });
       return;
     }
@@ -263,7 +273,7 @@ class DomainDetectPage extends Component {
     const { lookupDomain, result } = this.state;
     return (
       <div className="domainDetectPage-head-container domainDetectPage-head-detect-card">
-        {this.headTitleView("域名 Lookup (模拟 dig查询域名IP地址)")}
+        {this.headTitleView("域名 Lookup ( dig查询域名IP地址)")}
         <div className="domainDetectPage-head-input-container">
           <div className="domainDetectPage-head-input-border">
             <div style={{ width: "80px" }}>域名输入: </div>
@@ -298,8 +308,20 @@ class DomainDetectPage extends Component {
         {this.headTitleView("域名 MTR (服务端原生 mtr命令)")}
         <details className="domainDetectPage-lookup-text-normal">
           <summary>MTR 结果说明与 macOS 权限配置</summary>
-          <p>探测从服务端发出；本地开发时就是运行 Vite 的电脑。多个域名出现相同或类似跳点，可能是共享出口、VPN/TUN 或 Fake-IP 代理代答，不代表目标网站的公网路径相同。获取直连结果需在允许的网络环境中关闭服务端隧道/Fake-IP，并确认系统 DNS 已恢复；仅关闭浏览器代理不一定有效。</p>
-          <p>若提示 Failure to open IPv4/IPv6 sockets，可由管理员在运行诊断服务的 Mac 终端执行以下命令。示例仅适用于可信的 Apple Silicon Homebrew mtr 0.96 安装，先确认路径和版本。4755 会让 mtr-packet 以 root 权限运行；不要对任意程序授权，也不要以 root 启动 Vite。升级后需重新检查。</p>
+          <p>
+            探测从服务端发出；本地开发时就是运行 Vite
+            的电脑。多个域名出现相同或类似跳点，可能是共享出口、VPN/TUN 或
+            Fake-IP
+            代理代答，不代表目标网站的公网路径相同。获取直连结果需在允许的网络环境中关闭服务端隧道/Fake-IP，并确认系统
+            DNS 已恢复；仅关闭浏览器代理不一定有效。
+          </p>
+          <p>
+            若提示 Failure to open IPv4/IPv6 sockets，可由管理员在运行诊断服务的
+            Mac 终端执行以下命令。示例仅适用于可信的 Apple Silicon Homebrew mtr
+            0.96 安装，先确认路径和版本。4755 会让 mtr-packet 以 root
+            权限运行；不要对任意程序授权，也不要以 root 启动
+            Vite。升级后需重新检查。
+          </p>
           <pre>{`sudo chown root:wheel /opt/homebrew/Cellar/mtr/0.96/sbin/mtr-packet
 sudo chmod 4755 /opt/homebrew/Cellar/mtr/0.96/sbin/mtr-packet
 
@@ -339,7 +361,9 @@ sudo chmod 4755 /opt/homebrew/Cellar/mtr/0.96/sbin/mtr-packet
       this.state;
     return (
       <div className="domainDetectPage-head-container domainDetectPage-head-detect-card">
-        {this.headTitleView("域名 Traceroute (服务端原生 traceroute/tracert命令)")}
+        {this.headTitleView(
+          "域名 Traceroute (服务端原生 traceroute/tracert命令)"
+        )}
         <div className="domainDetectPage-head-input-container">
           <div className="domainDetectPage-head-input-border">
             <div style={{ width: "80px" }}>域名输入: </div>
@@ -526,9 +550,14 @@ sudo chmod 4755 /opt/homebrew/Cellar/mtr/0.96/sbin/mtr-packet
       return <></>;
     }
     // 只有数值结果才表示测量成功，未检测或失败不能展示“网络正常”。
-    const delayTxt = typeof delayResult === "number" && Number.isFinite(delayResult)
-      ? `浏览器请求延时 ${delayResult} 毫秒（非 ICMP）`
-      : delayResult === "--" ? "未检测" : delayResult === "检测中" ? "检测中" : "检测失败";
+    const delayTxt =
+      typeof delayResult === "number" && Number.isFinite(delayResult)
+        ? `浏览器请求延时 ${delayResult} 毫秒（非 ICMP）`
+        : delayResult === "--"
+        ? "未检测"
+        : delayResult === "检测中"
+        ? "检测中"
+        : "检测失败";
 
     const inputInfoArr = [
       [{ "域名：": domain || this.defaultTxt }, { "加载延时：": delayTxt }],

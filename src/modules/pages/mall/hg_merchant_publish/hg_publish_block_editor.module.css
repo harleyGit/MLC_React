@@ -38,7 +38,7 @@
 }
 
 .editor .addToolbar .addButton {
-  background: var(--brand-glacier, #1677ff);
+  background: var(--brand-glacier, #3478F6);
   color: #fff;
   font-size: 1.1875rem;
   font-weight: 700;
@@ -75,7 +75,7 @@
 }
 
 .blockTable :is(:hover, :focus-within):has(> div > .blockRow) .blockRow {
-  border-color: var(--color-primary, #1677ff);
+  border-color: var(--color-primary, #3478F6);
   background: var(--color-bg-hover);
 }
 

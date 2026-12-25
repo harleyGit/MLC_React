@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import React from "react";
-import { HGFormatCoin } from "./hg_mall_amount.js";
 import * as hgSubNav from "../../../components/hg_navigation/hg_sub_nav.js";
 import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
+import { HGFormatCoin } from "./hg_mall_amount.js";
 import {
   HG_MALL_ORDER_PAGE_SIZE,
   hgOrderCursorAt,
@@ -32,10 +32,16 @@ function hgPage(hgPath, hgVM, hgProps = {}) {
       if (hgDependency === "react") return React;
       if (hgDependency === "react-router-dom") return { Link: "a" };
       if (hgDependency.includes("hg_sub_nav")) return hgSubNav;
-      if (hgDependency.endsWith("hg_permission_codes.js")) return { HG_PERMISSIONS };
-      if (hgDependency.endsWith("hg_permission.jsx")) return { HGPermissionGate: "HGPermissionGate" };
-      if (hgDependency.endsWith("hg_sim_entry.jsx")) return { default: "HGSimEntry", __esModule: true };
-      if (hgDependency.includes("hg_router_path") || hgDependency.includes("hg_route_path"))
+      if (hgDependency.endsWith("hg_permission_codes.js"))
+        return { HG_PERMISSIONS };
+      if (hgDependency.endsWith("hg_permission.jsx"))
+        return { HGPermissionGate: "HGPermissionGate" };
+      if (hgDependency.endsWith("hg_sim_entry.jsx"))
+        return { default: "HGSimEntry", __esModule: true };
+      if (
+        hgDependency.includes("hg_router_path") ||
+        hgDependency.includes("hg_route_path")
+      )
         return {
           ROUTE_PATH: {
             WALLET: "/account/wallet",
@@ -254,7 +260,7 @@ test("待付款追加空页时保留已有卡片并停止加载", async () => {
 });
 
 test("订单追加失败可重试；写操作遇到在途读取时强制刷新并丢弃旧响应", async () => {
-  let hgReject; // 模拟过期请求延迟返回，不借助真实网络或定时器。
+  let hgReject; // 过期请求延迟返回，不借助真实网络或定时器。
   const hgCalls = []; // 只检查服务端原始游标，不记录敏感订单字段。
   const hgInstance = hgPage("hg_mall_pending_orders_page.jsx", {
     pendingOrders: (hgCursor) => {
@@ -417,10 +423,16 @@ test("个人中心增加商家入驻申请菜单并展示商家工作台", () =>
     {},
     {}
   );
-  // 模拟 Router 注入新的 location，不能再通过组件本地状态伪造导航。
-  hgInstance.props = { location: { search: "" }, navigate: (href) => {
-    hgInstance.props = { ...hgInstance.props, location: new URL(href, "https://hg.invalid") };
-  } };
+  //  Router 注入新的 location，不能再通过组件本地状态伪造导航。
+  hgInstance.props = {
+    location: { search: "" },
+    navigate: (href) => {
+      hgInstance.props = {
+        ...hgInstance.props,
+        location: new URL(href, "https://hg.invalid"),
+      };
+    },
+  };
   const hgTree = hgInstance.render();
   const hgTypesList = hgTypes(hgTree);
   assert.ok(hgTypesList.includes("HGSideMenuPage"));
@@ -529,33 +541,30 @@ test("支付响应丢失时以本人详情复核结果，避免把已扣币误�
 
 test("消费记录按游标读取所有已付款商品，显示退款但不查询充值或待支付列表", async () => {
   const hgCalls = []; // 查询参数记录，用来验证服务端原始游标没有被转成 JS 数字。
-  const hgInstance = hgPage(
-    "../user/wallet/hg_wallet_spending_page.jsx",
-    {
-      orders: async (hgCursor) => {
-        hgCalls.push(hgCursor);
-        return hgCursor
-          ? {
-              list: [
-                {
-                  ...hgPending,
-                  orderId: "MORD_2",
-                  shippingStatus: 3,
-                  tradeStatus: 7,
-                },
-              ],
-              hasMore: false,
-              nextCursor: "",
-            }
-          : {
-              list: [{ ...hgPending, tradeStatus: 2 }],
-              hasMore: true,
-              nextCursor: "900719925474099312345",
-            };
-      },
-      pendingOrders: () => assert.fail("待支付预留不能计入消费记录"),
-    }
-  );
+  const hgInstance = hgPage("../user/wallet/hg_wallet_spending_page.jsx", {
+    orders: async (hgCursor) => {
+      hgCalls.push(hgCursor);
+      return hgCursor
+        ? {
+            list: [
+              {
+                ...hgPending,
+                orderId: "MORD_2",
+                shippingStatus: 3,
+                tradeStatus: 7,
+              },
+            ],
+            hasMore: false,
+            nextCursor: "",
+          }
+        : {
+            list: [{ ...hgPending, tradeStatus: 2 }],
+            hasMore: true,
+            nextCursor: "900719925474099312345",
+          };
+    },
+    pendingOrders: () => assert.fail("待支付预留不能计入消费记录"),
+  });
   hgInstance.componentDidMount();
   await hgFlush();
   assert.match(hgText(hgInstance.renderOrders()), /支出 100 M币/);

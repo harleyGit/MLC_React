@@ -13,14 +13,22 @@ export default class HGCommerceVM {
     return this.hgRequest("get", "COMMERCE_CATEGORIES");
   }
   static adminCategories(parentId = "") {
-    return this.hgRequest("get", "COMMERCE_ADMIN_CATEGORIES", parentId ? { parentId } : undefined);
+    return this.hgRequest(
+      "get",
+      "COMMERCE_ADMIN_CATEGORIES",
+      parentId ? { parentId } : undefined
+    );
   }
   /** 管理树通过有界页读取全部启用类目；最多 2,000 个节点，超出时提示而不是静默截断。 */
   static async adminCategoryTree() {
     const hgNodes = []; // 本次管理视图的平铺树节点，最大 2,000。
     let hgCursor = ""; // 首次无游标，后续使用服务端末行 ID。
     for (let hgPage = 0; hgPage < 10; hgPage += 1) {
-      const hgResult = await this.hgRequest("get", "COMMERCE_ADMIN_CATEGORIES", { view: "page", cursor: hgCursor });
+      const hgResult = await this.hgRequest(
+        "get",
+        "COMMERCE_ADMIN_CATEGORIES",
+        { view: "page", cursor: hgCursor }
+      );
       hgNodes.push(...hgResult.list);
       if (!hgResult.nextCursor) return hgNodes;
       hgCursor = hgResult.nextCursor;
@@ -29,47 +37,107 @@ export default class HGCommerceVM {
   }
   /** 已登录买家读取根类目或指定父类目下的直属子类目，不依赖审核员权限。 */
   static publicCategories(parentId = "") {
-    return this.hgRequest("get", "COMMERCE_PUBLIC_CATEGORIES", parentId ? { parentId } : undefined);
+    return this.hgRequest(
+      "get",
+      "COMMERCE_PUBLIC_CATEGORIES",
+      parentId ? { parentId } : undefined
+    );
   }
   /** 发布页复用公开类目 URL 的叶子视图；空 cursor 为首屏。 */
   static publishCategories(cursor = "") {
-    return this.hgRequest("get", "COMMERCE_PUBLIC_CATEGORIES", { view: "publish", ...(cursor ? { cursor } : {}) });
+    return this.hgRequest("get", "COMMERCE_PUBLIC_CATEGORIES", {
+      view: "publish",
+      ...(cursor ? { cursor } : {}),
+    });
   }
   /** version 缺省读取当前继承结果；编辑旧稿时指定原始快照版本。 */
   static categoryTemplate(categoryId, productType, version) {
-    return this.hgRequest("get", "COMMERCE_CATEGORY_TEMPLATE", { categoryId, productType, ...(version ? { version } : {}) });
+    return this.hgRequest("get", "COMMERCE_CATEGORY_TEMPLATE", {
+      categoryId,
+      productType,
+      ...(version ? { version } : {}),
+    });
   }
   static adminTemplate(categoryId, productType, version = 0) {
-    return this.hgTemplateRequest("get", "COMMERCE_ADMIN_TEMPLATE", { categoryId, productType, ...(version ? { version } : {}) });
+    return this.hgTemplateRequest("get", "COMMERCE_ADMIN_TEMPLATE", {
+      categoryId,
+      productType,
+      ...(version ? { version } : {}),
+    });
   }
   static templateHistory(categoryId, productType, before = 0) {
-    return this.hgTemplateRequest("get", "COMMERCE_ADMIN_TEMPLATE_HISTORY", { categoryId, productType, ...(before ? { before } : {}) });
+    return this.hgTemplateRequest("get", "COMMERCE_ADMIN_TEMPLATE_HISTORY", {
+      categoryId,
+      productType,
+      ...(before ? { before } : {}),
+    });
   }
-  static validateTemplate(body) { return this.hgTemplateRequest("post", "COMMERCE_ADMIN_TEMPLATE_VALIDATE", body); }
+  static validateTemplate(body) {
+    return this.hgTemplateRequest(
+      "post",
+      "COMMERCE_ADMIN_TEMPLATE_VALIDATE",
+      body
+    );
+  }
   /** 公共属性管理只调用已签名、需 IAM 的实际接口。 */
-  static attributePage(cursor = "", keyword = "", enabled = false, hgFilters = {}) {
-    return this.hgRequest("get", "COMMERCE_ATTRIBUTES", { cursor, keyword, ...hgFilters, ...(enabled ? { enabled: "true" } : {}) });
+  static attributePage(
+    cursor = "",
+    keyword = "",
+    enabled = false,
+    hgFilters = {}
+  ) {
+    return this.hgRequest("get", "COMMERCE_ATTRIBUTES", {
+      cursor,
+      keyword,
+      ...hgFilters,
+      ...(enabled ? { enabled: "true" } : {}),
+    });
   }
-  static attributeDetail(attributeId) { return this.hgRequest("get", "COMMERCE_ATTRIBUTE_DETAIL", { attributeId }); }
+  static attributeDetail(attributeId) {
+    return this.hgRequest("get", "COMMERCE_ATTRIBUTE_DETAIL", { attributeId });
+  }
   /** 用现有字典读权限按游标查看当前直接引用。 */
   static attributeReferences(attributeId, cursor = "") {
-    return this.hgRequest("get", "COMMERCE_ATTRIBUTE_DETAIL", { attributeId, view: "references", cursor });
+    return this.hgRequest("get", "COMMERCE_ATTRIBUTE_DETAIL", {
+      attributeId,
+      view: "references",
+      cursor,
+    });
   }
-  static attributeGroups() { return this.hgRequest("get", "COMMERCE_ATTRIBUTE_GROUPS"); }
+  static attributeGroups() {
+    return this.hgRequest("get", "COMMERCE_ATTRIBUTE_GROUPS");
+  }
   static saveAttribute(body, editing) {
-    return this.hgTemplateRequest("post", editing ? "COMMERCE_ATTRIBUTE_EDIT" : "COMMERCE_ATTRIBUTES", body);
+    return this.hgTemplateRequest(
+      "post",
+      editing ? "COMMERCE_ATTRIBUTE_EDIT" : "COMMERCE_ATTRIBUTES",
+      body
+    );
   }
   static deleteAttribute(attributeId, version) {
-    return this.hgRequest("post", "COMMERCE_ATTRIBUTE_DELETE", { attributeId, version });
+    return this.hgRequest("post", "COMMERCE_ATTRIBUTE_DELETE", {
+      attributeId,
+      version,
+    });
   }
   /** 输入店铺业务 ID，不使用登录账号 ID 代替店铺；空名单和开放普通类目有不同协议。 */
-  static shopCategoryPolicy(merchantId) { return this.hgRequest("get", "COMMERCE_SHOP_CATEGORY_POLICY", { merchantId }); }
-  static saveShopCategoryPolicy(body) { return this.hgRequest("post", "COMMERCE_SHOP_CATEGORY_POLICY", body); }
+  static shopCategoryPolicy(merchantId) {
+    return this.hgRequest("get", "COMMERCE_SHOP_CATEGORY_POLICY", {
+      merchantId,
+    });
+  }
+  static saveShopCategoryPolicy(body) {
+    return this.hgRequest("post", "COMMERCE_SHOP_CATEGORY_POLICY", body);
+  }
   static saveTemplate(body) {
     return this.hgTemplateRequest("post", "COMMERCE_ADMIN_TEMPLATE", body);
   }
   static publishTemplate(categoryId, productType, expectedVersion) {
-    return this.hgTemplateRequest("post", "COMMERCE_ADMIN_TEMPLATE_PUBLISH", { categoryId, productType, expectedVersion });
+    return this.hgTemplateRequest("post", "COMMERCE_ADMIN_TEMPLATE_PUBLISH", {
+      categoryId,
+      productType,
+      expectedVersion,
+    });
   }
   static createCategory(body) {
     return this.hgRequest("post", "COMMERCE_CATEGORY_CREATE", body);
@@ -139,25 +207,57 @@ export default class HGCommerceVM {
     return this.hgRequest("get", "COMMERCE_CART_ITEMS");
   }
   static setCart(productId, skuId, quantity, keepExisting = false) {
-    return this.hgRequest("post", "COMMERCE_CART_ITEMS", { productId, skuId, quantity, ...(keepExisting ? { keepExisting } : {}) });
+    return this.hgRequest("post", "COMMERCE_CART_ITEMS", {
+      productId,
+      skuId,
+      quantity,
+      ...(keepExisting ? { keepExisting } : {}),
+    });
   }
   static myMemberships() {
     return this.hgRequest("get", "COMMERCE_MY_MEMBERSHIPS");
   }
   /** 正式结算完全独立于 debug 路径；客户端只能提交结算意图或订单号。 */
-  static checkoutCapabilities() { return this.hgRequest("get", "COMMERCE_CHECKOUT_CAPABILITIES"); }
-  static checkoutPreview(body) { return this.hgRequest("post", "COMMERCE_CHECKOUT_PREVIEW", body); }
-  static checkoutCreate(body) { return this.hgRequest("post", "COMMERCE_CHECKOUT_ORDERS", body); }
-  static checkoutOrders(cursor = "") { return this.hgRequest("get", "COMMERCE_CHECKOUT_ORDERS", { cursor }); }
-  static checkoutDetail(orderId) { return this.hgRequest("get", "COMMERCE_CHECKOUT_DETAIL", { orderId }); }
-  static checkoutGroups(productId, skuId) { return this.hgRequest("get", "COMMERCE_CHECKOUT_GROUPS", { productId, skuId }); }
-  static checkoutPayment(orderId) { return this.hgRequest("post", "COMMERCE_CHECKOUT_PAYMENT", { orderId }); }
-  static checkoutRefresh(orderId) { return this.hgRequest("post", "COMMERCE_CHECKOUT_REFRESH", { orderId }); }
-  static checkoutCancel(orderId) { return this.hgRequest("post", "COMMERCE_CHECKOUT_CANCEL", { orderId }); }
-  static checkoutRefund(orderId) { return this.hgRequest("post", "COMMERCE_CHECKOUT_REFUND", { orderId }); }
+  static checkoutCapabilities() {
+    return this.hgRequest("get", "COMMERCE_CHECKOUT_CAPABILITIES");
+  }
+  static checkoutPreview(body) {
+    return this.hgRequest("post", "COMMERCE_CHECKOUT_PREVIEW", body);
+  }
+  static checkoutCreate(body) {
+    return this.hgRequest("post", "COMMERCE_CHECKOUT_ORDERS", body);
+  }
+  static checkoutOrders(cursor = "") {
+    return this.hgRequest("get", "COMMERCE_CHECKOUT_ORDERS", { cursor });
+  }
+  static checkoutDetail(orderId) {
+    return this.hgRequest("get", "COMMERCE_CHECKOUT_DETAIL", { orderId });
+  }
+  static checkoutGroups(productId, skuId) {
+    return this.hgRequest("get", "COMMERCE_CHECKOUT_GROUPS", {
+      productId,
+      skuId,
+    });
+  }
+  static checkoutPayment(orderId) {
+    return this.hgRequest("post", "COMMERCE_CHECKOUT_PAYMENT", { orderId });
+  }
+  static checkoutRefresh(orderId) {
+    return this.hgRequest("post", "COMMERCE_CHECKOUT_REFRESH", { orderId });
+  }
+  static checkoutCancel(orderId) {
+    return this.hgRequest("post", "COMMERCE_CHECKOUT_CANCEL", { orderId });
+  }
+  static checkoutRefund(orderId) {
+    return this.hgRequest("post", "COMMERCE_CHECKOUT_REFUND", { orderId });
+  }
   /** specs 缺省走普通列表；组合查询限定叶子类目和商品类型，并绑定到同一 SKU。 */
   static products(cursor = "", categoryId = "", specs = "", filterType = "") {
-    return this.hgRequest("get", "COMMERCE_PRODUCTS", { cursor, ...(categoryId ? { categoryId } : {}), ...(specs ? { specs, filterType } : {}) });
+    return this.hgRequest("get", "COMMERCE_PRODUCTS", {
+      cursor,
+      ...(categoryId ? { categoryId } : {}),
+      ...(specs ? { specs, filterType } : {}),
+    });
   }
   static specFilters(categoryId) {
     return this.hgRequest("get", "COMMERCE_SPEC_FILTERS", { categoryId });
@@ -166,17 +266,31 @@ export default class HGCommerceVM {
     return this.hgRequest("get", "COMMERCE_DETAIL", { productId });
   }
   static summary(productId) {
-    return this.hgRequest("get", "COMMERCE_DETAIL", { productId, view: "summary" });
+    return this.hgRequest("get", "COMMERCE_DETAIL", {
+      productId,
+      view: "summary",
+    });
   }
   /** 只读取版本仍公开时的详情装修，不误取路由切换期间的新版本。 */
   static presentation(productId, publishedVersion) {
-    return this.hgRequest("get", "COMMERCE_DETAIL", { productId, publishedVersion, view: "content" });
+    return this.hgRequest("get", "COMMERCE_DETAIL", {
+      productId,
+      publishedVersion,
+      view: "content",
+    });
   }
   static productVideo(productId, publishedVersion) {
-    return this.hgRequest("get", "COMMERCE_DETAIL", { productId, publishedVersion, view: "video" });
+    return this.hgRequest("get", "COMMERCE_DETAIL", {
+      productId,
+      publishedVersion,
+      view: "video",
+    });
   }
   static shopRecommendations(productId) {
-    return this.hgRequest("get", "COMMERCE_PRODUCTS", { productId, view: "shop" });
+    return this.hgRequest("get", "COMMERCE_PRODUCTS", {
+      productId,
+      view: "shop",
+    });
   }
   static skuOptions(productId) {
     return this.hgRequest("get", "COMMERCE_SKU_OPTIONS", { productId });
@@ -234,12 +348,16 @@ export default class HGCommerceVM {
     return this.hgRequest("post", "COMMERCE_BAN", { productId, reason });
   }
   static unusedImages(hgWorkspace = false) {
-    return this.hgRequest("get", "COMMERCE_IMAGES_UNUSED", hgWorkspace ? { view: "workspace" } : undefined);
+    return this.hgRequest(
+      "get",
+      "COMMERCE_IMAGES_UNUSED",
+      hgWorkspace ? { view: "workspace" } : undefined
+    );
   }
   static deleteImage(imageURL) {
     return this.hgRequest("post", "COMMERCE_IMAGE_DELETE", { imageURL });
   }
-  /** debug 交易使用同一 JWT/签名网络层；pre/prod 的真实支付不复用这些模拟接口。 */
+  /** debug 交易使用同一 JWT/签名网络层；pre/prod 的真实支付不复用这些接口。 */
   static addresses() {
     return this.hgRequest("get", "PROFILE_ADDRESSES");
   }
@@ -299,7 +417,13 @@ export default class HGCommerceVM {
   }
 
   /** 原始 ID 放入服务端要求的查询参数；商品默认 productId，类目编辑显式使用 categoryId。 */
-  static async hgPostWithQuery(key, id, body, queryKey = "productId", hgOptions) {
+  static async hgPostWithQuery(
+    key,
+    id,
+    body,
+    queryKey = "productId",
+    hgOptions
+  ) {
     const [{ default: hgNet }, { HGMANAGER_API }] = await Promise.all([
       import("../../net_handle/hg_net_manager_vm.jsx"),
       import("../../api/hg_api_constants.jsx"),
@@ -313,8 +437,11 @@ export default class HGCommerceVM {
 
   /** 不完整数据与已保存待审快照分离；编辑入口始终签名商品 ID。 */
   static publishWorkspace(hgProductID = "") {
-    return this.hgTemplateRequest("get", hgProductID ? "COMMERCE_EDIT_WORKSPACE" : "COMMERCE_COMPOSE_WORKSPACE",
-      hgProductID ? { productId: hgProductID } : undefined);
+    return this.hgTemplateRequest(
+      "get",
+      hgProductID ? "COMMERCE_EDIT_WORKSPACE" : "COMMERCE_COMPOSE_WORKSPACE",
+      hgProductID ? { productId: hgProductID } : undefined
+    );
   }
 
   static async savePublishWorkspace(hgProductID, hgBody) {
@@ -322,7 +449,10 @@ export default class HGCommerceVM {
       import("../../net_handle/hg_net_manager_vm.jsx"),
       import("../../api/hg_api_constants.jsx"),
     ]);
-    const hgPath = hgProductID ? `${HGMANAGER_API.COMMERCE_EDIT_WORKSPACE}?productId=${encodeURIComponent(hgProductID)}`
+    const hgPath = hgProductID
+      ? `${
+          HGMANAGER_API.COMMERCE_EDIT_WORKSPACE
+        }?productId=${encodeURIComponent(hgProductID)}`
       : HGMANAGER_API.COMMERCE_COMPOSE_WORKSPACE;
     return hgNet.put(hgPath, hgBody, { businessEnvelope: true });
   }
@@ -331,8 +461,19 @@ export default class HGCommerceVM {
   static validatePublish(hgProductID, hgBody) {
     const hgOptions = { businessEnvelope: true }; // 字段问题在成功 Envelope 的 data 中，权限和依赖错误仍走业务码。
     return hgProductID
-      ? this.hgPostWithQuery("COMMERCE_VALIDATE_WORKSPACE", hgProductID, hgBody, "productId", hgOptions)
-      : HGMallVM.request("post", "COMMERCE_VALIDATE_COMPOSE", hgBody, hgOptions);
+      ? this.hgPostWithQuery(
+          "COMMERCE_VALIDATE_WORKSPACE",
+          hgProductID,
+          hgBody,
+          "productId",
+          hgOptions
+        )
+      : HGMallVM.request(
+          "post",
+          "COMMERCE_VALIDATE_COMPOSE",
+          hgBody,
+          hgOptions
+        );
   }
 
   /** 原始二进制复用 JWT 与签名上传链；后端验证扩展名和图片内容。 */
@@ -349,7 +490,10 @@ export default class HGCommerceVM {
       "image/avif": "avif",
     }[file.type];
     if (!hgExt) throw new Error("只支持 JPG、PNG、WebP 和 AVIF 图片");
-    const hgQuery = new URLSearchParams({ ext: hgExt, ...(purpose ? { purpose } : {}) });
+    const hgQuery = new URLSearchParams({
+      ext: hgExt,
+      ...(purpose ? { purpose } : {}),
+    });
     return hgNet.post(`${HGMANAGER_API.COMMERCE_IMAGE}?${hgQuery}`, file, {
       headers: { "Content-Type": "application/octet-stream" },
       timeout: 60000,

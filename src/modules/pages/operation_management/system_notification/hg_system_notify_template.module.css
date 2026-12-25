@@ -319,7 +319,7 @@ button:focus-visible {
 .previewAction {
   margin: 8px 0 0;
   font-size: 13px;
-  color: var(--color-link, #1677ff);
+  color: var(--color-link, #3478F6);
 }
 .previewWarn {
   margin: 10px 0 0;

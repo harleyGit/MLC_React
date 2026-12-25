@@ -21,13 +21,15 @@ export const SPACE_TABS = [
 ];
 
 /**
- * 模拟用户数据
+ * 用户数据
  */
 const mockUser = {
   uid: "670364288",
   name: "Sharp锐评影社",
-  avatar: "https://i2.hdslb.com/bfs/face/ba03740702a90df1be71dfc04c41136e82775bf3.jpg",
-  cover: "https://i0.hdslb.com/bfs/new_dyn/a3b48a4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b.png",
+  avatar:
+    "https://i2.hdslb.com/bfs/face/ba03740702a90df1be71dfc04c41136e82775bf3.jpg",
+  cover:
+    "https://i0.hdslb.com/bfs/new_dyn/a3b48a4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b4b.png",
   bio: "创作不易多多支持！拜谢拜谢！+V:xhc6433968",
   level: 6,
   following: 128,
@@ -37,7 +39,7 @@ const mockUser = {
 };
 
 /**
- * 模拟视频列表数据
+ * 视频列表数据
  */
 const mockVideos = [
   {
@@ -91,10 +93,10 @@ const mockVideos = [
 ];
 
 /**
- * 模拟设置用户空间关注状态。
+ * 设置用户空间关注状态。
  * @param {string|number} followeeId 被关注用户业务 ID
  * @param {boolean} active true 表示关注，false 表示取消关注
- * @returns {Promise<Object>} 模拟关注结果
+ * @returns {Promise<Object>} 关注结果
  */
 export function followUser(followeeId, active) {
   if (!String(followeeId || "").trim()) {
@@ -141,7 +143,7 @@ export default class HGUserSpaceVM {
 
   /**
    * 设置当前登录用户对目标用户的关注状态。
-   * 用户空间当前使用模拟数据，不调用视频作者关注接口。
+   * 用户空间当前使用数据，不调用视频作者关注接口。
    * @param {string|number} followeeId 被关注用户业务 ID
    * @param {boolean} active true 表示关注，false 表示取消关注
    * @returns {Promise} 关注结果

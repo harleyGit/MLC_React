@@ -2,42 +2,51 @@
  * @Description: 个人中心主页面，左侧菜单 + 右侧内容区，布局与测试模块保持一致。
  */
 import React, { Component } from "react";
-import HGSideMenuPage from "../../../../components/menu_component/hg_side_menu_page";
 import HGMenuBreadcrumb from "../../../../components/hg_breadcrumb/hg_menu_breadcrumb";
-import { hgBuildSubMenuUrl, hgReadSubMenuKey } from "../../../../components/hg_navigation/hg_sub_nav";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path";
+import {
+  hgBuildSubMenuUrl,
+  hgReadSubMenuKey,
+} from "../../../../components/hg_navigation/hg_sub_nav";
+import HGSideMenuPage from "../../../../components/menu_component/hg_side_menu_page";
+import HGImContactsPage from "../../im_contacts/hg_im_contacts_page";
 import HGMallPaidOrdersPage from "../../mall/hg_mall_paid_orders_page";
 import HGMallPendingOrdersPage from "../../mall/hg_mall_pending_orders_page";
-import HGMerchantApplyPage from "./hg_merchant_apply/hg_merchant_apply_page";
-import HGMerchantProductsPage from "../../mall/hg_merchant_products_page";
-import HGMerchantProductEditPage from "../../mall/hg_merchant_product_edit_page";
-import HGMerchantPublishPage from "../../mall/hg_merchant_publish/hg_merchant_publish_page.jsx";
 import HGMerchantCoinPublishPage from "../../mall/hg_merchant_coin_publish_page";
-import HGMerchantOrdersPage from "../../mall/hg_merchant_orders_page";
-import HGSimEntry from "../../mall/hg_simulation/hg_sim_entry.jsx";
 import HGMerchantCommercePage from "../../mall/hg_merchant_commerce_page";
 import HGMerchantMembershipPlansPage from "../../mall/hg_merchant_membership_plans_page";
-import HGImContactsPage from "../../im_contacts/hg_im_contacts_page";
-import HGSecurityCenterPage from "./hg_security_center/hg_security_center_page";
+import HGMerchantOrdersPage from "../../mall/hg_merchant_orders_page";
+import HGMerchantProductEditPage from "../../mall/hg_merchant_product_edit_page";
+import HGMerchantProductsPage from "../../mall/hg_merchant_products_page";
+import HGMerchantPublishPage from "../../mall/hg_merchant_publish/hg_merchant_publish_page.jsx";
+import HGSimEntry from "../../mall/hg_simulation/hg_sim_entry.jsx";
+import HGMerchantApplyPage from "./hg_merchant_apply/hg_merchant_apply_page";
 import HGMFARecoveryPage from "./hg_security_center/hg_mfa_recovery_page";
+import HGSecurityCenterPage from "./hg_security_center/hg_security_center_page";
+import styles from "./hg_user_center.module.css";
 import HGUserCenterVM, {
   USER_CENTER_MENU_ITEMS,
   USER_CENTER_MENU_KEYS,
 } from "./hg_user_center_vm";
-import styles from "./hg_user_center.module.css";
 
 // 不显示在侧栏的商家子页沿用对应列表的高亮，并补齐面包屑。
 const hgHiddenMerchantPages = new Map([
-  [USER_CENTER_MENU_KEYS.MERCHANT_PUBLISH, {
-    parentKey: USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE,
-    parentLabel: "人民币商品与审核",
-    label: "发布商品",
-  }],
-  [USER_CENTER_MENU_KEYS.MERCHANT_COIN_EDIT, {
-    parentKey: USER_CENTER_MENU_KEYS.MERCHANT_PRODUCTS,
-    parentLabel: "M 币商品管理",
-    label: "编辑商品资料",
-  }],
+  [
+    USER_CENTER_MENU_KEYS.MERCHANT_PUBLISH,
+    {
+      parentKey: USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE,
+      parentLabel: "人民币商品与审核",
+      label: "发布商品",
+    },
+  ],
+  [
+    USER_CENTER_MENU_KEYS.MERCHANT_COIN_EDIT,
+    {
+      parentKey: USER_CENTER_MENU_KEYS.MERCHANT_PRODUCTS,
+      parentLabel: "M 币商品管理",
+      label: "编辑商品资料",
+    },
+  ],
 ]);
 
 /**
@@ -47,7 +56,11 @@ const hgHiddenMerchantPages = new Map([
  */
 class HGUserCenterPage extends Component {
   /** 子菜单由 URL 恢复，离开订单列表后返回时不再重置为默认菜单。 */
-  getSelectedKey = () => hgReadSubMenuKey(this.props.location?.search, HGUserCenterVM.getDefaultSelectedKey());
+  getSelectedKey = () =>
+    hgReadSubMenuKey(
+      this.props.location?.search,
+      HGUserCenterVM.getDefaultSelectedKey()
+    );
 
   /**
    * 菜单选中回调：更新右侧内容区页面。
@@ -73,16 +86,23 @@ class HGUserCenterPage extends Component {
    */
   renderBreadcrumb = (selectedKey) => {
     const hgHiddenPage = hgHiddenMerchantPages.get(selectedKey); // 可见菜单未配置隐藏路径。
-    const hgHiddenPath = hgHiddenPage ? [
-      { key: "merchant_center", label: "商家中心" },
-      { key: hgHiddenPage.parentKey, label: hgHiddenPage.parentLabel },
-      { key: selectedKey, label: hgHiddenPage.label },
-    ] : []; // 空路径时使用真实菜单树。
+    const hgHiddenPath = hgHiddenPage
+      ? [
+          { key: "merchant_center", label: "商家中心" },
+          { key: hgHiddenPage.parentKey, label: hgHiddenPage.parentLabel },
+          { key: selectedKey, label: hgHiddenPage.label },
+        ]
+      : []; // 空路径时使用真实菜单树。
     return (
-      <HGMenuBreadcrumb menuItems={USER_CENTER_MENU_ITEMS} selectedKey={selectedKey}
-        basePath={ROUTE_PATH.USER_CENTER} rootLabel="个人中心"
+      <HGMenuBreadcrumb
+        menuItems={USER_CENTER_MENU_ITEMS}
+        selectedKey={selectedKey}
+        basePath={ROUTE_PATH.USER_CENTER}
+        rootLabel="个人中心"
         hiddenPath={hgHiddenPath}
-        onNavigate={this.navigateBreadcrumb} className={styles.breadcrumb} />
+        onNavigate={this.navigateBreadcrumb}
+        className={styles.breadcrumb}
+      />
     );
   };
 
@@ -93,10 +113,20 @@ class HGUserCenterPage extends Component {
   renderContent = () => {
     const selectedKey = this.getSelectedKey(); // URL 对应的业务菜单，浏览器前进/后退自动恢复。
     if (selectedKey === USER_CENTER_MENU_KEYS.UNPAID) {
-      return <><HGSimEntry to={ROUTE_PATH.COMMERCE_SIM_ORDERS}>我的模拟订单</HGSimEntry><HGMallPendingOrdersPage /></>;
+      return (
+        <>
+          <HGSimEntry to={ROUTE_PATH.COMMERCE_SIM_ORDERS}>我的订单</HGSimEntry>
+          <HGMallPendingOrdersPage />
+        </>
+      );
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.REVIEW) {
-      return <><HGSimEntry to={ROUTE_PATH.COMMERCE_SIM_ORDERS}>我的模拟订单</HGSimEntry><HGMallPaidOrdersPage /></>;
+      return (
+        <>
+          <HGSimEntry to={ROUTE_PATH.COMMERCE_SIM_ORDERS}>我的订单</HGSimEntry>
+          <HGMallPaidOrdersPage />
+        </>
+      );
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT) {
       // 商家入驻申请只展示申请卡片；商品、发布与订单由下面的子菜单各自渲染。
@@ -106,12 +136,26 @@ class HGUserCenterPage extends Component {
       return <HGMerchantProductsPage />;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_COIN_EDIT) {
-      const hgProductId = new URLSearchParams(this.props.location?.search).get("productId")?.trim() || ""; // 缺少编号时由编辑页给出提示。
-      return <HGMerchantProductEditPage key={hgProductId} hgProductId={hgProductId} />;
+      const hgProductId =
+        new URLSearchParams(this.props.location?.search)
+          .get("productId")
+          ?.trim() || ""; // 缺少编号时由编辑页给出提示。
+      return (
+        <HGMerchantProductEditPage
+          key={hgProductId}
+          hgProductId={hgProductId}
+        />
+      );
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_PUBLISH) {
-      const hgProductId = new URLSearchParams(this.props.location?.search).get("productId") || ""; // 管理列表进入草稿编辑时携带业务编号。
-      return <HGMerchantPublishPage key={hgProductId || "new"} hgProductId={hgProductId} />;
+      const hgProductId =
+        new URLSearchParams(this.props.location?.search).get("productId") || ""; // 管理列表进入草稿编辑时携带业务编号。
+      return (
+        <HGMerchantPublishPage
+          key={hgProductId || "new"}
+          hgProductId={hgProductId}
+        />
+      );
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_COIN_PUBLISH) {
       return <HGMerchantCoinPublishPage />;
@@ -124,35 +168,67 @@ class HGUserCenterPage extends Component {
         ROUTE_PATH.USER_CENTER,
         USER_CENTER_MENU_KEYS.MERCHANT_MEMBERSHIP_PLANS
       ); // 商家工作台和侧栏进入同一个权益子页。
-      return <HGMerchantCommercePage hgMembershipPlansURL={hgMembershipPlansURL} />;
+      return (
+        <HGMerchantCommercePage hgMembershipPlansURL={hgMembershipPlansURL} />
+      );
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_MEMBERSHIP_PLANS) {
       return <HGMerchantMembershipPlansPage />;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.CONTACTS) {
-      return <HGImContactsPage hgInitialFilter="contacts" pageNavigator={this.props.pageNavigator} />;
+      return (
+        <HGImContactsPage
+          hgInitialFilter="contacts"
+          pageNavigator={this.props.pageNavigator}
+        />
+      );
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.FRIEND_REQUESTS) {
-      return <HGImContactsPage hgInitialFilter="requests" pageNavigator={this.props.pageNavigator} />;
+      return (
+        <HGImContactsPage
+          hgInitialFilter="requests"
+          pageNavigator={this.props.pageNavigator}
+        />
+      );
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.IM_GROUPS) {
-      return <HGImContactsPage hgInitialFilter="groups" pageNavigator={this.props.pageNavigator} />;
+      return (
+        <HGImContactsPage
+          hgInitialFilter="groups"
+          pageNavigator={this.props.pageNavigator}
+        />
+      );
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.SCAN) {
       return <a href={ROUTE_PATH.SCAN}>打开扫描工作台</a>;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.SECURITY_MFA) {
-      return <HGSecurityCenterPage hgRecoveryUrl={hgBuildSubMenuUrl(ROUTE_PATH.USER_CENTER, USER_CENTER_MENU_KEYS.SECURITY_MFA_RECOVERY)} />;
+      return (
+        <HGSecurityCenterPage
+          hgRecoveryUrl={hgBuildSubMenuUrl(
+            ROUTE_PATH.USER_CENTER,
+            USER_CENTER_MENU_KEYS.SECURITY_MFA_RECOVERY
+          )}
+        />
+      );
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.SECURITY_MFA_RECOVERY) {
-      return <HGMFARecoveryPage hgMfaUrl={hgBuildSubMenuUrl(ROUTE_PATH.USER_CENTER, USER_CENTER_MENU_KEYS.SECURITY_MFA)} />;
+      return (
+        <HGMFARecoveryPage
+          hgMfaUrl={hgBuildSubMenuUrl(
+            ROUTE_PATH.USER_CENTER,
+            USER_CENTER_MENU_KEYS.SECURITY_MFA
+          )}
+        />
+      );
     }
     return <p className={styles.placeholderText}>请选择菜单项</p>;
   };
 
   render() {
     const selectedKey = this.getSelectedKey(); // 与内容区使用同一导航来源。
-    const hgHighlightKey = hgHiddenMerchantPages.get(selectedKey)?.parentKey ?? selectedKey; // 隐藏子页高亮来源列表。
+    const hgHighlightKey =
+      hgHiddenMerchantPages.get(selectedKey)?.parentKey ?? selectedKey; // 隐藏子页高亮来源列表。
 
     return (
       <div className={styles.userCenterContainer}>

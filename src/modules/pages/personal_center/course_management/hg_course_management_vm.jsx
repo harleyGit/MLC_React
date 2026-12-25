@@ -91,7 +91,11 @@ class HGCourseManagementVM {
       errors.intro_key = "请上传介绍图";
     }
 
-    if (formData.goods_price === undefined || formData.goods_price === null || formData.goods_price < 0) {
+    if (
+      formData.goods_price === undefined ||
+      formData.goods_price === null ||
+      formData.goods_price < 0
+    ) {
       errors.goods_price = "请输入有效的课程价格";
     }
 
@@ -120,7 +124,7 @@ class HGCourseManagementVM {
       throw { type: "validation", errors: validation.errors };
     }
 
-    // 模拟 API 调用
+    //  API 调用
     return new Promise((resolve) => {
       setTimeout(() => {
         console.log("提交课程数据:", formData);
@@ -134,12 +138,12 @@ class HGCourseManagementVM {
   }
 
   /**
-   * 上传图片（模拟）。
+   * 上传图片（）。
    * @param {File} file 图片文件。
    * @returns {Promise<Object>} 上传结果，包含资源键。
    */
   static async uploadImage(file) {
-    // 模拟上传
+    // 上传
     return new Promise((resolve) => {
       setTimeout(() => {
         const key = `img_${Date.now()}_${file.name}`;

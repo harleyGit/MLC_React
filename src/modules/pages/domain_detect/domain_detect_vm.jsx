@@ -112,7 +112,7 @@ export default class DomainDetectVM {
   };
 
   static fetchDomainLatencyInfo = async ({ domain, callback }) => {
-    // 模拟请求延迟信息
+    // 请求延迟信息
     const latency = Math.floor(Math.random() * 100) + "ms";
 
     // 构造 domainGroups

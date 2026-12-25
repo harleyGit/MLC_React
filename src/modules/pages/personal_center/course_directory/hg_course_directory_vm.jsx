@@ -8,7 +8,7 @@
  */
 
 /**
- * 模拟课程数据。
+ * 课程数据。
  */
 const MOCK_COURSES = [
   { id: 1, name: "React 入门到精通" },
@@ -19,7 +19,7 @@ const MOCK_COURSES = [
 ];
 
 /**
- * 模拟目录树数据。
+ * 目录树数据。
  */
 const MOCK_DIRECTORY_TREE = [
   {
@@ -38,8 +38,22 @@ const MOCK_DIRECTORY_TREE = [
         good_id: 1,
         sort: 1,
         children: [
-          { id: 5, parent_id: 2, level: 3, name: "Node.js 安装", good_id: 1, sort: 1 },
-          { id: 6, parent_id: 2, level: 3, name: "创建项目", good_id: 1, sort: 2 },
+          {
+            id: 5,
+            parent_id: 2,
+            level: 3,
+            name: "Node.js 安装",
+            good_id: 1,
+            sort: 1,
+          },
+          {
+            id: 6,
+            parent_id: 2,
+            level: 3,
+            name: "创建项目",
+            good_id: 1,
+            sort: 2,
+          },
         ],
       },
       { id: 3, parent_id: 1, level: 2, name: "JSX 语法", good_id: 1, sort: 2 },
@@ -54,7 +68,14 @@ const MOCK_DIRECTORY_TREE = [
     good_id: 1,
     sort: 2,
     children: [
-      { id: 8, parent_id: 7, level: 2, name: "Hooks 详解", good_id: 1, sort: 1 },
+      {
+        id: 8,
+        parent_id: 7,
+        level: 2,
+        name: "Hooks 详解",
+        good_id: 1,
+        sort: 1,
+      },
       { id: 9, parent_id: 7, level: 2, name: "状态管理", good_id: 1, sort: 2 },
     ],
   },
@@ -146,7 +167,11 @@ class HGCourseDirectoryVM {
       errors.good_id = "请选择所属课程";
     }
 
-    if (formData.sort === undefined || formData.sort === null || formData.sort < 0) {
+    if (
+      formData.sort === undefined ||
+      formData.sort === null ||
+      formData.sort < 0
+    ) {
       errors.sort = "请输入有效的排序值";
     }
 
@@ -168,7 +193,7 @@ class HGCourseDirectoryVM {
     }
 
     // 计算层级
-    const level = formData.parent_id === 0 ? 1 : (formData.level || 1);
+    const level = formData.parent_id === 0 ? 1 : formData.level || 1;
 
     return new Promise((resolve) => {
       setTimeout(() => {

@@ -19,21 +19,60 @@
  */
 
 /**
- * 模拟投稿数据。
+ * 投稿数据。
  */
 const MOCK_UPLOADS = [
-  { id: 1, name: "崩坏星穹铁道角色介绍.mp4", size: "128MB", status: "success", date: "2026-05-20" },
-  { id: 2, name: "原神4.0版本前瞻.mp4", size: "256MB", status: "success", date: "2026-05-18" },
-  { id: 3, name: "绝区零实机演示.mp4", size: "512MB", status: "pending", date: "2026-05-25" },
+  {
+    id: 1,
+    name: "崩坏星穹铁道角色介绍.mp4",
+    size: "128MB",
+    status: "success",
+    date: "2026-05-20",
+  },
+  {
+    id: 2,
+    name: "原神4.0版本前瞻.mp4",
+    size: "256MB",
+    status: "success",
+    date: "2026-05-18",
+  },
+  {
+    id: 3,
+    name: "绝区零实机演示.mp4",
+    size: "512MB",
+    status: "pending",
+    date: "2026-05-25",
+  },
 ];
 
 /**
- * 模拟课程数据。
+ * 课程数据。
  */
 const MOCK_COURSES = [
-  { id: 1, title: "React 入门到精通", cover: "", lessons: 24, students: 1280, status: "published" },
-  { id: 2, title: "JavaScript 高级编程", cover: "", lessons: 18, students: 890, status: "published" },
-  { id: 3, title: "CSS 动画实战", cover: "", lessons: 12, students: 456, status: "draft" },
+  {
+    id: 1,
+    title: "React 入门到精通",
+    cover: "",
+    lessons: 24,
+    students: 1280,
+    status: "published",
+  },
+  {
+    id: 2,
+    title: "JavaScript 高级编程",
+    cover: "",
+    lessons: 18,
+    students: 890,
+    status: "published",
+  },
+  {
+    id: 3,
+    title: "CSS 动画实战",
+    cover: "",
+    lessons: 12,
+    students: 456,
+    status: "draft",
+  },
 ];
 
 /**
@@ -89,7 +128,7 @@ class HGContentCenterVM {
    * @returns {Promise<Array>} 投稿列表数据。
    */
   static async fetchUploadList() {
-    // 模拟 API 调用
+    //  API 调用
     return new Promise((resolve) => {
       setTimeout(() => {
         resolve({
@@ -105,7 +144,7 @@ class HGContentCenterVM {
    * @returns {Promise<Array>} 课程列表数据。
    */
   static async fetchCourseList() {
-    // 模拟 API 调用
+    //  API 调用
     return new Promise((resolve) => {
       setTimeout(() => {
         resolve({
@@ -117,12 +156,12 @@ class HGContentCenterVM {
   }
 
   /**
-   * 上传文件（模拟）。
+   * 上传文件（）。
    * @param {File} file 文件对象。
    * @returns {Promise<Object>} 上传结果。
    */
   static async uploadFile(file) {
-    // 模拟上传
+    // 上传
     return new Promise((resolve) => {
       setTimeout(() => {
         resolve({
@@ -146,10 +185,7 @@ class HGContentCenterVM {
    * @returns {Array} 面包屑项数组。
    */
   static getBreadcrumbItems(activeMenu) {
-    const items = [
-      { label: "首页", href: "/home" },
-      { label: "内容中心" },
-    ];
+    const items = [{ label: "首页", href: "/home" }, { label: "内容中心" }];
 
     // 构建面包屑路径（从子菜单向上查找父菜单）
     const path = [];

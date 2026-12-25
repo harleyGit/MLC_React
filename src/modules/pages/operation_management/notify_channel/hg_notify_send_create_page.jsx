@@ -1,17 +1,19 @@
 import React from "react";
 import HGButtonPage from "../../../../components/hg_button/hg_button_page";
 import HGCardPage from "../../../../components/hg_card/hg_card_page";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import HGInputPage from "../../../../components/hg_input/hg_input_page";
 import { hgMessage as message } from "../../../../components/hg_message/hg_message_page";
 import HGModalPage from "../../../../components/hg_modal/hg_modal_page";
-import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import HGTablePage from "../../../../components/hg_table/hg_table_page";
 import { hgEvaluateAccess } from "../../../iam/hg_access_evaluator";
 import { HGIAMContext } from "../../../iam/hg_iam_provider";
 import { hgCurrentIAMUser } from "../../../iam/hg_iam_session";
 import { HG_PERMISSIONS } from "../../../iam/hg_permission_codes";
 import styles from "./hg_notify_channel.module.css";
-import HGNotifyChannelVM, { TEMPLATE_CATEGORY_LABELS } from "./hg_notify_channel_vm";
+import HGNotifyChannelVM, {
+  TEMPLATE_CATEGORY_LABELS,
+} from "./hg_notify_channel_vm";
 import {
   hgBuildSendCommand,
   hgDefaultSendVariables,
@@ -127,7 +129,10 @@ export default class HGNotifySendCreatePage extends React.Component {
 
   /** 发送页自动查一次模板，无读取权限时由表单说明，失败后支持手动重试。 */
   hgTryAutoLoadTemplates = () => {
-    if (this.hgTemplateAutoLoaded || !this.hgCan(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE))
+    if (
+      this.hgTemplateAutoLoaded ||
+      !this.hgCan(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE)
+    )
       return;
     this.hgTemplateAutoLoaded = true;
     return this.handleQueryTemplates({ silent: true });
@@ -138,7 +143,12 @@ export default class HGNotifySendCreatePage extends React.Component {
    * 游标为空表示刷新首页，非空时只追加选项，不改变已选模板。
    */
   handleQueryTemplates = async ({ silent = false, cursor = "" } = {}) => {
-    if (!this.hgMounted || this.hgTemplateRequest || this.state.sending || this.state.previewOpen)
+    if (
+      !this.hgMounted ||
+      this.hgTemplateRequest ||
+      this.state.sending ||
+      this.state.previewOpen
+    )
       return;
     if (
       silent
@@ -157,8 +167,13 @@ export default class HGNotifySendCreatePage extends React.Component {
     this.hgTemplateRequest = request;
     this.setState({ templatesLoading: true });
     try {
-      const { list: templates, nextCursor } = await HGNotifyChannelVM.fetchPublishedTemplates(cursor); // 发布快照及续页游标。
-      if (this.hgTemplateRequest !== request || !this.hgIsOwnerCurrent(request.owner)) return;
+      const { list: templates, nextCursor } =
+        await HGNotifyChannelVM.fetchPublishedTemplates(cursor); // 发布快照及续页游标。
+      if (
+        this.hgTemplateRequest !== request ||
+        !this.hgIsOwnerCurrent(request.owner)
+      )
+        return;
       if (cursor) {
         this.setState((state) => ({
           templates: [...state.templates, ...templates],
@@ -167,7 +182,9 @@ export default class HGNotifySendCreatePage extends React.Component {
         return;
       }
       const selected = this.state.sendForm.templateId; // 未选择时不保留任何历史重试键。
-      const previous = this.state.templates.find((item) => item.templateId === selected); // 刷新前的发布快照。
+      const previous = this.state.templates.find(
+        (item) => item.templateId === selected
+      ); // 刷新前的发布快照。
       const current = templates.find((item) => item.templateId === selected); // 同一模板的当前快照，可能未出现在首页。
       if (
         !previous ||
@@ -179,15 +196,26 @@ export default class HGNotifySendCreatePage extends React.Component {
       this.setState((state) => ({
         templates,
         templateCursor: nextCursor,
-        sendForm: HGNotifyChannelVM.isSendable(current) && previous?.version === current?.version
-          ? state.sendForm
-          : { ...state.sendForm, templateId: "", variables: {} },
+        sendForm:
+          HGNotifyChannelVM.isSendable(current) &&
+          previous?.version === current?.version
+            ? state.sendForm
+            : { ...state.sendForm, templateId: "", variables: {} },
       }));
       if (!silent)
-        message.success(`已读取 ${templates.length} 个发布版${nextCursor ? "；可按需加载更多" : ""}`);
+        message.success(
+          `已读取 ${templates.length} 个发布版${
+            nextCursor ? "；可按需加载更多" : ""
+          }`
+        );
     } catch (error) {
-      if (this.hgTemplateRequest === request && this.hgIsOwnerCurrent(request.owner))
-        message.error(error?.message || (cursor ? "加载更多模板失败" : "已发布模板加载失败"));
+      if (
+        this.hgTemplateRequest === request &&
+        this.hgIsOwnerCurrent(request.owner)
+      )
+        message.error(
+          error?.message || (cursor ? "加载更多模板失败" : "已发布模板加载失败")
+        );
     } finally {
       if (this.hgTemplateRequest === request) {
         this.hgTemplateRequest = null;
@@ -199,7 +227,8 @@ export default class HGNotifySendCreatePage extends React.Component {
   /** 下一页仅沿用服务端返回的游标，空游标表示已到末页。 */
   hgLoadMoreTemplates = () => {
     const { templateCursor } = this.state;
-    if (templateCursor) return this.handleQueryTemplates({ cursor: templateCursor });
+    if (templateCursor)
+      return this.handleQueryTemplates({ cursor: templateCursor });
   };
 
   /** 选择模板时只填入规则声明的合法默认变量，避免跨模板串值或误发示例内容。 */
@@ -312,7 +341,10 @@ export default class HGNotifySendCreatePage extends React.Component {
   /** 确认所选用户才写入发送表单；请求结果未知时不因无变化重置幂等键。 */
   hgConfirmRecipients = () => {
     const recipients = this.state.recipientDraft; // 本次确认的接收人，可能为空。
-    if (JSON.stringify(recipients) !== JSON.stringify(this.state.sendForm.recipients))
+    if (
+      JSON.stringify(recipients) !==
+      JSON.stringify(this.state.sendForm.recipients)
+    )
       this.hgRequest = null;
     this.setState((state) => ({ sendForm: { ...state.sendForm, recipients } }));
     this.hgCloseRecipientPicker();
@@ -396,9 +428,13 @@ export default class HGNotifySendCreatePage extends React.Component {
     );
   };
 
-  /** 确认发送：本地模式只展示模拟结果，真实任务在提交受理后回显 ID。 */
+  /** 确认发送：本地模式只展示结果，真实任务在提交受理后回显 ID。 */
   submitSendTask = async () => {
-    if (!this.hgMounted || this.hgSendRequest || !this.hgRequire(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE))
+    if (
+      !this.hgMounted ||
+      this.hgSendRequest ||
+      !this.hgRequire(HG_PERMISSIONS.NOTIFICATION_SEND_CREATE)
+    )
       return;
     const validation = this.validateSendForm(); // 提交前复核，失败不创建任务。
     if (validation) {
@@ -417,7 +453,10 @@ export default class HGNotifySendCreatePage extends React.Component {
     }
     const fingerprint = JSON.stringify(payload); // 相同内容重试复用同一幂等键。
     if (!this.hgRequest || this.hgRequest.fingerprint !== fingerprint) {
-      this.hgRequest = { fingerprint, requestId: `send-${crypto.randomUUID()}` };
+      this.hgRequest = {
+        fingerprint,
+        requestId: `send-${crypto.randomUUID()}`,
+      };
     }
     const request = { owner: this.hgOwner }; // 防止重复提交，旧请求也不能解除当前提交锁。
     this.hgSendRequest = request;
@@ -425,10 +464,11 @@ export default class HGNotifySendCreatePage extends React.Component {
     const hgIsCurrent = () =>
       this.hgSendRequest === request && this.hgIsOwnerCurrent(request.owner);
     try {
-      const result = await HGNotifyChannelVM.createSendTask({
-        ...payload,
-        requestId: this.hgRequest.requestId,
-      }) || {}; // 成功只代表受理，不代表送达。
+      const result =
+        (await HGNotifyChannelVM.createSendTask({
+          ...payload,
+          requestId: this.hgRequest.requestId,
+        })) || {}; // 成功只代表受理，不代表送达。
       if (!hgIsCurrent()) return;
       this.hgRequest = null;
       this.setState({
@@ -444,7 +484,9 @@ export default class HGNotifySendCreatePage extends React.Component {
       );
     } catch (error) {
       if (hgIsCurrent())
-        message.error(error?.message || "请求结果未知，请保持当前内容重试（复用同一幂等键）");
+        message.error(
+          error?.message || "请求结果未知，请保持当前内容重试（复用同一幂等键）"
+        );
     } finally {
       if (this.hgSendRequest === request) {
         this.hgSendRequest = null;
@@ -797,7 +839,7 @@ export default class HGNotifySendCreatePage extends React.Component {
         )
       );
 
-  /** 模拟消息中心展示文案，并说明审批要求；仅确认按钮提交任务。 */
+  /** 消息中心展示文案，并说明审批要求；仅确认按钮提交任务。 */
   renderSendPreviewModal = () => {
     const { previewOpen, sendForm, sending } = this.state; // 提交期间保持本次预览可见。
     if (!previewOpen) return null;

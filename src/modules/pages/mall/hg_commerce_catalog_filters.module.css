@@ -14,15 +14,15 @@
 .filters .top button:hover:not([aria-pressed="true"]) {
   border-color: var(--hg-color-primary-border, #b5d0ed);
   background: var(--color-bg-hover, #f2f8ff);
-  color: var(--hg-color-primary-active, #0958d9);
+  color: var(--hg-color-primary-active, #3478F6);
 }
 .filters .top button[aria-pressed="true"] {
-  border-color: var(--hg-color-primary, #1677ff);
+  border-color: var(--hg-color-primary, #3478F6);
   background: var(--color-primary-soft, #eaf4ff);
-  color: var(--hg-color-primary-active, #0958d9);
+  color: var(--hg-color-primary-active, #3478F6);
   font-weight: 600;
 }
-.top button:focus-visible { outline: 2px solid var(--color-border-focus, #1677ff); outline-offset: 2px; }
+.top button:focus-visible { outline: 2px solid var(--color-border-focus, #3478F6); outline-offset: 2px; }
 
 @media (max-width: 767.98px) {
   .top button { min-height: var(--hg-touch-target); }

@@ -3,13 +3,13 @@
  */
 import React from "react";
 import { Link } from "react-router-dom";
+import { HGPermissionGate } from "../../iam/hg_permission.jsx";
+import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
 import { ROUTE_PATH } from "../../router/hg_router_path";
 import { HGFormatCoin } from "./hg_mall_amount.js";
 import HGMallVM from "./hg_mall_vm.js";
-import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
-import { HGPermissionGate } from "../../iam/hg_permission.jsx";
-import HGSimEntry from "./hg_simulation/hg_sim_entry.jsx";
 import styles from "./hg_merchant_center.module.css";
+import HGSimEntry from "./hg_simulation/hg_sim_entry.jsx";
 
 /**
  * 本店实物订单与发货页。
@@ -316,10 +316,17 @@ export default class HGMerchantOrdersPage extends React.Component {
                 店铺：{hgMerchant.shopName}
               </span>
             )}
-            {hgMerchant?.status === 1 && <HGPermissionGate permission={HG_PERMISSIONS.MALL_ORDER_READ}
-              scopeType="shop" scopeId={hgMerchant.merchantId}>
-              <HGSimEntry to={ROUTE_PATH.COMMERCE_SIM_MERCHANT}>本店模拟交易</HGSimEntry>
-            </HGPermissionGate>}
+            {hgMerchant?.status === 1 && (
+              <HGPermissionGate
+                permission={HG_PERMISSIONS.MALL_ORDER_READ}
+                scopeType="shop"
+                scopeId={hgMerchant.merchantId}
+              >
+                <HGSimEntry to={ROUTE_PATH.COMMERCE_SIM_MERCHANT}>
+                  本店交易
+                </HGSimEntry>
+              </HGPermissionGate>
+            )}
           </div>
           <p className={styles.desc}>
             买家支付后在此登记承运商与运单号；买家确认收货后订单结算。运单由商家人工录入，非快递轨迹。

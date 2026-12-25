@@ -392,24 +392,64 @@
   padding: 16px 18px;
   border-bottom: 1px solid #eef1f6;
 }
-.recordRow:last-child { border-bottom: 0; }
+.recordRow:last-child {
+  border-bottom: 0;
+}
 .recordMain strong,
 .recordMain small,
-.recordAmount small { display: block; }
-.recordMain strong { font-size: 14px; }
+.recordAmount small {
+  display: block;
+}
+.recordMain strong {
+  font-size: 14px;
+}
 .recordMain small,
-.recordAmount small { margin-top: 5px; color: #9aa4b6; font-size: 11px; }
-.recordRow > div { min-width: 0; overflow-wrap: anywhere; }
-.recordLink { display: inline-block; margin-top: 8px; color: #326fdc; font-size: 12px; }
-.recordCoin { color: #2b6edc; font-size: 13px; }
-.recordAmount { color: #17223b; font-size: 14px; text-align: right; }
-.paidStatus { color: #2aa27d !important; }
-.pendingStatus { color: #9a7a38 !important; }
-.recordPager { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 14px; color: #7c879a; font-size: 12px; }
+.recordAmount small {
+  margin-top: 5px;
+  color: #9aa4b6;
+  font-size: 11px;
+}
+.recordRow > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recordLink {
+  display: inline-block;
+  margin-top: 8px;
+  color: #326fdc;
+  font-size: 12px;
+}
+.recordCoin {
+  color: #2b6edc;
+  font-size: 13px;
+}
+.recordAmount {
+  color: #17223b;
+  font-size: 14px;
+  text-align: right;
+}
+.paidStatus {
+  color: #2aa27d !important;
+}
+.pendingStatus {
+  color: #9a7a38 !important;
+}
+.recordPager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 14px;
+  color: #7c879a;
+  font-size: 12px;
+}
 .pageButton:disabled,
-.retryButton:disabled { color: #b8c0ce; cursor: not-allowed; }
+.retryButton:disabled {
+  color: #b8c0ce;
+  cursor: not-allowed;
+}
 
-/* 快捷入口数量取决于模拟服务能力，按面板宽度排布。 */
+/* 快捷入口数量取决于服务能力，按面板宽度排布。 */
 @container (max-width: 900px) {
   .quickGrid:has(> :nth-child(4)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -460,6 +500,11 @@
   .sectionNote {
     display: none;
   }
-  .recordRow { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .recordAmount { text-align: left; }
+  .recordRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .recordAmount {
+    text-align: left;
+  }
 }

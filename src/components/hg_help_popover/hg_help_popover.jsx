@@ -53,7 +53,11 @@ export default class HGHelpPopover extends React.Component {
     if (hgOpen !== (hgPreviousState.hgMode !== "closed")) this.hgListen(hgOpen);
     if (!hgOpen) return;
     this.hgPosition();
-    if (hgMode === "pinned" && hgPreviousState.hgMode !== "pinned" && hgActiveHelp === this) {
+    if (
+      hgMode === "pinned" &&
+      hgPreviousState.hgMode !== "pinned" &&
+      hgActiveHelp === this
+    ) {
       this.hgPanelRef.current?.focus({ preventScroll: true });
     }
   }
@@ -80,15 +84,26 @@ export default class HGHelpPopover extends React.Component {
 
   hgHandleOutside = (hgEvent) => {
     const hgTarget = hgEvent.target; // 问号和气泡里的交互不作为点击外部处理。
-    if (hgActiveHelp === this && !this.hgTriggerRef.current?.contains(hgTarget) && !this.hgPanelRef.current?.contains(hgTarget)) {
+    if (
+      hgActiveHelp === this &&
+      !this.hgTriggerRef.current?.contains(hgTarget) &&
+      !this.hgPanelRef.current?.contains(hgTarget)
+    ) {
       this.hgClose();
     }
   };
 
   hgHandleKeyDown = (hgEvent) => {
-    if (hgActiveHelp === this && hgEvent.key === "Escape" && !hgEvent.defaultPrevented) {
+    if (
+      hgActiveHelp === this &&
+      hgEvent.key === "Escape" &&
+      !hgEvent.defaultPrevented
+    ) {
       hgEvent.preventDefault();
-      this.hgClose(this.state.hgMode === "pinned" || this.hgPanelRef.current?.contains(document.activeElement));
+      this.hgClose(
+        this.state.hgMode === "pinned" ||
+          this.hgPanelRef.current?.contains(document.activeElement)
+      );
     }
   };
 
@@ -97,20 +112,30 @@ export default class HGHelpPopover extends React.Component {
     this.hgHoverTimer = null;
   };
 
-  /** 只响应真正的鼠标进入；触屏由 click 激活，不因模拟 hover 闪烁。 */
+  /** 只响应真正的鼠标进入；触屏由 click 激活，不因 hover 闪烁。 */
   hgHandleEnter = (hgEvent) => {
     if (hgEvent.pointerType !== "mouse") return;
     this.hgClearHoverTimer();
-    if (hgActiveHelp !== this && hgActiveHelp?.state.hgMode !== "pinned") this.hgOpen("hover");
+    if (hgActiveHelp !== this && hgActiveHelp?.state.hgMode !== "pinned")
+      this.hgOpen("hover");
   };
 
   /** 问号和气泡都支持悬浮停留，跨越二者之间的空隙时不立即关闭。 */
   hgHandleLeave = (hgEvent) => {
-    if (hgEvent.pointerType !== "mouse" || hgActiveHelp !== this || this.state.hgMode === "pinned") return;
+    if (
+      hgEvent.pointerType !== "mouse" ||
+      hgActiveHelp !== this ||
+      this.state.hgMode === "pinned"
+    )
+      return;
     this.hgClearHoverTimer();
     this.hgHoverTimer = window.setTimeout(() => {
       this.hgHoverTimer = null;
-      if (this.state.hgMode === "hover" && !this.hgPanelRef.current?.contains(document.activeElement)) this.hgClose();
+      if (
+        this.state.hgMode === "hover" &&
+        !this.hgPanelRef.current?.contains(document.activeElement)
+      )
+        this.hgClose();
     }, hgHoverGraceMs);
   };
 
@@ -122,7 +147,11 @@ export default class HGHelpPopover extends React.Component {
   };
 
   hgOpen = (hgMode) => {
-    if (!this.hgTriggerRef.current || this.hgTriggerRef.current.matches(":disabled")) return;
+    if (
+      !this.hgTriggerRef.current ||
+      this.hgTriggerRef.current.matches(":disabled")
+    )
+      return;
     this.hgClearHoverTimer();
     if (hgActiveHelp && hgActiveHelp !== this) hgActiveHelp.hgClose();
     hgActiveHelp = this;
@@ -134,7 +163,11 @@ export default class HGHelpPopover extends React.Component {
     this.hgClearHoverTimer();
     if (hgActiveHelp === this) hgActiveHelp = null;
     this.setState({ hgMode: "closed", hgCopyNotice: "" }, () => {
-      if (hgRestoreFocus && !hgActiveHelp && this.hgTriggerRef.current?.isConnected) {
+      if (
+        hgRestoreFocus &&
+        !hgActiveHelp &&
+        this.hgTriggerRef.current?.isConnected
+      ) {
         this.hgTriggerRef.current.focus({ preventScroll: true });
       }
     });
@@ -150,13 +183,19 @@ export default class HGHelpPopover extends React.Component {
       return;
     }
 
-    const { clientWidth: hgWidth, clientHeight: hgHeight } = document.documentElement; // 布局视口尺寸（px）。
+    const { clientWidth: hgWidth, clientHeight: hgHeight } =
+      document.documentElement; // 布局视口尺寸（px）。
     const visual = hgVisualStore.getSnapshot(); // 键盘或页面放大时限制在实际可见的一侧。
     const hgTop = visual.offsetTop;
     const hgBottom = Math.min(hgHeight, hgTop + visual.height);
     const hgVisibleRight = Math.min(hgWidth, visual.offsetLeft + visual.width);
     const hgRect = hgTrigger.getBoundingClientRect(); // 问号相对视口的位置。
-    if (hgRect.bottom <= hgTop || hgRect.top >= hgBottom || hgRect.right <= visual.offsetLeft || hgRect.left >= hgVisibleRight) {
+    if (
+      hgRect.bottom <= hgTop ||
+      hgRect.top >= hgBottom ||
+      hgRect.right <= visual.offsetLeft ||
+      hgRect.left >= hgVisibleRight
+    ) {
       this.hgClose();
       return;
     }
@@ -164,13 +203,29 @@ export default class HGHelpPopover extends React.Component {
     const hgBelow = hgBottom - hgRect.bottom - hgAnchorGap - hgViewportInset; // 下方可用空间（px）。
     const hgAbove = hgRect.top - hgTop - hgAnchorGap - hgViewportInset; // 上方可用空间（px）。
     const hgPanelWidth = hgPanel.offsetWidth; // CSS 已根据视口限制气泡宽度。
-    const hgOpenBelow = hgPanel.firstElementChild.scrollHeight + 2 <= hgBelow || hgBelow >= hgAbove; // 先判断下方能否容纳正文和双侧边框。
-    const hgLeft = Math.max(visual.offsetLeft + hgViewportInset, Math.min(hgRect.right - hgPanelWidth, hgVisibleRight - hgViewportInset - hgPanelWidth));
-    const hgArrow = Math.max(10, Math.min(hgRect.left + hgRect.width / 2 - hgLeft, hgPanelWidth - 10)); // 箭头指向问号并避开圆角。
+    const hgOpenBelow =
+      hgPanel.firstElementChild.scrollHeight + 2 <= hgBelow ||
+      hgBelow >= hgAbove; // 先判断下方能否容纳正文和双侧边框。
+    const hgLeft = Math.max(
+      visual.offsetLeft + hgViewportInset,
+      Math.min(
+        hgRect.right - hgPanelWidth,
+        hgVisibleRight - hgViewportInset - hgPanelWidth
+      )
+    );
+    const hgArrow = Math.max(
+      10,
+      Math.min(hgRect.left + hgRect.width / 2 - hgLeft, hgPanelWidth - 10)
+    ); // 箭头指向问号并避开圆角。
     hgPanel.style.left = `${hgLeft}px`;
     hgPanel.style.top = hgOpenBelow ? `${hgRect.bottom + hgAnchorGap}px` : "";
-    hgPanel.style.bottom = hgOpenBelow ? "" : `${hgHeight - hgRect.top + hgAnchorGap}px`;
-    hgPanel.style.setProperty("--hg-help-popover-height", `${Math.max(0, (hgOpenBelow ? hgBelow : hgAbove) - 2)}px`);
+    hgPanel.style.bottom = hgOpenBelow
+      ? ""
+      : `${hgHeight - hgRect.top + hgAnchorGap}px`;
+    hgPanel.style.setProperty(
+      "--hg-help-popover-height",
+      `${Math.max(0, (hgOpenBelow ? hgBelow : hgAbove) - 2)}px`
+    );
     hgPanel.style.setProperty("--hg-help-popover-arrow", `${hgArrow}px`);
     hgPanel.dataset.placement = hgOpenBelow ? "below" : "above";
   };
@@ -185,7 +240,11 @@ export default class HGHelpPopover extends React.Component {
     } catch {
       hgNotice = "无法自动复制，请选中示例后手动复制。";
     }
-    if (hgPanel && this.hgPanelRef.current === hgPanel && this.props.copyText === copyText) {
+    if (
+      hgPanel &&
+      this.hgPanelRef.current === hgPanel &&
+      this.props.copyText === copyText
+    ) {
       this.setState({ hgCopyNotice: hgNotice });
     }
   };
@@ -195,7 +254,9 @@ export default class HGHelpPopover extends React.Component {
     const { title, description, example, copyText, copyLabel } = this.props;
     const { hgCopyNotice } = this.state;
     const hgHasDescription = description != null && description !== ""; // 没有正文时不生成无效 ARIA 引用。
-    const hgPortalRoot = this.hgTriggerRef.current?.closest("dialog[open], [aria-modal=true]") || document.body;
+    const hgPortalRoot =
+      this.hgTriggerRef.current?.closest("dialog[open], [aria-modal=true]") ||
+      document.body;
     return createPortal(
       <div
         id={this.hgPanelID}
@@ -204,7 +265,9 @@ export default class HGHelpPopover extends React.Component {
         role="dialog"
         tabIndex={-1}
         aria-labelledby={`${this.hgPanelID}-title`}
-        aria-describedby={hgHasDescription ? `${this.hgPanelID}-description` : undefined}
+        aria-describedby={
+          hgHasDescription ? `${this.hgPanelID}-description` : undefined
+        }
         onClick={(hgEvent) => hgEvent.stopPropagation()}
         onPointerEnter={this.hgClearHoverTimer}
         onPointerLeave={this.hgHandleLeave}
@@ -212,45 +275,69 @@ export default class HGHelpPopover extends React.Component {
         <div className={styles.content}>
           <div className={styles.heading}>
             <strong id={`${this.hgPanelID}-title`}>{title}</strong>
-            <button type="button" className={styles.trigger} aria-label="关闭说明" onClick={() => this.hgClose(true)}>×</button>
+            <button
+              type="button"
+              className={styles.trigger}
+              aria-label="关闭说明"
+              onClick={() => this.hgClose(true)}
+            >
+              ×
+            </button>
           </div>
-          {hgHasDescription && <div id={`${this.hgPanelID}-description`}>{description}</div>}
-          {example != null && example !== "" && <div className={styles.example}>示例：{example}</div>}
+          {hgHasDescription && (
+            <div id={`${this.hgPanelID}-description`}>{description}</div>
+          )}
+          {example != null && example !== "" && (
+            <div className={styles.example}>示例：{example}</div>
+          )}
           {copyText && (
             <div className={styles.example}>
-              <pre><code>{copyText}</code></pre>
-              <button type="button" className={styles.copyButton} onClick={this.hgCopy}>{copyLabel}</button>
-              <p className={styles.copyNotice} role="status">{hgCopyNotice}</p>
+              <pre>
+                <code>{copyText}</code>
+              </pre>
+              <button
+                type="button"
+                className={styles.copyButton}
+                onClick={this.hgCopy}
+              >
+                {copyLabel}
+              </button>
+              <p className={styles.copyNotice} role="status">
+                {hgCopyNotice}
+              </p>
             </div>
           )}
         </div>
       </div>,
-      hgPortalRoot,
+      hgPortalRoot
     );
   }
 
   render() {
     const { title, children, gap, className } = this.props; // 原控件和问号各自可操作，不把按钮嵌在另一按钮内。
     const hgOpen = this.state.hgMode !== "closed"; // 关闭时不挂载浮层和复制控件。
-    const hgTrigger = ( // 单独或成组使用时，都以同一个问号节点定位气泡。
-      <button
-        ref={this.hgTriggerRef}
-        type="button"
-        className={`${styles.trigger} ${className}`}
-        aria-label={`${title}说明`}
-        aria-haspopup="dialog"
-        aria-expanded={hgOpen}
-        aria-controls={hgOpen ? this.hgPanelID : undefined}
-        onPointerEnter={this.hgHandleEnter}
-        onPointerLeave={this.hgHandleLeave}
-        onClick={this.hgHandleClick}
-      >
-        ?
-      </button>
-    );
+    const hgTrigger = // 单独或成组使用时，都以同一个问号节点定位气泡。
+      (
+        <button
+          ref={this.hgTriggerRef}
+          type="button"
+          className={`${styles.trigger} ${className}`}
+          aria-label={`${title}说明`}
+          aria-haspopup="dialog"
+          aria-expanded={hgOpen}
+          aria-controls={hgOpen ? this.hgPanelID : undefined}
+          onPointerEnter={this.hgHandleEnter}
+          onPointerLeave={this.hgHandleLeave}
+          onClick={this.hgHandleClick}
+        >
+          ?
+        </button>
+      );
     return (
       <>
-        {children == null ? hgTrigger : (
+        {children == null ? (
+          hgTrigger
+        ) : (
           <span className={styles.group} style={{ columnGap: gap }}>
             {children}
             {hgTrigger}

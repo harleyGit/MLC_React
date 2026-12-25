@@ -10,7 +10,7 @@ import { HGMANAGER_API } from "../../../api/hg_api_constants";
 import HGNet from "../../../net_handle/hg_net_manager_vm";
 
 /**
- * 模拟管理员列表数据
+ * 管理员列表数据
  * 职责：为管理员下拉框提供可选项
  * 约束：实际项目应从接口获取，此处为本地 mock
  */
@@ -23,7 +23,7 @@ export const MOCK_ADMIN_LIST = [
 ];
 
 /**
- * 模拟角色列表数据
+ * 角色列表数据
  * 职责：为角色复选框组提供可选项
  * 约束：实际项目应从接口获取，此处为本地 mock
  */
@@ -132,12 +132,16 @@ export default class HGAdminRoleAssignVM {
 
   static fetchUserRoles = (userId) => {
     void userId;
-    return Promise.reject(new Error("旧角色视图已停用，请使用 IAM 精确绑定查询"));
+    return Promise.reject(
+      new Error("旧角色视图已停用，请使用 IAM 精确绑定查询")
+    );
   };
 
   static submitAdminRole = (data) => {
     void data;
     // IAM 授权需 MFA 与双人审批，旧批量写入不能复用新角色 ID。
-    return Promise.reject(new Error("旧批量授权已停用，请使用 IAM 员工角色授权流程"));
+    return Promise.reject(
+      new Error("旧批量授权已停用，请使用 IAM 员工角色授权流程")
+    );
   };
 }

@@ -14,7 +14,7 @@ export const ROUTE_PATH = Object.freeze({
   PRODUCT_DETAIL: "/products/:productId", //商品详情独立路由；由商品列表卡片导航进入，可直达与分享
   MALL_CNY: "/mall/cny", // 独立人民币沙箱商城，不复用 M币商品 ID
   MALL_CNY_DETAIL: "/mall/cny/products/:productId", // 人民币商品详情及服务端试算
-  MALL_CNY_ORDER: "/mall/cny/orders/:orderId", // 本人模拟交易订单
+  MALL_CNY_ORDER: "/mall/cny/orders/:orderId", // 本人交易订单
   COMMERCE_PRODUCTS: "/mall/commerce", // 人民币商品目录
   COMMERCE_DETAIL: "/mall/commerce/:productId", // 已审核已上架商品详情
   COMMERCE_CART: "/mall/commerce/cart", // 人民币商城本人购物车
@@ -22,12 +22,12 @@ export const ROUTE_PATH = Object.freeze({
   COMMERCE_SIM_CHECKOUT: "/mall/simulation/checkout", // 冻结报价和本人地址。
   COMMERCE_SIM_CASHIER: "/mall/simulation/cashier/:paymentId", // 本人虚拟卡收银台。
   COMMERCE_SIM_RESULT: "/mall/simulation/payment/:paymentId", // 从主库核对本人付款事实。
-  COMMERCE_SIM_ORDERS: "/mall/simulation/orders", // 本人模拟订单列表。
+  COMMERCE_SIM_ORDERS: "/mall/simulation/orders", // 本人订单列表。
   COMMERCE_SIM_ORDER: "/mall/simulation/orders/:orderId", // 当前本人订单。
   COMMERCE_SIM_LOGISTICS: "/mall/simulation/orders/:orderId/logistics", // 本人可信运单及轨迹。
-  COMMERCE_SIM_CARD: "/mall/simulation/card", // 本人模拟卡、流水及 PIN。
-  COMMERCE_SIM_MERCHANT: "/mall/simulation/merchant", // 已审核店主的模拟履约、售后和结算。
-  COMMERCE_DEBUG_TRADE: "/mall/commerce-debug", // 仅 Vite debug 可见的隔离模拟交易工作台
+  COMMERCE_SIM_CARD: "/mall/simulation/card", // 本人卡、流水及 PIN。
+  COMMERCE_SIM_MERCHANT: "/mall/simulation/merchant", // 已审核店主的履约、售后和结算。
+  COMMERCE_DEBUG_TRADE: "/mall/commerce-debug", // 仅 Vite debug 可见的隔离交易工作台
   COMMERCE_CATEGORY_CREATE: "/mall/commerce/category/create", // 平台普通类目新建页（类目管理列表右上角进入）
   COMMERCE_CATEGORY_EDIT: "/mall/commerce/category/:categoryId/edit", // 平台普通叶子类目编辑页
   COMMERCE_CATEGORY_DELETE: "/mall/commerce/category/:categoryId/delete", // 平台普通类目停用确认页

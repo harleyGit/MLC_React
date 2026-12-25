@@ -6,6 +6,36 @@
   overflow-wrap: anywhere;
 }
 
+/* 独立页使用统一外间距，运维内嵌区保留原有布局。 */
+.trade.frame {
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--hg-page-content-padding);
+}
+
+.cardSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+}
+.cardInfo { flex: 1 1 22rem; min-width: 0; }
+.cardNumber {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.cardNumberValue { min-width: 0; overflow-wrap: anywhere; }
+.cardNumberControls { display: flex; gap: 8px; }
+.cardNumberControls button { min-width: var(--hg-touch-target); padding: 8px; }
+.cardNumberControls button span { color: inherit; font-size: 20px; }
+.cardActions { justify-content: flex-end; margin-inline-start: auto; }
+/* 账户操作使用大号粗体，白字在品牌蓝底上满足大字对比度要求。 */
+.cardActions > button { max-width: 100%; font-size: 1.1875rem; font-weight: 700; }
+
 .cols { display: grid; min-width: 0; gap: 1rem; align-items: start; }
 .bar { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
 .bar > * { max-width: 100%; }

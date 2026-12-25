@@ -39,8 +39,8 @@
 }
 
 .checked .checkboxInner {
-  background: #1677ff;
-  border-color: #1677ff;
+  background: var(--color-primary, #3478F6);
+  border-color: var(--color-primary, #3478F6);
 }
 
 .checkIcon {

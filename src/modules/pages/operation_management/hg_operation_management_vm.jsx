@@ -159,9 +159,24 @@ export const OPERATION_MENU_ITEMS = [
         label: "商品属性",
         icon: <HGIconPage type="table" />,
       },
-      { key: "mall_sim_bank", label: "虚拟银行卡管理", icon: <HGIconPage type="table" />, simulationOnly: true },
-      { key: "mall_sim_logistics", label: "模拟承运商", icon: <HGIconPage type="table" />, simulationOnly: true },
-      { key: "mall_sim_cases", label: "模拟售后核对", icon: <HGIconPage type="table" />, simulationOnly: true },
+      {
+        key: "mall_sim_bank",
+        label: "虚拟银行卡管理",
+        icon: <HGIconPage type="table" />,
+        simulationOnly: true,
+      },
+      {
+        key: "mall_sim_logistics",
+        label: "承运商",
+        icon: <HGIconPage type="table" />,
+        simulationOnly: true,
+      },
+      {
+        key: "mall_sim_cases",
+        label: "售后核对",
+        icon: <HGIconPage type="table" />,
+        simulationOnly: true,
+      },
       {
         key: "mall_pending_merchants",
         label: "待审核商家",

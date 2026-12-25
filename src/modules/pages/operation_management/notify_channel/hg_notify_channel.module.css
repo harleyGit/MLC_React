@@ -233,7 +233,7 @@
 
 .statusPending { background: #eef2f6; color: #536176; }
 .statusSent { background: #e7f8ef; color: #137a4b; }
-.statusRetrying { background: #e6f4ff; color: #0958d9; }
+.statusRetrying { background: #e6f4ff; color: var(--hg-color-primary-active, #3478F6); }
 .statusFailed { background: #ffe8e6; color: #c72d26; }
 .statusDeadLetter { background: #fbe9ff; color: #8c2bb5; }
 
@@ -270,7 +270,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #1677ff;
+  background: var(--hg-color-primary, #3478F6);
   color: #fff;
   font-size: 10px;
   font-style: normal;

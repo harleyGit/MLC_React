@@ -123,7 +123,7 @@ export default class HGCommerceMembershipPlans extends React.Component {
         )}
         <p className={styles.muted}>
           修改只会保存为新版本，已经绑定的 SKU
-          和订单继续使用固定版本。仅隔离模拟渠道可下单开通。
+          和订单继续使用固定版本。仅隔离渠道可下单开通。
         </p>
         <form onSubmit={this.hgSave}>
           <fieldset

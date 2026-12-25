@@ -7,9 +7,9 @@
   box-sizing: border-box;
   overflow: hidden;
   padding: 0;
-  border: 1px dashed var(--color-primary, #1677ff);
+  border: 1px dashed var(--color-primary, #3478F6);
   border-radius: 10px;
-  color: var(--color-primary, #1677ff);
+  color: var(--color-primary, #3478F6);
   background: var(--color-primary-soft, #eaf4ff);
   cursor: pointer;
 }

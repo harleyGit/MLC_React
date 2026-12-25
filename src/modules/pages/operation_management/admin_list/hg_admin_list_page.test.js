@@ -211,7 +211,7 @@ test("查看权限按当前行 ID 加载，角色已选权限打勾、未选不�
     ]
   );
   assert.match(hgText(boxes[1]), /审核修改/);
-  const current = page.state.bindingPermissions["2"]; // 模拟该角色没有配置任何权限，仍展示未勾选目录。
+  const current = page.state.bindingPermissions["2"]; // 该角色没有配置任何权限，仍展示未勾选目录。
   page.setState({ bindingPermissions: { 2: { ...current, selected: [] } } });
   assert.deepEqual(
     hgCheckboxes(page.renderBindingsModal()).map((box) => box.props.checked),
@@ -321,7 +321,7 @@ test("授权查询打开即加载生效角色权限，卡片展示已选与未�
 
 test("自动查询按页去重角色；失败可重载，关闭和切换管理员丢弃过期权限", async () => {
   const requests = []; // 每页请求去重角色 ID，避免重复作用域触发多次请求。
-  const pending = []; // 控制权限接口返回顺序，模拟快速切换管理员。
+  const pending = []; // 控制权限接口返回顺序，快速切换管理员。
   const vm = {
     fetchBindings: async () => ({
       list: [
@@ -485,7 +485,7 @@ test("活动授权失败仍能展示待审批申请，审批游标独立分页�
 });
 
 test("目标申请用审批人 MFA 裁决，只有 pending ID 能提交且成功刷新为生效绑定", async () => {
-  let approved = false; // 模拟后端审批成功后，待审批申请转为活动绑定。
+  let approved = false; // 后端审批成功后，待审批申请转为活动绑定。
   const decisions = []; // 只验证固定测试验证码与编号，不使用真实数据。
   const vm = {
     fetchBindings: async () => ({
@@ -545,9 +545,9 @@ test("目标申请用审批人 MFA 裁决，只有 pending ID 能提交且成功
 });
 
 test("拒绝申请仅提交一次，失败不伪造已授权；切换用户后旧裁决不得刷新新账号", async () => {
-  let finish; // 模拟响应尚未返回的审批请求。
+  let finish; // 响应尚未返回的审批请求。
   const decisions = []; // 仅记录审批 ID 与方向。
-  let fail = false; // 第二次审批模拟服务端拒绝。
+  let fail = false; // 第二次审批服务端拒绝。
   const vm = {
     fetchBindings: async () => ({ list: [], hasMore: false }),
     fetchPendingGrants: async () => ({
@@ -647,7 +647,7 @@ test("授权弹窗只能撤销当前管理员活动绑定；超管及待审批�
 });
 
 test("单独限制的绑定不查询角色全部权限，关闭或切换管理员废弃旧响应", async () => {
-  let resolveOld; // 首位管理员尚未返回的请求，用于模拟切换后的迟到响应。
+  let resolveOld; // 首位管理员尚未返回的请求，用于切换后的迟到响应。
   const ids = []; // 实际请求过权限目录的角色 ID；受限角色不得出现。
   const vm = {
     fetchBindings: (userId) =>

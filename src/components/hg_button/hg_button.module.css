@@ -22,14 +22,14 @@
 }
 
 .btn:active:not(.disabled) {
-  border-color: #0958d9;
-  color: #0958d9;
+  border-color: var(--hg-color-primary-active, #3478F6);
+  color: var(--hg-color-primary-active, #3478F6);
 }
 
 /* type variants */
 .typePrimary {
-  background: #1677ff;
-  border-color: #1677ff;
+  background: var(--hg-color-primary, #3478F6);
+  border-color: var(--hg-color-primary, #3478F6);
   color: #fff;
 }
 
@@ -40,8 +40,8 @@
 }
 
 .typePrimary:active:not(.disabled) {
-  background: #0958d9;
-  border-color: #0958d9;
+  background: var(--hg-color-primary-active, #3478F6);
+  border-color: var(--hg-color-primary-active, #3478F6);
   color: #fff;
 }
 
@@ -54,7 +54,7 @@
 .typeLink {
   background: transparent;
   border-color: transparent;
-  color: #1677ff;
+  color: var(--hg-color-primary, #3478F6);
 }
 
 .typeLink:hover:not(.disabled) {

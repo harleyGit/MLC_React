@@ -8,14 +8,17 @@ import { hgProductPresentation } from "../../../components/hg_product/hg_product
 import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
 import { hgCentToYuan, hgYuanToCent } from "./hg_commerce_amount.js";
 import HGCommerceOfferEditor from "./hg_commerce_offer_editor.jsx";
+import HGProductDetailContent from "./hg_commerce_product_content/hg_product_detail_content.jsx";
+import {
+  HGProductDetailFrame,
+  HGProductOverview,
+} from "./hg_commerce_product_content/hg_product_detail_layout.jsx";
 import HGCommerceVM from "./hg_commerce_vm.js";
 import { HGMaxMallBackPages } from "./hg_mall_cursor.js";
 import { hgSecureRequestId } from "./hg_mall_security.js";
 import HGMallVM from "./hg_mall_vm.js";
 import styles from "./hg_merchant_center.module.css";
 import { hgProductImage } from "./hg_product_cell_data.js";
-import HGProductDetailContent from "./hg_commerce_product_content/hg_product_detail_content.jsx";
-import { HGProductDetailFrame, HGProductOverview } from "./hg_commerce_product_content/hg_product_detail_layout.jsx";
 
 // 空白表单；所属类目必须由服务端返回，不能本地预置可销售白名单。
 const hgEmptyDraft = () => ({
@@ -157,10 +160,21 @@ export default class HGMerchantCommercePage extends React.Component {
         {
           hgProducts: Array.isArray(hgPage?.list) ? hgPage.list : [],
           hgMinePage: hgTarget,
-          hgNext: hgPage?.hasMore && typeof hgNext === "string" && hgNext !== hgTarget.cursor ? hgNext : "",
+          hgNext:
+            hgPage?.hasMore &&
+            typeof hgNext === "string" &&
+            hgNext !== hgTarget.cursor
+              ? hgNext
+              : "",
         },
         () => {
-          if (!hgFocus || hgSeq !== this.hgMineSeq || hgFindSeq !== this.hgFindSeq || this.state.hgFound) return;
+          if (
+            !hgFocus ||
+            hgSeq !== this.hgMineSeq ||
+            hgFindSeq !== this.hgFindSeq ||
+            this.state.hgFound
+          )
+            return;
           const hgRegion = this.hgMineRegion.current; // 结果更新完成后才移动焦点和外层滚动位置。
           hgRegion?.focus({ preventScroll: true });
           hgRegion?.scrollIntoView({ block: "start" });
@@ -169,7 +183,9 @@ export default class HGMerchantCommercePage extends React.Component {
     } catch (hgError) {
       if (this.hgMounted && hgSeq === this.hgMineSeq) {
         this.hgMineRetry = hgTarget;
-        this.setState({ hgMineError: hgError?.message || "读取人民币商品失败，请重试。" });
+        this.setState({
+          hgMineError: hgError?.message || "读取人民币商品失败，请重试。",
+        });
       }
     } finally {
       if (this.hgMounted && hgSeq === this.hgMineSeq) {
@@ -182,7 +198,9 @@ export default class HGMerchantCommercePage extends React.Component {
   /** 编号命中和写入期间不切换列表；同步拦截尚未渲染禁用状态的重复点击。 */
   hgCanTurnMinePage = () =>
     this.state.hgMerchant?.status === 1 &&
-    !this.state.hgFound && !this.hgMineFlight && !this.hgFlight;
+    !this.state.hgFound &&
+    !this.hgMineFlight &&
+    !this.hgFlight;
 
   /** CollectionView 只发出相邻页意图，页面维护服务端游标与有界返回历史。 */
   hgChangeMinePage = ({ current }) => {
@@ -193,7 +211,9 @@ export default class HGMerchantCommercePage extends React.Component {
         {
           cursor: hgNext,
           current,
-          history: [...hgMinePage.history, hgMinePage.cursor].slice(-HGMaxMallBackPages),
+          history: [...hgMinePage.history, hgMinePage.cursor].slice(
+            -HGMaxMallBackPages
+          ),
         },
         true
       );
@@ -212,7 +232,8 @@ export default class HGMerchantCommercePage extends React.Component {
 
   /** 重试失败的目标页，而不是重新读取上一次成功页。 */
   hgRetryMinePage = () => {
-    if (this.hgCanTurnMinePage() && this.hgMineRetry) return this.hgLoadMine(this.hgMineRetry, true);
+    if (this.hgCanTurnMinePage() && this.hgMineRetry)
+      return this.hgLoadMine(this.hgMineRetry, true);
   };
 
   hgLoadPending = async (hgCursor = "") => {
@@ -464,10 +485,12 @@ export default class HGMerchantCommercePage extends React.Component {
       await HGCommerceVM[hgAction](hgItem.productId, hgItem.version);
       if (!this.hgMounted) return;
       await this.hgLoadMine();
-      if (!this.hgMounted || this.state.hgFound?.productId !== hgItem.productId) return;
+      if (!this.hgMounted || this.state.hgFound?.productId !== hgItem.productId)
+        return;
       const hgSeq = this.hgFindSeq; // 刷新精确命中项时也不能覆盖后来清除或更换的查询。
       const hgFound = await HGCommerceVM.mineDetail(hgItem.productId);
-      if (this.hgMounted && hgSeq === this.hgFindSeq) this.setState({ hgFound });
+      if (this.hgMounted && hgSeq === this.hgFindSeq)
+        this.setState({ hgFound });
     }, "状态已更新，请查看最新审核与销售状态");
 
   /** 归档不可恢复，明确二次确认；历史审核版本和已绑定图片由服务端保留。 */
@@ -552,11 +575,13 @@ export default class HGMerchantCommercePage extends React.Component {
       <section aria-label="待审自定义属性值">
         <h4>待审自定义属性值</h4>
         <ul>
-          {hgValues.map(({ attributeId, attributeName, valueId, label, standardLabel }) => (
-            <li key={`${attributeId}:${valueId}`}>
-              {attributeName}：{label} · 标准归类：{standardLabel || "未映射"}
-            </li>
-          ))}
+          {hgValues.map(
+            ({ attributeId, attributeName, valueId, label, standardLabel }) => (
+              <li key={`${attributeId}:${valueId}`}>
+                {attributeName}：{label} · 标准归类：{standardLabel || "未映射"}
+              </li>
+            )
+          )}
         </ul>
       </section>
     );
@@ -619,7 +644,8 @@ export default class HGMerchantCommercePage extends React.Component {
 
   /** 本人列表允许展示该版本的授权主图，图片适配不改变审核/销售状态定义。 */
   renderCard = (hgItem) => {
-    const { hgBusy, hgPendingCreate, hgMerchant, hgMineLoading, hgFound } = this.state;
+    const { hgBusy, hgPendingCreate, hgMerchant, hgMineLoading, hgFound } =
+      this.state;
     const hgCardBusy = hgBusy || (hgMineLoading && !hgFound); // 切页期间旧卡片只读，不同时对旧页写入。
     const hgFrozen = ["DELETED", "BANNED"].includes(hgItem.saleStatus); // 归档或封禁不可再编辑、归档。
     const hgStatus = hgFrozen
@@ -667,34 +693,63 @@ export default class HGMerchantCommercePage extends React.Component {
         onArchive={(hgProductId) => {
           if (hgProductId === hgItem.productId) this.hgArchive(hgItem);
         }}
-        actions={hgCanManage ? this.renderCardActions(hgItem, hgFrozen, hgCardBusy) : null}
+        actions={
+          hgCanManage
+            ? this.renderCardActions(hgItem, hgFrozen, hgCardBusy)
+            : null
+        }
       />
     );
   };
 
   /** 本页以响应式网格承载最多 20 张卡片；查询命中时暂停分页，清除查询恢复原页。 */
   renderProductCollection() {
-    const { hgProducts, hgFound, hgMinePage, hgNext, hgMineLoading, hgMineError, hgBusy } = this.state;
+    const {
+      hgProducts,
+      hgFound,
+      hgMinePage,
+      hgNext,
+      hgMineLoading,
+      hgMineError,
+      hgBusy,
+    } = this.state;
     const hgItems = hgFound ? [hgFound] : hgProducts; // 精确查询不覆盖保存的服务端游标页。
     const hgError = hgFound ? "" : hgMineError; // 本人列表的错误不覆盖精确命中。
     const hgHasPreviousPage = hgMinePage.history.length > 0; // 首页的空游标也保存在历史中。
     const hgEmpty = !hgError ? (
       <div className={styles.empty}>
-        <strong>{hgMinePage.current > 1 || hgNext ? "本页暂无人民币商品" : "暂时没有人民币商品"}</strong>
-        <span>{hgHasPreviousPage || hgNext ? "可翻至相邻页继续查看。" : "点击「新增商品」保存第一份草稿并提交审核。"}</span>
+        <strong>
+          {hgMinePage.current > 1 || hgNext
+            ? "本页暂无人民币商品"
+            : "暂时没有人民币商品"}
+        </strong>
+        <span>
+          {hgHasPreviousPage || hgNext
+            ? "可翻至相邻页继续查看。"
+            : "点击「新增商品」保存第一份草稿并提交审核。"}
+        </span>
       </div>
     ) : null; // 网络错误不展示为无商品。
-    if (!hgItems.length && !hgError && !hgMineLoading && !hgNext && hgMinePage.current === 1) return hgEmpty;
+    if (
+      !hgItems.length &&
+      !hgError &&
+      !hgMineLoading &&
+      !hgNext &&
+      hgMinePage.current === 1
+    )
+      return hgEmpty;
 
     /** @type {import("../../../components/hg_collection_view/hg_collection_view_contract.js").HGCollectionCursorPagination|false} */
-    const hgPagination = hgFound ? false : {
-      mode: "cursor",
-      current: hgMinePage.current,
-      pageSize: hgMinePageSize,
-      hasPreviousPage: hgHasPreviousPage,
-      hasNextPage: Boolean(hgNext),
-      hideOnSinglePage: false,
-    };
+    const hgPagination = hgFound
+      ? false
+      : {
+          mode: "cursor",
+          current: hgMinePage.current,
+          pageSize: hgMinePageSize,
+          hasPreviousPage: hgHasPreviousPage,
+          hasNextPage: Boolean(hgNext),
+          hideOnSinglePage: false,
+        };
     return (
       <section
         ref={this.hgMineRegion}
@@ -991,7 +1046,7 @@ export default class HGMerchantCommercePage extends React.Component {
             {this.state.hgEditing ? "编辑待审版本" : "创建人民币商品草稿"}
           </legend>
           <p className={styles.fieldHint}>
-            普通实物商品的正式支付宝/微信支付尚未开放；debug 隔离模拟交易不影响
+            普通实物商品的正式支付宝/微信支付尚未开放；debug 隔离交易不影响
             M币商品。
           </p>
           {this.renderDraftDetails()}
@@ -1078,18 +1133,31 @@ export default class HGMerchantCommercePage extends React.Component {
                         商家：{hgItem.merchantId} · 类目：
                         {this.state.hgReviewDetail.categoryId}
                       </p>
-                       <HGProductDetailFrame>
-                         <HGProductOverview hgProduct={this.state.hgReviewDetail}>
-                           <h4>{this.state.hgReviewDetail.title}</h4>
-                           <p>{this.state.hgReviewDetail.subtitle}</p>
-                           {!!this.state.hgReviewDetail.presentation?.videoSubmissionId && (
-                             <Link to={ROUTE_PATH.BILI_VIDEO_CONTENT.replace(":contentKey", encodeURIComponent(this.state.hgReviewDetail.presentation.videoSubmissionId))}>
-                               查看待审商品关联视频
-                             </Link>
-                           )}
-                         </HGProductOverview>
-                         <HGProductDetailContent hgProduct={this.state.hgReviewDetail} />
-                       </HGProductDetailFrame>
+                      <HGProductDetailFrame>
+                        <HGProductOverview
+                          hgProduct={this.state.hgReviewDetail}
+                        >
+                          <h4>{this.state.hgReviewDetail.title}</h4>
+                          <p>{this.state.hgReviewDetail.subtitle}</p>
+                          {!!this.state.hgReviewDetail.presentation
+                            ?.videoSubmissionId && (
+                            <Link
+                              to={ROUTE_PATH.BILI_VIDEO_CONTENT.replace(
+                                ":contentKey",
+                                encodeURIComponent(
+                                  this.state.hgReviewDetail.presentation
+                                    .videoSubmissionId
+                                )
+                              )}
+                            >
+                              查看待审商品关联视频
+                            </Link>
+                          )}
+                        </HGProductOverview>
+                        <HGProductDetailContent
+                          hgProduct={this.state.hgReviewDetail}
+                        />
+                      </HGProductDetailFrame>
                       {this.state.hgReviewDetail.attributeDisplay?.map(
                         (hgAttr) => (
                           <p key={hgAttr.name}>
@@ -1098,8 +1166,10 @@ export default class HGMerchantCommercePage extends React.Component {
                           </p>
                         )
                       )}
-                       {this.renderReviewSpecValues(this.state.hgReviewDetail.reviewSpecValues)}
-                       <ul>
+                      {this.renderReviewSpecValues(
+                        this.state.hgReviewDetail.reviewSpecValues
+                      )}
+                      <ul>
                         {(this.state.hgReviewDetail.skus || []).map((hgSKU) => (
                           <li key={hgSKU.skuId}>
                             {hgSKU.skuCode} ·{" "}
@@ -1204,13 +1274,13 @@ export default class HGMerchantCommercePage extends React.Component {
             )}
           </div>
           <p className={styles.desc}>
-            与 M币商品及旧 debug 模拟商城独立；正式人民币付款仍未开放，debug
-            可在独立测试工作台验证模拟交易。
+            与 M币商品及旧 debug 商城独立；正式人民币付款仍未开放，debug
+            可在独立测试工作台验证交易。
           </p>
           {import.meta.env.MODE === "debug" && (
             <p>
               <Link to={ROUTE_PATH.COMMERCE_DEBUG_TRADE}>
-                打开隔离模拟交易工作台（库存盘点 / 本店发货）
+                打开隔离交易工作台（库存盘点 / 本店发货）
               </Link>
             </p>
           )}

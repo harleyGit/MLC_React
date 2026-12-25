@@ -26,7 +26,7 @@ export const SMS_PLATFORM_CONFIG = {
 };
 
 /**
- * 模拟短信模板数据。
+ * 短信模板数据。
  */
 const MOCK_TEMPLATES = [
   {

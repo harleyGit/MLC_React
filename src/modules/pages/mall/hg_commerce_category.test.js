@@ -12,7 +12,7 @@ import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
 const HGTestLink = () => null;
 const HGTestTable = () => null;
 const HGTestIcon = () => null; // 页面图片空态的图标替身，用于核对图标类型及可访问名称。
-const HGTestImagePicker = () => null; // 验证新建页绑定类目场景，模拟真实选择器返回已编辑 File。
+const HGTestImagePicker = () => null; // 验证新建页绑定类目场景，真实选择器返回已编辑 File。
 
 // Node 测试无法直接 import .jsx；路由常量模块无外部依赖，同链转换加载。
 const { ROUTE_PATH } = (() => {
@@ -70,9 +70,12 @@ function hgPage(hgSourceName, hgCommerce, hgLegacy = {}) {
         return { default: hgCommerce, __esModule: true };
       if (hgDependency.endsWith("hg_mall_vm.js"))
         return { default: hgLegacy, __esModule: true };
-      if (hgDependency.endsWith("hg_iam_provider.jsx")) return { HGIAMContext: React.createContext(null) };
-      if (hgDependency.endsWith("hg_access_evaluator.js")) return { hgEvaluateAccess };
-      if (hgDependency.endsWith("hg_permission_codes.js")) return { HG_PERMISSIONS };
+      if (hgDependency.endsWith("hg_iam_provider.jsx"))
+        return { HGIAMContext: React.createContext(null) };
+      if (hgDependency.endsWith("hg_access_evaluator.js"))
+        return { hgEvaluateAccess };
+      if (hgDependency.endsWith("hg_permission_codes.js"))
+        return { HG_PERMISSIONS };
       if (hgDependency.endsWith("hg_commerce_amount.js"))
         return {
           hgYuanToCent: (hgText) => Number(hgText) * 100,
@@ -82,8 +85,10 @@ function hgPage(hgSourceName, hgCommerce, hgLegacy = {}) {
         return { hgSecureRequestId: () => "req-stable" };
       if (hgDependency.endsWith("hg_bili_media_url.js"))
         return { normalizeVideoCoverUrl: (hgURL) => hgURL };
-      if (hgDependency.endsWith("hg_image_picker.jsx")) return { default: HGTestImagePicker, __esModule: true };
-      if (hgDependency.endsWith("hg_image_selection.js")) return hgImageSelection;
+      if (hgDependency.endsWith("hg_image_picker.jsx"))
+        return { default: HGTestImagePicker, __esModule: true };
+      if (hgDependency.endsWith("hg_image_selection.js"))
+        return hgImageSelection;
       return { default: {}, __esModule: true };
     },
   });
@@ -261,10 +266,14 @@ test("类目审核员的权限快照尚无模板权限时，操作列仍保留�
   const hgInstance = hgPage("hg_commerce_category_page.jsx", hgCommerce, {
     reviewAccess: async () => ({ canReview: true }),
   });
-  hgInstance.context = { snapshot: {
-    ...hgCategoryTemplateAccess(),
-    grants: [{ permission: HG_PERMISSIONS.MALL_REVIEW, scope_type: "global" }],
-  } };
+  hgInstance.context = {
+    snapshot: {
+      ...hgCategoryTemplateAccess(),
+      grants: [
+        { permission: HG_PERMISSIONS.MALL_REVIEW, scope_type: "global" },
+      ],
+    },
+  };
   await hgInstance.hgLoad();
   assert.equal(hgInstance.state.hgError, "");
   assert.equal(hgInstance.state.hgCategories.length, 2);
@@ -363,9 +372,18 @@ test("类目审核员的权限快照尚无模板权限时，操作列仍保留�
     hgInstance.renderActions(HG_CATEGORIES[0])
   );
   assert.deepEqual(hgActionLinks, [
-    { text: "编辑", to: ROUTE_PATH.COMMERCE_CATEGORY_EDIT.replace(":categoryId", "11") },
-    { text: "删除", to: ROUTE_PATH.COMMERCE_CATEGORY_DELETE.replace(":categoryId", "11") },
-    { text: "属性模板", to: ROUTE_PATH.COMMERCE_CATEGORY_TEMPLATE.replace(":categoryId", "11") },
+    {
+      text: "编辑",
+      to: ROUTE_PATH.COMMERCE_CATEGORY_EDIT.replace(":categoryId", "11"),
+    },
+    {
+      text: "删除",
+      to: ROUTE_PATH.COMMERCE_CATEGORY_DELETE.replace(":categoryId", "11"),
+    },
+    {
+      text: "属性模板",
+      to: ROUTE_PATH.COMMERCE_CATEGORY_TEMPLATE.replace(":categoryId", "11"),
+    },
   ]);
 });
 
@@ -395,10 +413,7 @@ test("链接形态的主按钮保持白字，管理入口固定在面板右上�
     css.match(/\.page a\.btnDanger\s*\{([^}]*)\}/)?.[1],
     /color:\s*#bc273b;/
   );
-  assert.match(
-    css,
-    /\.categoryToolbar\s*\{[^}]*margin-left:\s*auto;/
-  );
+  assert.match(css, /\.categoryToolbar\s*\{[^}]*margin-left:\s*auto;/);
   assert.match(hgSource, /styles\.head\} \$\{styles\.categoryHead\}/);
   assert.match(hgSource, /styles\.actions\} \$\{styles\.categoryToolbar\}/);
 });
@@ -535,21 +550,32 @@ test("无审核权时不读取平台类目并给出缺失权限说明", async ()
 });
 
 function hgCategoryTemplateAccess() {
-  return { expires_at: new Date(Date.now() + 60_000).toISOString(),
-    grants: [{ permission: HG_PERMISSIONS.MALL_TEMPLATE_READ, scope_type: "global" }] };
+  return {
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    grants: [
+      { permission: HG_PERMISSIONS.MALL_TEMPLATE_READ, scope_type: "global" },
+    ],
+  };
 }
 
 test("模板读取权限可从类目列表进入工作台，但不授予类目维护", async () => {
-  const hgInstance = hgPage("hg_commerce_category_page.jsx", { adminCategoryTree: async () => HG_CATEGORIES }, {
-    reviewAccess: async () => ({ canReview: false }),
-  });
+  const hgInstance = hgPage(
+    "hg_commerce_category_page.jsx",
+    { adminCategoryTree: async () => HG_CATEGORIES },
+    {
+      reviewAccess: async () => ({ canReview: false }),
+    }
+  );
   hgInstance.context = { snapshot: hgCategoryTemplateAccess() };
   await hgInstance.hgLoad();
   assert.equal(hgInstance.state.hgError, "");
   assert.equal(hgInstance.state.hgCategories.length, 2);
   assert.equal(hgInstance.renderToolbar(), null);
   assert.deepEqual(hgCollectLinks(hgInstance.renderActions(HG_CATEGORIES[0])), [
-    { text: "属性模板", to: ROUTE_PATH.COMMERCE_CATEGORY_TEMPLATE.replace(":categoryId", "11") },
+    {
+      text: "属性模板",
+      to: ROUTE_PATH.COMMERCE_CATEGORY_TEMPLATE.replace(":categoryId", "11"),
+    },
   ]);
 });
 
@@ -593,14 +619,26 @@ test("选择类目图片后创建失败复用已上传 URL，不重复上传", a
       return { categoryId: "1" };
     },
   });
-  const hgPicker = hgFindElement(hgInstance.renderImageField(), HGTestImagePicker);
+  const hgPicker = hgFindElement(
+    hgInstance.renderImageField(),
+    HGTestImagePicker
+  );
   assert.equal(hgPicker?.props.purpose, "category_image");
-  hgPicker.props.onChange([{ key: "local", file: new File(["fixture"], "category.png", { type: "image/png" }) }]);
+  hgPicker.props.onChange([
+    {
+      key: "local",
+      file: new File(["fixture"], "category.png", { type: "image/png" }),
+    },
+  ]);
   hgInstance.setState({ hgCategoryId: "CAT-0001", hgName: "类目" });
   await hgInstance.hgSubmit({ preventDefault() {} });
   assert.match(hgInstance.state.hgError, /服务失败/);
   assert.equal(hgInstance.state.hgImage?.url, "/category.png");
-  assert.equal(hgFindElement(hgInstance.renderImageField(), HGTestImagePicker).props.allowReplace, false);
+  assert.equal(
+    hgFindElement(hgInstance.renderImageField(), HGTestImagePicker).props
+      .allowReplace,
+    false
+  );
   await hgInstance.hgSubmit({ preventDefault() {} });
   assert.equal(hgUploads, 1);
   assert.equal(hgBodies.length, 2);
@@ -616,7 +654,12 @@ test("无效类目名称或 ID 在上传前拒绝，不占用对象存储", asyn
       hgUploads += 1;
     },
   });
-  hgInstance.hgChooseImage([{ key: "local", file: new File(["fixture"], "category.png", { type: "image/png" }) }]);
+  hgInstance.hgChooseImage([
+    {
+      key: "local",
+      file: new File(["fixture"], "category.png", { type: "image/png" }),
+    },
+  ]);
   await hgInstance.hgSubmit({ preventDefault() {} });
   assert.equal(hgUploads, 0);
   assert.match(hgInstance.state.hgError, /类目名称/);

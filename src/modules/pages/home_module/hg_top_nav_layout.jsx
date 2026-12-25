@@ -2,13 +2,14 @@
  * @Author: GangHuang harleysor@qq.com
  * @Date: 2026-02-03 10:29:22
  * @LastEditors: GangHuang harleysor@qq.com
- * @LastEditTime: 2026-11-20 21:12:15
+ * @LastEditTime: 2026-12-24 21:25:38
  * @FilePath: /MLC_React/src/modules/pages/home_module/hg_top_nav_layout.jsx
  * @Description: 这是默认设置,请设置`customMade`, 打开koroFileHeader查看配置 进行设置: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
  */
 // src/components/HGTopNavLayout.jsx
 import React, { Component } from "react";
 import { Link, Outlet } from "react-router-dom";
+import HGIconPage from "../../../components/hg_icon/hg_icon_page";
 import {
   HGLayoutContent as Content,
   HGLayoutFooter as Footer,
@@ -16,9 +17,8 @@ import {
   HGLayoutPage as Layout,
 } from "../../../components/hg_layout/hg_layout_page";
 import HGMenuPage from "../../../components/hg_menu/hg_menu_page";
-import HGIconPage from "../../../components/hg_icon/hg_icon_page";
-import HGModalPage from "../../../components/hg_modal/hg_modal_page";
 import { hgMessage as message } from "../../../components/hg_message/hg_message_page";
+import HGModalPage from "../../../components/hg_modal/hg_modal_page";
 import { PAGE } from "../../../components/hg_navigation/hg_page_registry";
 import { HG_STORES } from "../../../infrastructure/database/HGDatabaseSchema";
 import { hgLocalDataService } from "../../../infrastructure/storage/HGLocalDataService";
@@ -30,8 +30,8 @@ import { HG_PERMISSIONS } from "../../../modules/iam/hg_permission_codes";
 import { hgUserRepository } from "../../../modules/user/HGUserRepository";
 import { logout } from "../../auth/hg_auth";
 import { hgRevokeIMDevice } from "../../auth/hg_im_device";
-import { ROUTE_PATH } from "../../router/hg_router_path";
 import { HG_OPERATION_ROUTE_PERMISSIONS } from "../../router/hg_route_layout";
+import { ROUTE_PATH } from "../../router/hg_router_path";
 import { hgIMOwner, hgIMSessionID } from "../../storage/hg_im_session";
 import HGUserProfileStorage from "../../storage/hg_user_profile_storage";
 import {
@@ -88,9 +88,17 @@ class HGTopNavLayout extends Component {
     if (prevProps.location !== this.props.location) {
       this.updateCurrentPage();
       this.setState({ showUserDropdown: false, hgNavigationOpen: false });
-    } else if (!prevProps.hgDesktop && this.props.hgDesktop && this.state.hgNavigationOpen) {
+    } else if (
+      !prevProps.hgDesktop &&
+      this.props.hgDesktop &&
+      this.state.hgNavigationOpen
+    ) {
       this.hgCloseNavigation();
-    } else if (prevProps.hgDesktop && !this.props.hgDesktop && this.state.showUserDropdown) {
+    } else if (
+      prevProps.hgDesktop &&
+      !this.props.hgDesktop &&
+      this.state.showUserDropdown
+    ) {
       this.setState({ showUserDropdown: false });
     }
   }
@@ -289,7 +297,8 @@ class HGTopNavLayout extends Component {
     this.hgLoggingOut = true;
     const hgOwner = hgIMOwner(); // 异步撤销期间若账号切换，不清空新账号登录态。
     const hgSessionID = hgIMSessionID(); // 同账号重新登录会更换 sid，不清空新会话。
-    const hgSameSession = () => hgIMOwner() === hgOwner && hgIMSessionID() === hgSessionID;
+    const hgSameSession = () =>
+      hgIMOwner() === hgOwner && hgIMSessionID() === hgSessionID;
     this.setState({ showUserDropdown: false });
     const hgFinishLocalLogout = () => {
       if (!hgSameSession()) return; // 异步请求返回后仍须检查账号及会话归属。
@@ -303,7 +312,10 @@ class HGTopNavLayout extends Component {
         } catch (hgError) {
           if (!hgSameSession()) return;
           if (hgError?.type === "AUTH_ERROR" && hgError.status === 401) {
-            message.warning("旧登录态已无法鉴权，设备及服务端会话撤销未确认；仅清除本地登录态。", 8000);
+            message.warning(
+              "旧登录态已无法鉴权，设备及服务端会话撤销未确认；仅清除本地登录态。",
+              8000
+            );
             hgFinishLocalLogout();
             return;
           }
@@ -322,12 +334,20 @@ class HGTopNavLayout extends Component {
       } catch (hgError) {
         if (!hgSameSession()) return;
         if (hgError?.type === "AUTH_ERROR" && hgError.status === 401) {
-          message.warning("旧登录态已无法鉴权，服务端会话撤销未确认；仅清除本地登录态。", 8000);
+          message.warning(
+            "旧登录态已无法鉴权，服务端会话撤销未确认；仅清除本地登录态。",
+            8000
+          );
           hgFinishLocalLogout();
           return;
         }
         message.warning("服务端会话或实时连接撤销未确认。", 8000);
-        if (!window.confirm("服务端撤销未确认，是否仅退出本地登录？旧连接可能仍存活。")) return;
+        if (
+          !window.confirm(
+            "服务端撤销未确认，是否仅退出本地登录？旧连接可能仍存活。"
+          )
+        )
+          return;
       }
       hgFinishLocalLogout();
     } finally {
@@ -337,41 +357,103 @@ class HGTopNavLayout extends Component {
 
   /** 各布局复用同一套一级入口及 IAM 条件，路由守卫仍负责准入。 */
   hgNavItems = () => {
-    const hgAllowed = (permission) => this.context?.status === "ready" &&
+    const hgAllowed = (permission) =>
+      this.context?.status === "ready" &&
       hgEvaluateAccess(this.context.snapshot, { permission }).allowed;
     return [
-      { key: "home", path: ROUTE_PATH.HOME, title: "Chat", mobileTitle: "聊天", icon: "home" },
-      { key: "products", path: ROUTE_PATH.PRODUCTS, title: "商品", icon: "dashboard" },
-      { key: "message", path: ROUTE_PATH.MESSAGE_CENTER, title: "消息中心", mobileTitle: "消息", icon: "mail" },
+      {
+        key: "home",
+        path: ROUTE_PATH.HOME,
+        title: "Chat",
+        mobileTitle: "聊天",
+        icon: "home",
+      },
+      {
+        key: "products",
+        path: ROUTE_PATH.PRODUCTS,
+        title: "商品",
+        icon: "dashboard",
+      },
+      {
+        key: "message",
+        path: ROUTE_PATH.MESSAGE_CENTER,
+        title: "消息中心",
+        mobileTitle: "消息",
+        icon: "mail",
+      },
       ...(HG_OPERATION_ROUTE_PERMISSIONS.some(hgAllowed)
-        ? [{ key: "operation", path: ROUTE_PATH.OPERATION_MANAGEMENT, title: "运维管理", icon: "admin" }]
+        ? [
+            {
+              key: "operation",
+              path: ROUTE_PATH.OPERATION_MANAGEMENT,
+              title: "运维管理",
+              icon: "admin",
+            },
+          ]
         : []),
       ...(hgAllowed(HG_PERMISSIONS.CRAWLER_READ)
-        ? [{ key: "crawler", path: ROUTE_PATH.CRAWLER_PLATFORM, title: "采集平台", icon: "tree" }]
+        ? [
+            {
+              key: "crawler",
+              path: ROUTE_PATH.CRAWLER_PLATFORM,
+              title: "采集平台",
+              icon: "tree",
+            },
+          ]
         : []),
-      { key: "test_module", path: ROUTE_PATH.TEST_MODULE, title: "测试模块", icon: "table" },
-      { key: "bili_douga", path: ROUTE_PATH.BILI_DOUGA, title: "B站动画", icon: "video" },
-      { key: "profile", path: ROUTE_PATH.USER_CENTER, title: "个人中心", mobileTitle: "我的", icon: "user" },
+      {
+        key: "test_module",
+        path: ROUTE_PATH.TEST_MODULE,
+        title: "测试模块",
+        icon: "table",
+      },
+      {
+        key: "bili_douga",
+        path: ROUTE_PATH.BILI_DOUGA,
+        title: "B站动画",
+        icon: "video",
+      },
+      {
+        key: "profile",
+        path: ROUTE_PATH.USER_CENTER,
+        title: "个人中心",
+        mobileTitle: "我的",
+        icon: "user",
+      },
     ];
   };
 
   /** 各入口共享连接故障提示及选中态；桌面仍由 HGMenuPage 处理点击。 */
   renderNavLink = (item, current, variant) => {
-    const hgFailed = item.key === "home" && this.state.hgChatFailed && this.hgConnectionOwner === hgIMOwner();
-    const hgActive = current === item.key ||
-      (item.key === "profile" && variant === "tab" && ["avatar", "personal_center"].includes(current));
+    const hgFailed =
+      item.key === "home" &&
+      this.state.hgChatFailed &&
+      this.hgConnectionOwner === hgIMOwner();
+    const hgActive =
+      current === item.key ||
+      (item.key === "profile" &&
+        variant === "tab" &&
+        ["avatar", "personal_center"].includes(current));
     return (
       <Link
         key={item.key}
         to={item.path}
-        className={[styles.menuLink, hgFailed && styles.menuLinkFailed].filter(Boolean).join(" ")}
+        className={[styles.menuLink, hgFailed && styles.menuLinkFailed]
+          .filter(Boolean)
+          .join(" ")}
         aria-current={hgActive ? "page" : undefined}
-        onClick={variant === "top" ? undefined : () => {
-          this.handleClick(item);
-          if (variant === "drawer") this.hgCloseNavigation();
-        }}
+        onClick={
+          variant === "top"
+            ? undefined
+            : () => {
+                this.handleClick(item);
+                if (variant === "drawer") this.hgCloseNavigation();
+              }
+        }
       >
-        {variant !== "top" && <HGIconPage className={styles.navIcon} type={item.icon} />}
+        {variant !== "top" && (
+          <HGIconPage className={styles.navIcon} type={item.icon} />
+        )}
         {variant === "tab" ? item.mobileTitle || item.title : item.title}
       </Link>
     );
@@ -386,7 +468,10 @@ class HGTopNavLayout extends Component {
         selectedKeys={[current]}
         onClick={this.handleClick}
         className={styles.topMenu}
-        items={items.map((item) => ({ key: item.key, label: this.renderNavLink(item, current, "top") }))}
+        items={items.map((item) => ({
+          key: item.key,
+          label: this.renderNavLink(item, current, "top"),
+        }))}
       />
     );
   };
@@ -483,14 +568,28 @@ class HGTopNavLayout extends Component {
     const { title = "MLC", backTo } = this.props.hgLayout ?? {}; // 标题和直达时的返回目标由路由提供。
     return (
       <div className={styles.compactHeader}>
-        {backTo && <Link className={styles.headerAction} to={backTo} aria-label="返回"
-          onClick={(event) => this.props.pageNavigator.backFromLink(event, backTo)}>
-          <HGIconPage type="arrow-left" />
-        </Link>}
+        {backTo && (
+          <Link
+            className={styles.headerAction}
+            to={backTo}
+            aria-label="返回"
+            onClick={(event) =>
+              this.props.pageNavigator.backFromLink(event, backTo)
+            }
+          >
+            <HGIconPage type="arrow-left" />
+          </Link>
+        )}
         <strong className={styles.mobileTitle}>{title}</strong>
-        <button ref={this.hgNavTrigger} type="button" className={styles.headerAction} aria-label="打开导航"
-          aria-haspopup="dialog" aria-expanded={this.state.hgNavigationOpen}
-          onClick={() => this.setState({ hgNavigationOpen: true })}>
+        <button
+          ref={this.hgNavTrigger}
+          type="button"
+          className={styles.headerAction}
+          aria-label="打开导航"
+          aria-haspopup="dialog"
+          aria-expanded={this.state.hgNavigationOpen}
+          onClick={() => this.setState({ hgNavigationOpen: true })}
+        >
           <HGIconPage type="menu" />
         </button>
       </div>
@@ -500,20 +599,39 @@ class HGTopNavLayout extends Component {
   /** 手机底栏展示高频入口；其他栏目及账号操作统一在抽屉中。 */
   renderCompactNavigation = (current, items, showTabBar) => (
     <>
-      {showTabBar && <nav className={styles.tabBar} aria-label="手机主导航">
-        {items.filter((item) => item.mobileTitle || item.key === "products")
-          .map((item) => this.renderNavLink(item, current, "tab"))}
-      </nav>}
-      <HGModalPage visible={this.state.hgNavigationOpen} title="站点导航" desktopMode="drawer"
-        size="small" onClose={this.hgCloseNavigation} returnFocus={this.hgNavTrigger.current}>
+      {showTabBar && (
+        <nav className={styles.tabBar} aria-label="手机主导航">
+          {items
+            .filter((item) => item.mobileTitle || item.key === "products")
+            .map((item) => this.renderNavLink(item, current, "tab"))}
+        </nav>
+      )}
+      <HGModalPage
+        visible={this.state.hgNavigationOpen}
+        title="站点导航"
+        desktopMode="drawer"
+        size="small"
+        onClose={this.hgCloseNavigation}
+        returnFocus={this.hgNavTrigger.current}
+      >
         <nav className={styles.drawerLinks} aria-label="全部栏目">
           {items.map((item) => this.renderNavLink(item, current, "drawer"))}
-          <Link className={styles.menuLink} to={ROUTE_PATH.PERSONAL_CENTER}>内容管理</Link>
-          <Link className={styles.menuLink} to={ROUTE_PATH.EDIT_USER_INFO}>账号设置</Link>
-          <button type="button" className={styles.dropdownItem} onClick={() => {
-            this.hgCloseNavigation();
-            void this.gotoLogoutPage();
-          }}>退出登录</button>
+          <Link className={styles.menuLink} to={ROUTE_PATH.PERSONAL_CENTER}>
+            内容管理
+          </Link>
+          <Link className={styles.menuLink} to={ROUTE_PATH.EDIT_USER_INFO}>
+            账号设置
+          </Link>
+          <button
+            type="button"
+            className={styles.dropdownItem}
+            onClick={() => {
+              this.hgCloseNavigation();
+              void this.gotoLogoutPage();
+            }}
+          >
+            退出登录
+          </button>
         </nav>
       </HGModalPage>
     </>
@@ -537,9 +655,10 @@ class HGTopNavLayout extends Component {
    */
   renderContent = () => {
     // 路由指定由页面提供外间距时，主内容容器只补横向安全区。
-    const contentClass = this.props.hgLayout?.contentPadding === "page"
-      ? `${styles.content} ${styles.contentWithPagePadding}`
-      : styles.content;
+    const contentClass =
+      this.props.hgLayout?.contentPadding === "page"
+        ? `${styles.content} ${styles.contentWithPagePadding}`
+        : styles.content;
     return (
       <Content className={contentClass}>
         <div className={styles.contentWrapper}>
@@ -556,7 +675,7 @@ class HGTopNavLayout extends Component {
   renderFooter = () => {
     return (
       <Footer className={styles.footer}>
-        Ant Design ©2026
+        Copyright © 2026 MLC. All Rights Reserved.
       </Footer>
     );
   };
@@ -570,8 +689,13 @@ class HGTopNavLayout extends Component {
     const items = this.hgNavItems(); // 单次渲染复用同一授权菜单集。
     const hgLayout = this.props.hgLayout; // 末级路由的展示元数据。
     const showTabBar = hgLayout?.showTabBar !== false;
-    const layoutClass = [styles.layout, showTabBar && styles.layoutWithTab,
-      hgLayout?.scrollMode === "viewport" && styles.viewportLayout].filter(Boolean).join(" ");
+    const layoutClass = [
+      styles.layout,
+      showTabBar && styles.layoutWithTab,
+      hgLayout?.scrollMode === "viewport" && styles.viewportLayout,
+    ]
+      .filter(Boolean)
+      .join(" ");
 
     return (
       <Layout className={layoutClass}>

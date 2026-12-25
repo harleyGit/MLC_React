@@ -1,15 +1,17 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { hgMessage } from "../../../../components/hg_message/hg_message_page";
 import { PAGE } from "../../../../components/hg_navigation/hg_page_registry";
 import { ROUTE_PATH } from "../../../router/hg_router_path";
-import { hgMessage } from "../../../../components/hg_message/hg_message_page";
 import HGUserProfileStorage from "../../../storage/hg_user_profile_storage";
 import styles from "./hg_wallet_page.module.css";
-import HGWalletVM from "./hg_wallet_vm.js";
 import HGWalletRecordsPage from "./hg_wallet_records_page.jsx";
+import HGWalletVM from "./hg_wallet_vm.js";
 
-// 钱包仅加载模拟服务入口，进入银行卡页时再加载开卡、流水和 PIN 管理。
-const HGSimEntry = React.lazy(() => import("../../mall/hg_simulation/hg_sim_entry.jsx"));
+// 钱包仅加载服务入口，进入银行卡页时再加载开卡、流水和 PIN 管理。
+const HGSimEntry = React.lazy(() =>
+  import("../../mall/hg_simulation/hg_sim_entry.jsx")
+);
 
 /**
  * 我的钱包页：展示资产概览、快捷服务及最近记录。
@@ -36,27 +38,34 @@ class HGWalletPage extends React.Component {
 
   /** 返回路由或恢复浏览器页面时重读余额，旧请求不可覆盖后发请求。 */
   componentDidUpdate(hgPrevious) {
-    if (hgPrevious.location?.key !== this.props.location?.key) this.hgRefreshBalance();
+    if (hgPrevious.location?.key !== this.props.location?.key)
+      this.hgRefreshBalance();
   }
 
   /** 刷新余额并用请求身份隔离晚到响应，保持平台币字符串精度。 */
   hgRefreshBalance = () => {
     if (!this.hgMounted) return;
     // 本次余额请求的独立标记，只有仍为最新标记时才允许写入页面。
-    const hgRequest = this.hgRequest = {};
+    const hgRequest = (this.hgRequest = {});
     this.setState({ hgBalanceError: "" });
-    HGWalletVM.getBalance().then((hgResult) => {
-      if (this.hgMounted && this.hgRequest === hgRequest) this.setState({ hgBalance: hgResult.balance });
-    }).catch((hgError) => {
-      if (this.hgMounted && this.hgRequest === hgRequest) this.setState({ hgBalanceError: HGWalletVM.errorMessage(hgError) });
-    });
+    HGWalletVM.getBalance()
+      .then((hgResult) => {
+        if (this.hgMounted && this.hgRequest === hgRequest)
+          this.setState({ hgBalance: hgResult.balance });
+      })
+      .catch((hgError) => {
+        if (this.hgMounted && this.hgRequest === hgRequest)
+          this.setState({ hgBalanceError: HGWalletVM.errorMessage(hgError) });
+      });
   };
 
   /** 手动刷新同时更新余额与最近记录；记录组件通过版本变化重新请求首页。 */
   hgRefreshWallet = () => {
     if (!this.hgMounted) return;
     this.hgRefreshBalance();
-    this.setState((hgPrevious) => ({ hgRecordsRefreshKey: hgPrevious.hgRecordsRefreshKey + 1 }));
+    this.setState((hgPrevious) => ({
+      hgRecordsRefreshKey: hgPrevious.hgRecordsRefreshKey + 1,
+    }));
   };
 
   /** 失效余额请求并移除浏览器监听；记录组件自行清理其请求与监听。 */
@@ -76,7 +85,7 @@ class HGWalletPage extends React.Component {
   };
 
   /**
-    * 有站内来源时与浏览器后退一致；直达时回账号设置。
+   * 有站内来源时与浏览器后退一致；直达时回账号设置。
    */
   handleBack = () => {
     this.props.pageNavigator?.back(ROUTE_PATH.EDIT_USER_INFO);
@@ -98,7 +107,11 @@ class HGWalletPage extends React.Component {
     return (
       <header className={styles.header}>
         {!this.props.hgEmbedded && (
-          <button type="button" className={styles.backButton} onClick={this.handleBack}>
+          <button
+            type="button"
+            className={styles.backButton}
+            onClick={this.handleBack}
+          >
             <span aria-hidden="true">‹</span>
             账号设置
           </button>
@@ -127,9 +140,12 @@ class HGWalletPage extends React.Component {
         <div className={styles.balanceCopy}>
           <p className={styles.cardLabel}>账户余额</p>
           <div className={styles.balanceValue}>
-            {this.state.hgBalance ?? "--"}<span className={styles.currency}> M币</span>
+            {this.state.hgBalance ?? "--"}
+            <span className={styles.currency}> M币</span>
           </div>
-          <p className={styles.balanceHint}>{this.state.hgBalanceError || "平台币余额，以服务端记录为准"}</p>
+          <p className={styles.balanceHint}>
+            {this.state.hgBalanceError || "平台币余额，以服务端记录为准"}
+          </p>
         </div>
         <div className={styles.walletIllustration} aria-hidden="true">
           <span className={`${styles.coin} ${styles.coinOne}`}>M</span>
@@ -137,14 +153,32 @@ class HGWalletPage extends React.Component {
           <span className={styles.walletShape} />
         </div>
         <div className={styles.balanceActions}>
-          <button type="button" className={styles.primaryButton} onClick={this.handleRecharge}>
+          <button
+            type="button"
+            className={styles.primaryButton}
+            onClick={this.handleRecharge}
+          >
             充值
           </button>
           <button type="button" className={styles.ghostButton} disabled>
             提现（暂未开放）
           </button>
-          <button type="button" className={styles.ghostButton} onClick={() => this.props.pageNavigator?.open({ page: PAGE.PRODUCTS })}>商品目录</button>
-          <button type="button" className={styles.ghostButton} onClick={this.hgRefreshWallet}>刷新余额与记录</button>
+          <button
+            type="button"
+            className={styles.ghostButton}
+            onClick={() =>
+              this.props.pageNavigator?.open({ page: PAGE.PRODUCTS })
+            }
+          >
+            商品目录
+          </button>
+          <button
+            type="button"
+            className={styles.ghostButton}
+            onClick={this.hgRefreshWallet}
+          >
+            刷新余额与记录
+          </button>
         </div>
       </section>
     );
@@ -162,39 +196,64 @@ class HGWalletPage extends React.Component {
           <span className={styles.sectionNote}>安全、透明、便捷</span>
         </div>
         <div className={styles.quickGrid}>
-          <button type="button" className={styles.quickCard} onClick={this.handleRecharge}>
+          <button
+            type="button"
+            className={styles.quickCard}
+            onClick={this.handleRecharge}
+          >
             <span className={`${styles.quickIcon} ${styles.blueIcon}`}>＋</span>
             <span>
               <strong>充值中心</strong>
               <small>选择档位生成订单</small>
             </span>
-            <span className={styles.arrow} aria-hidden="true">›</span>
+            <span className={styles.arrow} aria-hidden="true">
+              ›
+            </span>
           </button>
           <Link to={ROUTE_PATH.WALLET_SPENDING} className={styles.quickCard}>
-            <span className={`${styles.quickIcon} ${styles.purpleIcon}`}>↗</span>
+            <span className={`${styles.quickIcon} ${styles.purpleIcon}`}>
+              ↗
+            </span>
             <span>
               <strong>消费记录</strong>
               <small>查看已支付商品订单</small>
             </span>
-            <span className={styles.arrow} aria-hidden="true">›</span>
+            <span className={styles.arrow} aria-hidden="true">
+              ›
+            </span>
           </Link>
           <React.Suspense fallback={null}>
-            <HGSimEntry hgDebugOnly to={ROUTE_PATH.COMMERCE_SIM_CARD} className={styles.quickCard}>
-              <span className={`${styles.quickIcon} ${styles.bankIcon}`} aria-hidden="true">▤</span>
+            <HGSimEntry
+              hgDebugOnly
+              to={ROUTE_PATH.COMMERCE_SIM_CARD}
+              className={styles.quickCard}
+            >
+              <span
+                className={`${styles.quickIcon} ${styles.bankIcon}`}
+                aria-hidden="true"
+              >
+                ▤
+              </span>
               <span>
                 <strong>银行卡</strong>
-                <small>管理模拟卡与支付密码</small>
+                <small>管理卡与支付密码</small>
               </span>
-              <span className={styles.arrow} aria-hidden="true">›</span>
+              <span className={styles.arrow} aria-hidden="true">
+                ›
+              </span>
             </HGSimEntry>
           </React.Suspense>
           <button type="button" className={styles.quickCard} disabled>
-            <span className={`${styles.quickIcon} ${styles.orangeIcon}`}>?</span>
+            <span className={`${styles.quickIcon} ${styles.orangeIcon}`}>
+              ?
+            </span>
             <span>
               <strong>钱包帮助</strong>
               <small>使用规则待开放</small>
             </span>
-            <span className={styles.arrow} aria-hidden="true">›</span>
+            <span className={styles.arrow} aria-hidden="true">
+              ›
+            </span>
           </button>
         </div>
       </section>
@@ -216,7 +275,10 @@ class HGWalletPage extends React.Component {
   renderMainContent = () => {
     return (
       <main className={styles.main}>
-        <p className={styles.serviceNotice}>可查看余额、充值记录及已支付商品的消费记录。微信、支付宝未接入；仅后端显式开放的 debug 模拟充值会写入真实平台币，不扣人民币，仅限隔离测试。</p>
+        <p className={styles.serviceNotice}>
+          可查看余额、充值记录及已支付商品的消费记录。微信、支付宝未接入；仅后端显式开放的
+          debug 充值会写入真实平台币，不扣人民币，仅限隔离测试。
+        </p>
         {this.renderBalanceCard()}
         {this.renderQuickServices()}
         {this.renderTransactionRecords()}
@@ -228,7 +290,11 @@ class HGWalletPage extends React.Component {
   render() {
     const hgEmbedded = this.props.hgEmbedded; // 侧栏内按内容高度展示，独立页保留整屏高度。
     return (
-      <div className={hgEmbedded ? `${styles.page} ${styles.embedded}` : styles.page}>
+      <div
+        className={
+          hgEmbedded ? `${styles.page} ${styles.embedded}` : styles.page
+        }
+      >
         {this.renderHeader()}
         {this.renderMainContent()}
       </div>

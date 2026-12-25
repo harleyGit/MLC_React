@@ -183,11 +183,18 @@ export default class HGWalletRecordsPage extends React.Component {
         )}
         <small>
           {hgRecord.paymentMode === "platform_debug"
-            ? "debug 模拟充值，不扣人民币"
+            ? "debug 充值，不扣人民币"
             : "支付渠道不可用"}
         </small>
-        <Link className={styles.recordLink} to={`${ROUTE_PATH.WALLET_RECHARGE}?orderId=${encodeURIComponent(hgRecord.orderId)}`}>
-          {hgRecord.status === "pending" ? "查看详情并继续支付" : "查看订单详情"}
+        <Link
+          className={styles.recordLink}
+          to={`${ROUTE_PATH.WALLET_RECHARGE}?orderId=${encodeURIComponent(
+            hgRecord.orderId
+          )}`}
+        >
+          {hgRecord.status === "pending"
+            ? "查看详情并继续支付"
+            : "查看订单详情"}
         </Link>
       </div>
       <div className={styles.recordCoin}>
@@ -321,7 +328,13 @@ export default class HGWalletRecordsPage extends React.Component {
   /** 独立页提供明确的钱包返回链接，直接访问或刷新也可以返回。 */
   renderHeader = () => (
     <header className={styles.header}>
-      <Link className={styles.backButton} to={ROUTE_PATH.WALLET} onClick={(event) => this.props.pageNavigator.backFromLink(event, ROUTE_PATH.WALLET)}>
+      <Link
+        className={styles.backButton}
+        to={ROUTE_PATH.WALLET}
+        onClick={(event) =>
+          this.props.pageNavigator.backFromLink(event, ROUTE_PATH.WALLET)
+        }
+      >
         <span aria-hidden="true">‹</span>我的钱包
       </Link>
       <div className={styles.headerInner}>

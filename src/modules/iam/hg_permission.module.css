@@ -1,10 +1,10 @@
 .button {
   min-height: 36px;
   padding: 8px 16px;
-  border: 1px solid #1677ff;
+  border: 1px solid var(--hg-color-primary, #3478F6);
   border-radius: 8px;
   /* 与 HGButtonPage 的“保存”主按钮保持一致，不使用旧主题亮蓝/深字搭配。 */
-  background: #1677ff;
+  background: var(--hg-color-primary, #3478F6);
   color: #fff;
   font: inherit;
   cursor: pointer;
@@ -16,7 +16,7 @@
 }
 
 .button:focus-visible {
-  outline: 2px solid var(--color-border-focus, #1677ff);
+  outline: 2px solid var(--color-border-focus, #3478F6);
   outline-offset: 2px;
 }
 
