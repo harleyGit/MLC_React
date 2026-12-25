@@ -11,7 +11,7 @@ import {
 import HGSideMenuPage from "../../../../components/menu_component/hg_side_menu_page";
 import HGImContactsPage from "../../im_contacts/hg_im_contacts_page";
 import HGMallPaidOrdersPage from "../../mall/hg_mall_paid_orders_page";
-import HGMallPendingOrdersPage from "../../mall/hg_mall_pending_orders_page";
+import HGMallPendingOrdersPage from "../../mall/hg_mall_pending_orders/hg_mall_pending_orders_page";
 import HGMerchantCoinPublishPage from "../../mall/hg_merchant_coin_publish_page";
 import HGMerchantCommercePage from "../../mall/hg_merchant_commerce_page";
 import HGMerchantMembershipPlansPage from "../../mall/hg_merchant_membership_plans_page";
@@ -19,7 +19,8 @@ import HGMerchantOrdersPage from "../../mall/hg_merchant_orders_page";
 import HGMerchantProductEditPage from "../../mall/hg_merchant_product_edit_page";
 import HGMerchantProductsPage from "../../mall/hg_merchant_products_page";
 import HGMerchantPublishPage from "../../mall/hg_merchant_publish/hg_merchant_publish_page.jsx";
-import HGSimEntry from "../../mall/hg_simulation/hg_sim_entry.jsx";
+import HGSimOrderPage from "../../mall/hg_simulation/hg_sim_order_page.jsx";
+import { hgCurrentIAMUser } from "../../../iam/hg_iam_session.js";
 import HGMerchantApplyPage from "./hg_merchant_apply/hg_merchant_apply_page";
 import HGMFARecoveryPage from "./hg_security_center/hg_mfa_recovery_page";
 import HGSecurityCenterPage from "./hg_security_center/hg_security_center_page";
@@ -115,7 +116,6 @@ class HGUserCenterPage extends Component {
     if (selectedKey === USER_CENTER_MENU_KEYS.UNPAID) {
       return (
         <>
-          <HGSimEntry to={ROUTE_PATH.COMMERCE_SIM_ORDERS}>我的订单</HGSimEntry>
           <HGMallPendingOrdersPage />
         </>
       );
@@ -123,7 +123,6 @@ class HGUserCenterPage extends Component {
     if (selectedKey === USER_CENTER_MENU_KEYS.REVIEW) {
       return (
         <>
-          <HGSimEntry to={ROUTE_PATH.COMMERCE_SIM_ORDERS}>我的订单</HGSimEntry>
           <HGMallPaidOrdersPage />
         </>
       );
@@ -197,6 +196,14 @@ class HGUserCenterPage extends Component {
           hgInitialFilter="groups"
           pageNavigator={this.props.pageNavigator}
         />
+      );
+    }
+    if (selectedKey === USER_CENTER_MENU_KEYS.SIM_ORDERS) {
+      // 与商城「我的订单」列表（/mall/simulation/orders 的 view="list"）同一业务组件，
+      // 直接嵌入右侧内容区；owner 变化时重挂载，避免跨账号残留订单数据。
+      const hgSimOwner = hgCurrentIAMUser();
+      return (
+        <HGSimOrderPage key={hgSimOwner} owner={hgSimOwner} view="list" />
       );
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.SCAN) {

@@ -10,9 +10,14 @@
 }
 
 .sideMenu {
-  /* 收起时箭头向右，与展开角度相差 90°，避免切换时绕远。 */
-  --hg-menu-collapsed-arrow-rotation: 270deg;
+  /* 收起时箭头向右：相对默认向下的箭头逆时针 90°，与展开时的 0° 相差 90°，切换不绕远。 */
+  --hg-menu-collapsed-arrow-rotation: -90deg;
   border-right: none;
+}
+
+/* 展开时箭头向下：覆盖通用菜单默认的 180°（向上），只在侧栏菜单的分组标题按钮内生效。 */
+.sideMenu button[aria-expanded="true"] > svg {
+  transform: rotate(0deg);
 }
 
 .sideMenu :global(.ant-menu-sub) {

@@ -1,0 +1,56 @@
+/* 整行按标题与控件的文案总宽收缩，不铺满父级；空间不足时允许换行。 */
+.bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+}
+
+.title {
+  flex: 0 0 auto;
+  color: var(--hg-color-text);
+  font-size: .88rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+  min-inline-size: 0;
+}
+
+/* 组件库控件默认铺满父级宽度；工具条内改为按自身文案收缩，且不超过整行可用宽度。 */
+.bar .controls > * {
+  flex: 0 1 auto;
+  inline-size: auto;
+  max-inline-size: 100%;
+}
+
+/* 控件统一触摸目标；按钮外观仍由调用方的样式类决定。 */
+.bar .controls :is(button, input, select, textarea) {
+  box-sizing: border-box;
+  min-block-size: var(--hg-touch-target, 44px);
+}
+
+/* 输入类控件统一边框与字号；移动端不小于 16px，避免聚焦时页面被自动放大。 */
+.bar .controls :is(input, select, textarea) {
+  padding: .45rem .65rem;
+  color: var(--hg-color-text);
+  background: var(--hg-color-surface);
+  border: 1px solid var(--hg-color-border);
+  border-radius: .65rem;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.bar :is(button, input, select, textarea, a):focus-visible {
+  outline: 2px solid var(--hg-color-primary);
+  outline-offset: 3px;
+}

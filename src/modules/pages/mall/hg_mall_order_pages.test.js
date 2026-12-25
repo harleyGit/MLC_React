@@ -7,6 +7,7 @@ import React from "react";
 import * as hgSubNav from "../../../components/hg_navigation/hg_sub_nav.js";
 import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
 import { HGFormatCoin } from "./hg_mall_amount.js";
+import * as hgPendingOrdersVM from "./hg_mall_pending_orders/hg_mall_pending_orders_vm.js";
 import {
   HG_MALL_ORDER_PAGE_SIZE,
   hgOrderCursorAt,
@@ -50,6 +51,8 @@ function hgPage(hgPath, hgVM, hgProps = {}) {
             USER_CENTER: "/account/center",
           },
         };
+      if (hgDependency.endsWith("hg_mall_pending_orders_vm.js"))
+        return hgPendingOrdersVM;
       if (hgDependency.endsWith("hg_mall_vm.js"))
         return { default: hgVM, __esModule: true };
       if (hgDependency.endsWith("hg_mall_amount.js")) return { HGFormatCoin };
@@ -185,7 +188,7 @@ test("本店订单行打开商家授权详情，待付款与评价两页操作�
   hgPaidPage.state.hgOrders = [
     { ...hgPending, orderId: "MORD_2", tradeStatus: 2 },
   ];
-  const hgPendingPage = hgPage("hg_mall_pending_orders_page.jsx", {}, {});
+  const hgPendingPage = hgPage("hg_mall_pending_orders/hg_mall_pending_orders_page.jsx", {}, {});
   hgPendingPage.state.hgOrders = [hgPending];
   // 卡片由业务页面渲染；详情路径仍只携带订单号。
   assert.deepEqual(
@@ -241,7 +244,7 @@ test("已支付商品触底追加原始游标；刷新重新从第一页读取�
 
 test("待付款追加空页时保留已有卡片并停止加载", async () => {
   const hgCalls = []; // 游标所指订单已支付或超时后，避免继续请求同一空页。
-  const hgInstance = hgPage("hg_mall_pending_orders_page.jsx", {
+  const hgInstance = hgPage("hg_mall_pending_orders/hg_mall_pending_orders_page.jsx", {
     pendingOrders: async (hgCursor) => {
       hgCalls.push(hgCursor);
       return hgCursor
@@ -262,7 +265,7 @@ test("待付款追加空页时保留已有卡片并停止加载", async () => {
 test("订单追加失败可重试；写操作遇到在途读取时强制刷新并丢弃旧响应", async () => {
   let hgReject; // 过期请求延迟返回，不借助真实网络或定时器。
   const hgCalls = []; // 只检查服务端原始游标，不记录敏感订单字段。
-  const hgInstance = hgPage("hg_mall_pending_orders_page.jsx", {
+  const hgInstance = hgPage("hg_mall_pending_orders/hg_mall_pending_orders_page.jsx", {
     pendingOrders: (hgCursor) => {
       hgCalls.push(hgCursor);
       if (hgCalls.length === 2)
@@ -384,7 +387,7 @@ test("待付款选择每页 100 条时请求失败可按目标页重试，不误
     orderId: `P_${index}`,
   }));
   const hgCalls = []; // 仅记录游标，不记录收件信息。
-  const hgInstance = hgPage("hg_mall_pending_orders_page.jsx", {
+  const hgInstance = hgPage("hg_mall_pending_orders/hg_mall_pending_orders_page.jsx", {
     pendingOrders: async (cursor) => {
       hgCalls.push(cursor);
       if (cursor === "20" && hgFail) {

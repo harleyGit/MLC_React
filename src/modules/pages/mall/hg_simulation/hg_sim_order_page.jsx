@@ -1,5 +1,10 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import HGCollectionView from "../../../../components/hg_collection_view/hg_collection_view.jsx";
+import { HG_COLLECTION_LAYOUT } from "../../../../components/hg_collection_view/hg_collection_view_contract.js";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector.jsx";
+import HGFilterBar from "../../../../components/hg_filter_bar/hg_filter_bar.jsx";
+import HGIconPage from "../../../../components/hg_icon/hg_icon_page.jsx";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
 import styles from "../hg_commerce_studio.module.css";
 import { hgSecureRequestId } from "../hg_mall_security.js";
@@ -26,6 +31,12 @@ const hgTabs = [
   ["CLOSED", "已关闭"],
 ]; // 服务端主状态过滤。
 
+/** 状态下拉候选项；value 与筛选请求的主状态一一对应，空串表示不过滤。 */
+const hgStatusOptions = hgTabs.map(([value, label]) => ({ value, label }));
+
+/** 订单接口按服务端游标分页且不接受每页条数；该值只用于满足分页回调契约。 */
+const HG_SIM_ORDER_PAGE_SIZE = 20;
+
 const hgSteps = [
   ["PENDING_PAYMENT", "待支付"],
   ["PAID", "待发货"],
@@ -44,6 +55,8 @@ export default class HGSimOrderPage extends React.Component {
     search: "", // 精确查单输入文本。
     query: "", // 已提交的订单号过滤条件。
     cursor: "", // 当前页面起点，由主库签名。
+    pageNo: 1, // 列表当前展示页码，从 1 起；由 HGCollectionView 游标分页驱动。
+    cursors: [""], // 各页起始游标；cursors[pageNo - 1] 为当前页，首页为空串。
     error: "", // 最近一次读取或命令的可展示错误。
     loading: true, // 首次内容等待。
     busy: false, // 正在提交有副作用的命令。
@@ -133,7 +146,12 @@ export default class HGSimOrderPage extends React.Component {
         { status, orderId: query, cursor },
         read.signal
       );
-      if (!read.signal.aborted) this.setState({ page });
+      if (!read.signal.aborted)
+        this.setState((state) => {
+          const cursors = state.cursors.slice(0, state.pageNo); // 只保留已确认的页起点。
+          if (page.nextCursor) cursors[state.pageNo] = page.nextCursor; // 记录下一页起点。
+          return { page, cursors };
+        });
       return page.items.some((item) => item.allowedActions?.includes("pay"));
     } catch (error) {
       if (!read.signal.aborted)
@@ -144,12 +162,51 @@ export default class HGSimOrderPage extends React.Component {
     }
   };
 
+  /** 筛选条件变化时回到首页重新读取；patch 内的 cursor 优先于默认首页游标。 */
   filter(patch) {
     this.read?.abort();
-    this.setState({ ...patch, loading: true, page: null, error: "" }, () => {
-      void this.refresh();
-    });
+    this.setState(
+      {
+        cursor: "",
+        pageNo: 1,
+        cursors: [""],
+        ...patch,
+        loading: true,
+        page: null,
+        error: "",
+      },
+      () => {
+        void this.refresh();
+      }
+    );
   }
+
+  /**
+   * 游标分页翻页：只接受已取得游标的相邻页，避免跳到不存在的页。
+   * 约束：页码来自 HGCollectionView 的 onChange；接口按服务端游标分页，pageSize 不参与查询。
+   * @param {number} pageNo 目标页码，从 1 起。
+   * @returns {void}
+   */
+  turnPage = (pageNo) => {
+    const { cursors, pageNo: current } = this.state;
+    if (!Number.isInteger(pageNo) || pageNo < 1 || pageNo === current) return;
+    const cursor = cursors[pageNo - 1];
+    if (cursor === undefined) return;
+    this.read?.abort();
+    this.setState(
+      {
+        cursor,
+        pageNo,
+        cursors: cursors.slice(0, pageNo),
+        loading: true,
+        page: null,
+        error: "",
+      },
+      () => {
+        void this.refresh();
+      }
+    );
+  };
 
   open = (action) => {
     this.setState({ action }, () => this.dialog.current?.showModal());
@@ -206,85 +263,103 @@ export default class HGSimOrderPage extends React.Component {
     }
   };
 
+  /** 订单卡片：状态、时间、商品、金额与详情入口；跨页复用由订单号 key 隔离子状态。 */
+  renderOrderCard = (order) => (
+    <article className={`${styles.surface} ${styles.stack}`}>
+      <div className={`${sim.bar} ${styles.split}`}>
+        <HGSimState value={order.status} />
+        <time>{hgSimTime(order.createdAt)}</time>
+      </div>
+      <HGSimItem order={order} />
+      <div className={`${sim.bar} ${styles.split}`}>
+        <HGSimAmount minor={order.amountMinor} />
+        <span>{order.orderId}</span>
+        <Link
+          className={styles.secondary}
+          to={hgSimRoute(ROUTE_PATH.COMMERCE_SIM_ORDER, order.orderId)}
+        >
+          订单详情
+        </Link>
+      </div>
+    </article>
+  );
+
   renderList() {
-    const { page, status, cursor, search, query } = this.state;
+    const { page, status, search, query, pageNo, loading } = this.state;
+    const items = page?.items ?? [];
     return (
       <>
         <section className={`${styles.surface} ${styles.stack}`}>
-          <div className={sim.bar} aria-label="订单状态筛选">
-            {hgTabs.map(([value, label]) => (
-              <button
-                type="button"
-                className={styles.chip}
-                key={value}
-                aria-pressed={status === value}
-                onClick={() => this.filter({ status: value, cursor: "" })}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <form
-            className={sim.bar}
-            onSubmit={(event) => {
-              event.preventDefault();
-              this.filter({ query: search.trim(), cursor: "" });
-            }}
-          >
-            <label className={styles.field}>
-              按订单号精确查询
+          {/* 两条工具条同行水平对齐：标题在左、控件在右，各自按文案总宽收缩。 */}
+          <div className={sim.filterRow}>
+            <HGFilterBar title="订单状态" htmlFor="hg-sim-order-status">
+              <HGDropdownSelector
+                id="hg-sim-order-status"
+                className={sim.statusSelect}
+                value={status}
+                options={hgStatusOptions}
+                onChange={(value) => this.filter({ status: value || "" })}
+              />
+            </HGFilterBar>
+            <HGFilterBar
+              title="按订单号精确查询"
+              htmlFor="hg-sim-order-query"
+              onSubmit={(event) => {
+                event.preventDefault();
+                this.filter({ query: search.trim() });
+              }}
+            >
               <input
+                id="hg-sim-order-query"
                 value={search}
                 maxLength={64}
                 onChange={(event) =>
                   this.setState({ search: event.target.value })
                 }
               />
-            </label>
-            <button type="submit" className={styles.secondary}>
-              查找
-            </button>
-            {query && (
+              {/* 图标按钮保留可读的名称与悬停提示，触摸目标沿用工具条 44px 下限。 */}
               <button
-                type="button"
+                type="submit"
                 className={styles.secondary}
-                onClick={() =>
-                  this.filter({ search: "", query: "", cursor: "" })
-                }
+                aria-label="按订单号查找"
+                title="按订单号查找"
               >
-                清空
+                <HGIconPage type="search" />
               </button>
-            )}
-          </form>
+              {query && (
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => this.filter({ search: "", query: "" })}
+                >
+                  清空
+                </button>
+              )}
+            </HGFilterBar>
+          </div>
         </section>
-        {page && !page.items.length && (
-          <p role="status" className={styles.surface}>
-            当前页没有符合条件的订单。
-          </p>
-        )}
-        {page?.items.map((order) => (
-          <article
-            className={`${styles.surface} ${styles.stack}`}
-            key={order.orderId}
-          >
-            <div className={`${sim.bar} ${styles.split}`}>
-              <HGSimState value={order.status} />
-              <time>{hgSimTime(order.createdAt)}</time>
-            </div>
-            <HGSimItem order={order} />
-            <div className={`${sim.bar} ${styles.split}`}>
-              <HGSimAmount minor={order.amountMinor} />
-              <span>{order.orderId}</span>
-              <Link
-                className={styles.secondary}
-                to={hgSimRoute(ROUTE_PATH.COMMERCE_SIM_ORDER, order.orderId)}
-              >
-                订单详情
-              </Link>
-            </div>
-          </article>
-        ))}
-        {this.renderPager(cursor)}
+        {/* 列表复用 HGCollectionView：自然高度单列 + 游标分页，翻页由本页游标栈驱动。 */}
+        <HGCollectionView
+          items={items}
+          getKey={(order) => order.orderId}
+          renderCell={this.renderOrderCard}
+          loading={loading}
+          fillHeight={false}
+          layout={HG_COLLECTION_LAYOUT.LIST}
+          align="left"
+          resetKey={`${status}|${query}`}
+          pageKey={pageNo}
+          ariaLabel="本人订单列表"
+          emptyText="当前页没有符合条件的订单。"
+          pagination={{
+            mode: "cursor",
+            current: pageNo,
+            pageSize: HG_SIM_ORDER_PAGE_SIZE,
+            hasPreviousPage: pageNo > 1,
+            hasNextPage: Boolean(page?.nextCursor),
+          }}
+          onChange={({ current }) => this.turnPage(current)}
+        />
       </>
     );
   }
@@ -591,7 +666,7 @@ export default class HGSimOrderPage extends React.Component {
 
   render() {
     const { view } = this.props;
-    const { loading, error, busy } = this.state;
+    const { loading, error } = this.state;
     return (
       <>
         {loading && <p role="status">正在读取权威订单数据…</p>}
@@ -605,19 +680,6 @@ export default class HGSimOrderPage extends React.Component {
           : view === "order"
           ? this.renderOrder()
           : this.renderLogistics()}
-        <div>
-          <button
-            className={styles.secondary}
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              this.setState({ error: "" });
-              void this.refresh();
-            }}
-          >
-            刷新状态
-          </button>
-        </div>
       </>
     );
   }
