@@ -16,8 +16,9 @@ import HGAccountSecurityPage from "./hg_account_security_page";
 import styles from "./hg_edit_user_page.module.css";
 import HGEditUserPageVM, { MENU_KEYS, MENU_LIST } from "./hg_edit_user_page_vm";
 
-// 账号设置中复用独立路由的懒加载组件，只有选中的页面会挂载。
+// 账号设置按菜单挂载独立业务模块，首次打开会员权益时才加载页面并查询。
 const hgEmbeddedPages = new Map([
+  [MENU_KEYS.MEMBERSHIPS, React.lazy(() => import("./hg_memberships/hg_memberships_page.jsx"))],
   [MENU_KEYS.ADDRESS, getHGPageConfig(PAGE.ADDRESS_BOOK).component],
   [MENU_KEYS.WALLET, getHGPageConfig(PAGE.WALLET).component],
 ]);
@@ -517,7 +518,7 @@ class HGEditUserPage extends React.Component {
   render() {
     const activeMenuKey = this.getActiveMenuKey(); // URL 控制内容，组件状态只保存表单和加载情况。
     const { loading, operationTips } = this.state; // loading 控制全屏提示，operationTips 为空时隐藏结果提示。
-    const hgEmbedded = hgEmbeddedPages.has(activeMenuKey); // 地址和钱包各自提供内容区间距。
+    const hgEmbedded = hgEmbeddedPages.has(activeMenuKey); // 内嵌页面各自提供内容区间距。
     const shouldShowTips =
       operationTips && activeMenuKey !== MENU_KEYS.SECURITY && !hgEmbedded; // 独立业务模块显示自己的操作结果。
     return (

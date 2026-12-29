@@ -217,9 +217,6 @@ export default class HGCommerceVM {
       ...(keepExisting ? { keepExisting } : {}),
     });
   }
-  static myMemberships() {
-    return this.hgRequest("get", "COMMERCE_MY_MEMBERSHIPS");
-  }
   /** 正式结算完全独立于 debug 路径；客户端只能提交结算意图或订单号。 */
   static checkoutCapabilities() {
     return this.hgRequest("get", "COMMERCE_CHECKOUT_CAPABILITIES");

@@ -1,0 +1,60 @@
+.page {
+  padding: var(--hg-page-content-padding);
+  color: #1a2340;
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.heading h3 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 32px;
+}
+
+.heading button {
+  min-height: var(--hg-touch-target);
+  min-width: var(--hg-touch-target);
+}
+
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+  padding: 0;
+  margin: 20px 0 0;
+  list-style: none;
+}
+
+.grant {
+  padding: 16px;
+  border: 1px solid #e2e7f0;
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.grant p {
+  margin: 10px 0 0;
+  color: #44516f;
+  line-height: 1.6;
+}
+
+.status,
+.active {
+  font-size: 14px;
+  color: #52617b;
+}
+
+.active {
+  color: #08724b;
+}
+
+.page [role="alert"] {
+  color: #b12635;
+}

@@ -1,6 +1,4 @@
 import React from "react";
-import { Link } from "react-router-dom";
-import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
 import { hgCentToYuan } from "./hg_commerce_amount.js";
 import HGCommerceVM from "./hg_commerce_vm.js";
 import { hgSecureRequestId } from "./hg_mall_security.js";
@@ -16,7 +14,6 @@ export default class HGCommerceDebugTradePage extends React.Component {
     hgQuote: null, // 服务端报价；null 表示尚未确认或输入已变化。
     hgApplyMembership: false, // 实物购物默认不使用会员优惠。
     hgQuoteCoins: "", // 只读 M 币试算数量；空表示不试算，不传给建单。
-    hgMemberships: [], // 已验签支付开通的本人权益，按需读取。
     hgOrders: [], // 本人最多20笔订单；默认空。
     hgMerchantProduct: "", // 盘点所需本店商品 ID，默认空。
     hgMerchantSKU: "", // 盘点所需 SKU 编码，默认空。
@@ -228,12 +225,6 @@ export default class HGCommerceDebugTradePage extends React.Component {
       if (this.hgMounted) this.setState({ hgReconciliation });
     }, "账本对账已完成");
 
-  hgLoadMemberships = () =>
-    this.hgWrite(async () => {
-      const hgMemberships = await HGCommerceVM.myMemberships(); // 权益绑定已验签的本人交易，不读取其他买家。
-      if (this.hgMounted) this.setState({ hgMemberships: hgMemberships || [] });
-    }, "已刷新本人会员权益");
-
   renderBuyer() {
     const {
       hgProduct,
@@ -245,7 +236,6 @@ export default class HGCommerceDebugTradePage extends React.Component {
       hgBusy,
       hgApplyMembership,
       hgQuoteCoins,
-      hgMemberships,
     } = this.state;
     const hgMember = hgProduct?.productType === "MEMBERSHIP_CARD"; // 会员商品只购买一份，不读取发货地址作为下单条件。
     return (
@@ -371,7 +361,6 @@ export default class HGCommerceDebugTradePage extends React.Component {
             </>
           )}
           <div className={styles.actions}>
-            <Link to={ROUTE_PATH.COMMERCE_PRODUCTS}>选择人民币商品</Link>
             <button
               type="button"
               className={styles.btnGhost}
@@ -380,25 +369,7 @@ export default class HGCommerceDebugTradePage extends React.Component {
             >
               刷新本人订单
             </button>
-            <button
-              type="button"
-              className={styles.btnGhost}
-              disabled={hgBusy}
-              onClick={this.hgLoadMemberships}
-            >
-              查询我的权益
-            </button>
           </div>
-          {hgMemberships.map((hgGrant) => (
-            <p key={hgGrant.orderId}>
-              {hgGrant.level} · 店铺 {hgGrant.merchantId} ·{" "}
-              {hgGrant.revoked
-                ? "已撤销"
-                : `${new Date(hgGrant.startsAt).toLocaleString()} 至 ${new Date(
-                    hgGrant.endsAt
-                  ).toLocaleString()}`}
-            </p>
-          ))}
           {hgOrders.map((hgOrder) => (
             <article key={hgOrder.orderId} className={styles.pendingPanel}>
               <strong>

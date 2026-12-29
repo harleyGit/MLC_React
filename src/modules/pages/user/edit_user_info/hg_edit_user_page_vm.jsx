@@ -4,6 +4,7 @@ import HGUserProfileStorage from "../../../storage/hg_user_profile_storage";
 export const MENU_KEYS = {
   INFO: "info",
   AVATAR: "avatar",
+  MEMBERSHIPS: "memberships", // 本人店铺会员权益，独立于商家方案管理。
   SECURITY: "security",
   ADDRESS: "address",
   UPLOAD: "upload",
@@ -18,6 +19,10 @@ export const MENU_LIST = [
   {
     key: MENU_KEYS.AVATAR,
     label: "我的头像",
+  },
+  {
+    key: MENU_KEYS.MEMBERSHIPS,
+    label: "我的会员权益",
   },
   {
     key: MENU_KEYS.SECURITY,
