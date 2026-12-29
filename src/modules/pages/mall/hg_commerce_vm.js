@@ -1,5 +1,8 @@
 import HGMallVM from "./hg_mall_vm.js";
 
+export const HG_UNUSED_IMAGE_PAGE_SIZE = 20; // 服务端未使用商品图管理视图的单页上限，也用于旧版列表分页。
+const hgLegacyUnusedImageCursor = "legacy:"; // 前端为旧版 URL 列表生成的分页位置，不能传给服务端。
+
 /** 生产 CNY 商品独立协议；不复用 M币价格或 debug 沙箱请求。 */
 export default class HGCommerceVM {
   static hgRequest(method, key, params) {
@@ -354,9 +357,26 @@ export default class HGCommerceVM {
       hgWorkspace ? { view: "workspace" } : undefined
     );
   }
-  /** 管理页读取本人未绑定原图及展示信息，空游标表示首页。 */
-  static unusedImagePage(cursor = "") {
-    return this.hgRequest("get", "COMMERCE_IMAGES_UNUSED", { view: "page", cursor });
+  /** 优先读取服务端游标页；旧版只返回地址时，对工作台的有界列表在本地分页。 */
+  static async unusedImagePage(cursor = "") {
+    const hgIsLegacyPage = cursor.startsWith(hgLegacyUnusedImageCursor); // 本地分页位置仅用于切分旧版列表。
+    if (!hgIsLegacyPage) {
+      const hgPage = await this.hgRequest("get", "COMMERCE_IMAGES_UNUSED", { view: "page", cursor });
+      if (Array.isArray(hgPage?.list) || !Array.isArray(hgPage?.imageURLs)) return hgPage;
+      // 切换到旧版接口时，已有的服务端游标无法定位旧列表中的页。
+      if (cursor) throw new Error("图片列表分页方式已变化，请刷新页面后重试。");
+    }
+
+    const hgLegacy = await this.unusedImages(true); // 旧版工作台最多返回 100 张，默认接口最多返回 20 张。
+    if (!Array.isArray(hgLegacy?.imageURLs)) throw new Error("未使用商品图列表格式异常，请重试。");
+    const hgStart = hgIsLegacyPage ? Number(cursor.slice(hgLegacyUnusedImageCursor.length)) : 0; // 首页从第一张开始。
+    const hgEnd = hgStart + HG_UNUSED_IMAGE_PAGE_SIZE; // 切片末端不包含，用于判断是否还有下一页。
+    const hgHasMore = hgEnd < hgLegacy.imageURLs.length; // 已有列表超出本页时才显示下一页。
+    return {
+      list: hgLegacy.imageURLs.slice(hgStart, hgEnd).map((imageURL) => ({ imageURL })), // 旧版没有图片编号和时间。
+      hasMore: hgHasMore,
+      nextCursor: hgHasMore ? `${hgLegacyUnusedImageCursor}${hgEnd}` : "",
+    };
   }
   /** 原图 URL 只用于定位，由服务端核验归属并清理衍生图、原图和数据库记录。 */
   static deleteImage(imageURL) {

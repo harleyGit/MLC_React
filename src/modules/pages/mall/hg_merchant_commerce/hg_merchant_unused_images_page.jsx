@@ -6,10 +6,9 @@ import HGTablePage from "../../../../components/hg_table/hg_table_page.jsx";
 import HGProductImageViewer from "../hg_commerce_product_content/hg_product_image_viewer.jsx";
 import { hgCommerceImageSource } from "../hg_commerce_product_content/hg_product_image_source.js";
 import studio from "../hg_commerce_studio.module.css";
-import HGCommerceVM from "../hg_commerce_vm.js";
+import HGCommerceVM, { HG_UNUSED_IMAGE_PAGE_SIZE } from "../hg_commerce_vm.js";
 import styles from "./hg_merchant_commerce.module.css";
 
-const hgPageSize = 20; // 服务端未绑定图片游标页的上限。
 const hgTimeFormat = new Intl.DateTimeFormat("zh-CN", {
   year: "numeric",
   month: "2-digit",
@@ -32,10 +31,11 @@ function hgRenderTime(hgValue) {
 export default class HGMerchantUnusedImagesPage extends React.Component {
   state = {
     hgRows: [], // 当前页未绑定图片，含等待重试的清理记录。
-    hgCursors: [""], // 已访问页的请求游标，首页为空字符串，末项对应当前页。
-    hgNext: "", // 服务端下一页游标，空表示末页。
+    hgImageSizes: new Map(), // 当前页未提供尺寸的图片，按原图 URL 缓存浏览器读到的像素尺寸。
+    hgCursors: [""], // 已访问页的请求位置，首页为空字符串，末项对应当前页。
+    hgNext: "", // 下一页位置，空表示末页。
     hgLoading: true, // 首次读取及翻页时锁定表格操作。
-    hgCleaning: "", // 当前清理的图片编号，空表示没有写入。
+    hgCleaning: "", // 当前清理的原图 URL，空表示没有写入。
     hgPreview: null, // 选中的原图和替代文字，关闭预览时清空。
     hgReadError: "", // 读取失败保留已显示的页和重试目标。
     hgCleanError: "", // 清理失败保留当前行，允许重新提交。
@@ -60,19 +60,23 @@ export default class HGMerchantUnusedImagesPage extends React.Component {
     this.hgRetryCursors = null;
     this.setState({ hgLoading: true, hgReadError: "" });
     try {
-      const hgPage = await HGCommerceVM.unusedImagePage(hgCursor); // 服务端有界页，不读取发布工作台的选图缓存。
+      const hgPage = await HGCommerceVM.unusedImagePage(hgCursor); // VM 统一新版游标页和旧版 URL 列表。
       if (hgSequence !== this.hgSequence) return;
       if (!Array.isArray(hgPage?.list)) throw new Error("未使用商品图列表格式异常，请重试。");
       if (!hgPage.list.length && hgCursors.length > 1) {
         return this.hgLoad(hgCursors.slice(0, -1));
       }
-      const hgNext = hgPage.nextCursor; // 只使用服务端发回的非重复游标。
-      this.setState({
+      const hgNext = hgPage.nextCursor; // 仅使用下一页的有效位置，避免重复读取当前页。
+      this.setState(({ hgImageSizes }) => ({
         hgRows: hgPage.list,
+        // 刷新时已加载的图片可能不会重新触发测量，只保留结果页仍显示的尺寸。
+        hgImageSizes: new Map(hgPage.list
+          .filter(({ imageURL }) => hgImageSizes.has(imageURL))
+          .map(({ imageURL }) => [imageURL, hgImageSizes.get(imageURL)])),
         hgCursors,
         hgNext: hgPage.hasMore && typeof hgNext === "string" && hgNext !== hgCursor ? hgNext : "",
         hgLoading: false,
-      });
+      }));
     } catch (hgError) {
       if (hgSequence !== this.hgSequence) return;
       this.hgRetryCursors = hgCursors;
@@ -95,15 +99,16 @@ export default class HGMerchantUnusedImagesPage extends React.Component {
   /** 每次只清理选中的原图。服务端完成对象和数据库删除后才显示成功。 */
   hgClean = async (hgItem) => {
     if (this.hgCleaning || this.state.hgLoading) return;
-    if (!window.confirm(`确定清理商品图 ${hgItem.id}？原图及缩略图将永久删除。`)) return;
+    const hgTarget = hgItem.id ? `商品图 ${hgItem.id}` : "这张商品图"; // 旧版只有原图 URL，确认文案允许缺少编号。
+    if (!window.confirm(`确定清理${hgTarget}？原图及缩略图将永久删除。`)) return;
     const hgSequence = this.hgSequence; // 离开页面后忽略迟到的成功或失败响应。
     this.hgCleaning = true;
-    this.setState({ hgCleaning: hgItem.id, hgCleanError: "", hgNotice: "" });
+    this.setState({ hgCleaning: hgItem.imageURL, hgCleanError: "", hgNotice: "" });
     try {
       await HGCommerceVM.deleteImage(hgItem.imageURL);
       if (hgSequence !== this.hgSequence) return;
       this.setState(({ hgRows }) => ({
-        hgRows: hgRows.filter((hgRow) => hgRow.id !== hgItem.id),
+        hgRows: hgRows.filter((hgRow) => hgRow.imageURL !== hgItem.imageURL),
         hgCleaning: "",
         hgNotice: "商品图已清理。",
       }));
@@ -118,20 +123,32 @@ export default class HGMerchantUnusedImagesPage extends React.Component {
     }
   };
 
-  /** 缩略图优先加载服务端衍生图，查看器只使用同一条记录的原图 URL。 */
+  /** 缺少服务端尺寸时，复用已经加载的原图测量，避免把衍生图的像素数记成原图尺寸。 */
+  hgMeasureOriginal(hgEvent, hgURL) {
+    const { src, currentSrc, naturalWidth: width, naturalHeight: height } = hgEvent.target; // 原图地址、实际加载地址及像素尺寸。
+    if (currentSrc !== src || !width || !height) return;
+    this.setState(({ hgImageSizes, hgRows }) => {
+      if (hgImageSizes.has(hgURL) || !hgRows.some(({ imageURL }) => imageURL === hgURL)) return null;
+      return { hgImageSizes: new Map(hgImageSizes).set(hgURL, { width, height }) };
+    });
+  }
+
+  /** 缩略图优先使用衍生资源，旧图使用原图缩放；查看器始终打开原图。 */
   renderImage(hgItem) {
     const hgSource = hgItem.deleting ? null : hgCommerceImageSource(hgItem.imageURL, {
       [hgItem.imageURL]: hgItem.imageInfo,
     }); // 删除中可能只剩部分对象，使用占位图。
-    const hgAlt = `商品图 ${hgItem.id}`; // 原图与缩略图共享的可访问名称。
+    const hgAlt = hgItem.id ? `商品图 ${hgItem.id}` : "商品图"; // 旧版响应没有编号，仍提供预览名称。
     const hgImage = <HGAdaptiveImage image={hgSource} alt={hgAlt} mode="management" sizes="72px" />;
     if (!hgSource?.url) return <div className={styles.thumbnail}>{hgImage}</div>;
+    const hgHasSize = hgSource.width > 0 && hgSource.height > 0; // 新版提供原图尺寸时直接使用服务端记录。
     return (
       <button
         type="button"
         className={styles.thumbnail}
         aria-label={`查看${hgAlt}原图`}
         disabled={this.state.hgLoading || !!this.state.hgCleaning}
+        onLoad={hgHasSize ? undefined : (hgEvent) => this.hgMeasureOriginal(hgEvent, hgItem.imageURL)}
         onClick={() => this.setState({ hgPreview: { hgSource, hgAlt } })}
       >
         {hgImage}
@@ -140,15 +157,18 @@ export default class HGMerchantUnusedImagesPage extends React.Component {
   }
 
   renderTable() {
-    const { hgRows, hgCursors, hgNext, hgLoading, hgCleaning, hgReadError } = this.state; // 当前页、翻页位置和读写状态。
+    const { hgRows, hgImageSizes, hgCursors, hgNext, hgLoading, hgCleaning, hgReadError } = this.state; // 当前页、已读取的尺寸、翻页位置和读写状态。
     const hgColumns = hgTableColumns([
       { title: "缩略图", key: "image", width: 104, render: (_, hgItem) => this.renderImage(hgItem) },
-      { title: "图片编号", dataIndex: "id", width: 124, responsive: { priority: 1 } },
+      { title: "图片编号", dataIndex: "id", width: 124, responsive: { priority: 1 }, render: (hgID) => hgID || "未记录" },
       {
         title: "尺寸（像素）",
         dataIndex: "imageInfo",
         width: 148,
-        render: (hgInfo) => hgInfo?.width && hgInfo?.height ? `${hgInfo.width} × ${hgInfo.height}` : "—",
+        render: (hgInfo, hgItem) => {
+          const hgSize = hgInfo?.width > 0 && hgInfo?.height > 0 ? hgInfo : hgImageSizes.get(hgItem.imageURL); // 缺失时使用已加载原图的像素尺寸。
+          return hgSize ? `${hgSize.width} × ${hgSize.height}` : "—";
+        },
       },
       { title: "登记时间", dataIndex: "createdAt", width: 190, render: hgRenderTime },
       { title: "更新时间", dataIndex: "updatedAt", width: 190, render: hgRenderTime },
@@ -164,7 +184,7 @@ export default class HGMerchantUnusedImagesPage extends React.Component {
             disabled={hgLoading || !!hgCleaning}
             onClick={() => this.hgClean(hgItem)}
           >
-            {hgCleaning === hgItem.id ? "清理中…" : hgItem.deleting ? "重试清理" : "清理"}
+            {hgCleaning === hgItem.imageURL ? "清理中…" : hgItem.deleting ? "重试清理" : "清理"}
           </button>
         ),
       },
@@ -174,7 +194,7 @@ export default class HGMerchantUnusedImagesPage extends React.Component {
         {...hgTableProps({
           columns: hgColumns,
           dataSource: hgRows,
-          rowKey: "id",
+          rowKey: "imageURL", // 原图 URL 在新旧接口中都能唯一定位记录。
           fillHeight: false,
           mobileMode: "card",
           loading: hgLoading || !!hgCleaning,
@@ -182,7 +202,7 @@ export default class HGMerchantUnusedImagesPage extends React.Component {
           pagination: {
             mode: "cursor",
             current: hgCursors.length,
-            pageSize: hgPageSize,
+            pageSize: HG_UNUSED_IMAGE_PAGE_SIZE,
             hasPreviousPage: hgCursors.length > 1,
             hasNextPage: Boolean(hgNext),
           },
