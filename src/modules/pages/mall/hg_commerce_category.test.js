@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import React from "react";
+import { hgTableColumns, hgTableProps } from "../../../components/hg_table/hg_table_contract.js";
 import * as hgImageSelection from "../../../utils/hg_image_picker/hg_image_selection.js";
 import { hgEvaluateAccess } from "../../iam/hg_access_evaluator.js";
 import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
@@ -62,8 +63,10 @@ function hgPage(hgSourceName, hgCommerce, hgLegacy = {}) {
         return { Link: HGTestLink, __esModule: true };
       if (hgDependency.endsWith("hg_route_path.jsx"))
         return { ROUTE_PATH, __esModule: true };
-      if (hgDependency.endsWith("hg_table_page"))
+      if (hgDependency.endsWith("hg_table_page") || hgDependency.endsWith("hg_table_page.jsx"))
         return { default: HGTestTable, __esModule: true };
+      if (hgDependency.endsWith("hg_table_contract.js"))
+        return { hgTableColumns, hgTableProps };
       if (hgDependency.endsWith("hg_icon_page"))
         return { default: HGTestIcon, __esModule: true };
       if (hgDependency.endsWith("hg_commerce_vm.js"))
@@ -805,15 +808,12 @@ test("删除类目页展示目标信息并确认提交到预留接口", async ()
 });
 
 test("商家人民币页管理区不再包含添加普通类目表单", () => {
-  const hgInstance = hgPage("hg_merchant_commerce_page.jsx", {
-    categories: async () => [],
-    mine: async () => ({ list: [] }),
-    unusedImages: async () => ({ imageURLs: [] }),
-  });
+  const hgInstance = hgPage("hg_merchant_commerce/hg_merchant_commerce_page.jsx", {});
   assert.ok(!("hgCategoryName" in hgInstance.state), "类目表单 state 应已移除");
-  hgInstance.setState({ hgCanReview: true });
-  const hgAdminTree = hgInstance.renderAdmin();
+  const hgReviewPage = hgPage("hg_merchant_review/hg_merchant_review_page.jsx", {});
+  const hgAdminTree = hgReviewPage.render(); // 平台审核区现由独立页面渲染。
+  assert.ok(hgFindElement(hgAdminTree, HGTestTable), "审核页应渲染待审商品表格");
   const hgText = hgCollectText(hgAdminTree).join("");
-  assert.ok(!hgText.includes("添加普通类目"), "renderAdmin 不应再渲染类目表单");
+  assert.ok(!hgText.includes("添加普通类目"), "审核页不应渲染类目表单");
   assert.ok(!hgText.includes("新普通类目名称"));
 });

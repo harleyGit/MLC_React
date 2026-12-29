@@ -5,6 +5,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import React from "react";
 import { hgProductPresentation } from "../../../components/hg_product/hg_product_cell_contract.js";
+import { hgTableColumns, hgTableProps } from "../../../components/hg_table/hg_table_contract.js";
 import { hgYuanToCent } from "./hg_commerce_amount.js";
 import { hgProductImage } from "./hg_product_cell_data.js";
 
@@ -12,17 +13,18 @@ import { hgProductImage } from "./hg_product_cell_data.js";
 function hgPage(
   hgCommerce,
   hgLegacy = {},
-  hgCrypto = { randomUUID: () => "req-stable" }
+  hgCrypto = { randomUUID: () => "req-stable" },
+  hgSourceName = "hg_merchant_commerce/hg_merchant_commerce_page.jsx"
 ) {
   const hgModule = { exports: {} }; // SWC 转换后的模块导出。
   const hgSource = readFileSync(
-    new URL("./hg_merchant_commerce_page.jsx", import.meta.url),
+    new URL(`./${hgSourceName}`, import.meta.url),
     "utf8"
-  ); // 被测商家页面源码。
+  ); // 被测发布或审核页面源码。
   const hgCode = transformSync(
     hgSource.replaceAll("import.meta.env.MODE", JSON.stringify("debug")),
     {
-      filename: "hg_merchant_commerce_page.jsx",
+      filename: hgSourceName,
       jsc: { parser: { syntax: "ecmascript", jsx: true }, target: "es2022" },
       module: { type: "commonjs" },
     }
@@ -41,6 +43,10 @@ function hgPage(
         return { default: hgCommerce, __esModule: true };
       if (hgDependency.endsWith("hg_mall_vm.js"))
         return { default: hgLegacy, __esModule: true };
+      if (hgDependency.endsWith("hg_merchant_review_vm.js"))
+        return { default: { hgPending: hgCommerce.pending }, __esModule: true };
+      if (hgDependency.endsWith("hg_table_contract.js"))
+        return { hgTableColumns, hgTableProps };
       if (hgDependency.endsWith("hg_commerce_amount.js"))
         return {
           hgYuanToCent,
@@ -146,24 +152,16 @@ test("无可选类目时保存按钮可操作但不能绕过类目必填校验",
 
 test("已驳回商品不可直接重审，审核前必须先展开完整待审版本", async () => {
   let hgDecisions = 0; // 未展开详情时审核请求次数，须保持零。
-  const hgInstance = hgPage({
-    review: async () => {
-      hgDecisions += 1;
-    },
-  });
-  hgInstance.state.hgPending = [
-    {
-      productId: "CPRD_1",
-      title: "商品",
-      version: 2,
-      imageURLs: [],
-      auditStatus: "PENDING",
-    },
-  ];
-  hgInstance.state.hgCanReview = true;
-  await hgInstance.hgReview(hgInstance.state.hgPending[0], true);
+  const hgDetailPage = hgPage(
+    { review: async () => { hgDecisions += 1; } },
+    {},
+    undefined,
+    "hg_merchant_review/hg_merchant_review_detail_page.jsx"
+  );
+  await hgDetailPage.hgReview(true);
   assert.equal(hgDecisions, 0);
-  assert.match(hgInstance.state.hgError, /完整审核资料/);
+  assert.match(hgDetailPage.state.hgError, /完整审核资料/);
+  const hgInstance = hgPage({}); // 驳回商品的编辑权限归本店商品页。
   const hgRejected = {
     productId: "CPRD_2",
     auditStatus: "REJECTED",
@@ -204,7 +202,10 @@ test("后端返回空列表(null)时整页渲染不崩溃", async () => {
   await hgInstance.hgLoad();
   assert.equal(hgInstance.state.hgCategories.length, 0);
   assert.equal(hgInstance.state.hgProducts.length, 0);
-  assert.equal(hgInstance.state.hgPending.length, 0);
+  const hgQueue = hgPage(hgCommerce, {}, undefined, "hg_merchant_review/hg_merchant_review_page.jsx");
+  await hgQueue.hgLoad();
+  assert.equal(hgQueue.state.hgRows.length, 0);
+  assert.doesNotThrow(() => hgQueue.render());
   assert.doesNotThrow(() => {
     hgInstance.render();
   }); // 商家视图含草稿表单与图片网格。

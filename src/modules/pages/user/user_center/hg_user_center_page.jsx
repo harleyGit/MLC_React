@@ -13,7 +13,9 @@ import HGImContactsPage from "../../im_contacts/hg_im_contacts_page";
 import HGMallPaidOrdersPage from "../../mall/hg_mall_paid_orders_page";
 import HGMallPendingOrdersPage from "../../mall/hg_mall_pending_orders/hg_mall_pending_orders_page";
 import HGMerchantCoinPublishPage from "../../mall/hg_merchant_coin_publish_page";
-import HGMerchantCommercePage from "../../mall/hg_merchant_commerce_page";
+import HGMerchantCommercePage from "../../mall/hg_merchant_commerce/hg_merchant_commerce_page.jsx";
+import HGMerchantReviewPage from "../../mall/hg_merchant_review/hg_merchant_review_page.jsx";
+import HGMerchantReviewDetailPage from "../../mall/hg_merchant_review/hg_merchant_review_detail_page.jsx";
 import HGMerchantMembershipPlansPage from "../../mall/hg_merchant_membership_plans_page";
 import HGMerchantOrdersPage from "../../mall/hg_merchant_orders_page";
 import HGMerchantProductEditPage from "../../mall/hg_merchant_product_edit_page";
@@ -30,14 +32,28 @@ import HGUserCenterVM, {
   USER_CENTER_MENU_KEYS,
 } from "./hg_user_center_vm";
 
+// 审核详情的返回入口和提交后的跳转共用同一个队列地址。
+const hgReviewListURL = hgBuildSubMenuUrl(
+  ROUTE_PATH.USER_CENTER,
+  USER_CENTER_MENU_KEYS.MERCHANT_REVIEW
+);
+
 // 不显示在侧栏的商家子页沿用对应列表的高亮，并补齐面包屑。
 const hgHiddenMerchantPages = new Map([
   [
     USER_CENTER_MENU_KEYS.MERCHANT_PUBLISH,
     {
       parentKey: USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE,
-      parentLabel: "人民币商品与审核",
-      label: "发布商品",
+      parentLabel: "发布商品",
+      label: "新增或编辑商品",
+    },
+  ],
+  [
+    USER_CENTER_MENU_KEYS.MERCHANT_REVIEW_DETAIL,
+    {
+      parentKey: USER_CENTER_MENU_KEYS.MERCHANT_REVIEW,
+      parentLabel: "审核商品",
+      label: "完整待审资料",
     },
   ],
   [
@@ -107,6 +123,21 @@ class HGUserCenterPage extends Component {
     );
   };
 
+  /** 待审列表保留商品编号和版本，详情页重新读取资料并核对版本。 */
+  hgReviewDetailURL = ({ productId, version }) =>
+    hgBuildSubMenuUrl(
+      ROUTE_PATH.USER_CENTER,
+      USER_CENTER_MENU_KEYS.MERCHANT_REVIEW_DETAIL,
+      { productId, version }
+    );
+
+  /** 处理完待审商品后返回队列，替换已失效的详情历史项。 */
+  hgReturnToReview = (hgNotice) =>
+    this.props.navigate(hgReviewListURL, {
+      replace: true,
+      state: { hgReviewNotice: hgNotice },
+    });
+
   /**
    * 根据当前菜单 key 渲染右侧内容区。
    * @returns {React.ReactNode} 右侧内容节点。
@@ -169,6 +200,28 @@ class HGUserCenterPage extends Component {
       ); // 商家工作台和侧栏进入同一个权益子页。
       return (
         <HGMerchantCommercePage hgMembershipPlansURL={hgMembershipPlansURL} />
+      );
+    }
+    if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_REVIEW) {
+      return (
+        <HGMerchantReviewPage
+          hgDetailURL={this.hgReviewDetailURL}
+          hgNotice={this.props.location?.state?.hgReviewNotice}
+        />
+      );
+    }
+    if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_REVIEW_DETAIL) {
+      const hgParams = new URLSearchParams(this.props.location?.search); // 详情可直接打开或刷新。
+      const hgProductId = hgParams.get("productId")?.trim() || ""; // 缺少编号时由详情页提示返回。
+      const hgVersion = hgParams.get("version") || ""; // 列表中的乐观锁版本，按原始字符串比对。
+      return (
+        <HGMerchantReviewDetailPage
+          key={`${hgProductId}:${hgVersion}`}
+          hgProductId={hgProductId}
+          hgVersion={hgVersion}
+          hgListURL={hgReviewListURL}
+          hgOnReviewed={this.hgReturnToReview}
+        />
       );
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_MEMBERSHIP_PLANS) {

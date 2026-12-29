@@ -892,26 +892,6 @@
   border-radius: 12px;
   background: var(--color-bg-surface, #fff);
 }
-.commerceDescription {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.commerceSku {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--color-border, #d6e7f9);
-  border-radius: 12px;
-  background: var(--color-bg-subtle, #f6faff);
-}
-.commerceSku label {
-  display: grid;
-  gap: 5px;
-  color: var(--color-text-secondary, #61758e);
-  font-size: 13px;
-}
-.commerceSku input,
 .commerceFieldset input,
 .commerceFieldset select,
 .commerceFieldset textarea,
@@ -925,7 +905,6 @@
   background: var(--color-bg-surface, #fff);
   font: inherit;
 }
-.commerceSku input:focus-visible,
 .commerceFieldset input:focus-visible,
 .commerceFieldset select:focus-visible,
 .commerceFieldset textarea:focus-visible,
@@ -941,9 +920,6 @@
   border-radius: 8px;
 }
 @media (max-width: 760px) {
-  .commerceSku {
-    grid-template-columns: 1fr;
-  }
   .toolbar > input {
     width: 100%;
   }

@@ -1,8 +1,8 @@
 import React from "react";
-import HGModalPage from "../../../components/hg_modal/hg_modal_page.jsx";
-import HGCommerceVM from "./hg_commerce_vm.js";
-import { hgYuanToCent } from "./hg_commerce_amount.js";
-import styles from "./hg_commerce_studio.module.css";
+import HGModalPage from "../../../../components/hg_modal/hg_modal_page.jsx";
+import HGCommerceVM from "../hg_commerce_vm.js";
+import { hgYuanToCent } from "../hg_commerce_amount.js";
+import styles from "../hg_commerce_studio.module.css";
 
 const hgOfferFields = [["price", "单买价（元）"], ["group", "拼单价（元）"], ["stock", "可售库存（件）"]]; // 单行和批量编辑共用的有界输入。
 const hgEmptyBatch = { price: "", group: "", stock: "" }; // 空的批量值不覆盖行输入。

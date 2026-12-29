@@ -1,24 +1,20 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import HGCollectionView from "../../../components/hg_collection_view/hg_collection_view.jsx";
-import { HG_COLLECTION_LAYOUT } from "../../../components/hg_collection_view/hg_collection_view_contract.js";
-import { ROUTE_PATH } from "../../../components/hg_navigation/hg_route_path.jsx";
-import HGProductCell from "../../../components/hg_product/hg_product_cell.jsx";
-import { hgProductPresentation } from "../../../components/hg_product/hg_product_cell_contract.js";
-import { normalizeVideoCoverUrl } from "../bilibili/hg_bili_media_url.js";
-import { hgCentToYuan, hgYuanToCent } from "./hg_commerce_amount.js";
+import HGCollectionView from "../../../../components/hg_collection_view/hg_collection_view.jsx";
+import { HG_COLLECTION_LAYOUT } from "../../../../components/hg_collection_view/hg_collection_view_contract.js";
+import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
+import HGProductCell from "../../../../components/hg_product/hg_product_cell.jsx";
+import { hgProductPresentation } from "../../../../components/hg_product/hg_product_cell_contract.js";
+import { normalizeVideoCoverUrl } from "../../bilibili/hg_bili_media_url.js";
+import { hgCentToYuan, hgYuanToCent } from "../hg_commerce_amount.js";
+import HGCommerceVM from "../hg_commerce_vm.js";
+import { HGMaxMallBackPages } from "../hg_mall_cursor.js";
+import { hgSecureRequestId } from "../hg_mall_security.js";
+import HGMallVM from "../hg_mall_vm.js";
+import styles from "../hg_merchant_center.module.css";
+import { hgProductImage } from "../hg_product_cell_data.js";
 import HGCommerceOfferEditor from "./hg_commerce_offer_editor.jsx";
-import HGProductDetailContent from "./hg_commerce_product_content/hg_product_detail_content.jsx";
-import {
-  HGProductDetailFrame,
-  HGProductOverview,
-} from "./hg_commerce_product_content/hg_product_detail_layout.jsx";
-import HGCommerceVM from "./hg_commerce_vm.js";
-import { HGMaxMallBackPages } from "./hg_mall_cursor.js";
-import { hgSecureRequestId } from "./hg_mall_security.js";
-import HGMallVM from "./hg_mall_vm.js";
-import styles from "./hg_merchant_center.module.css";
-import { hgProductImage } from "./hg_product_cell_data.js";
+import publish from "./hg_merchant_commerce.module.css";
 
 // 空白表单；所属类目必须由服务端返回，不能本地预置可销售白名单。
 const hgEmptyDraft = () => ({
@@ -70,13 +66,6 @@ export default class HGMerchantCommercePage extends React.Component {
     hgUploaded: [], // 本次已上传成功的 URL，失败重试跳过同一批次的已上传项。
     hgUnused: [], // 本人未绑定商品的图片，最多20张。
     hgPendingCreate: null, // 网络结果未知时冻结首次创建正文和幂等键，只允许原样重试。
-    hgCanReview: false, // 现有商城审核权限接口结果；无权限不请求审核数据。
-    hgPending: [], // 管理员当前待审页，非审核员始终为空。
-    hgPendingNext: "", // 管理员审核队列下一页游标。
-    hgReviewDetail: null, // 当前选中的待审版本全量资料；null 表示尚未打开详情。
-    hgReason: "", // 拒绝商品时的必要纯文本原因；空字符串不可用于驳回。
-    hgBanProduct: "", // 平台封禁时精确填写商品编号；无默认目标。
-    hgBanReason: "", // 平台封禁原因，仅用于审计。
     hgLoading: true, // 首次加载请求期间展示等待反馈。
     hgBusy: false, // 写操作同步门闩对应的视图禁用状态。
     hgError: "", // 最近一次失败提示，空表示没有错误。
@@ -105,20 +94,13 @@ export default class HGMerchantCommercePage extends React.Component {
   hgRelease = () =>
     this.state.hgPreviews.forEach((hgURL) => URL.revokeObjectURL(hgURL));
 
-  /** 本店可经营类目与审核权分别来自服务端；审核员不必同时是商家。 */
+  /** 仅获批商家可读取本店商品、经营类目和未绑定图片。 */
   hgLoad = async () => {
     try {
-      const [hgMerchant, hgAccess] = await Promise.all([
-        HGMallVM.merchant(),
-        HGMallVM.reviewAccess(),
-      ]);
+      const hgMerchant = await HGMallVM.merchant(); // 本人商家快照，空值表示尚未入驻。
       if (!this.hgMounted) return;
-      const hgCanReview = Boolean(hgAccess?.canReview); // 仅控制界面展示，所有请求仍由服务端授权。
-      this.setState({ hgMerchant, hgCanReview });
-      const hgTasks = [];
-      if (hgMerchant?.status === 1) hgTasks.push(this.hgReloadMerchant());
-      if (hgCanReview) hgTasks.push(this.hgLoadPending());
-      await Promise.all(hgTasks);
+      this.setState({ hgMerchant });
+      if (hgMerchant?.status === 1) await this.hgReloadMerchant();
     } catch (hgError) {
       if (this.hgMounted)
         this.setState({ hgError: hgError?.message || "人民币商品加载失败" });
@@ -236,19 +218,6 @@ export default class HGMerchantCommercePage extends React.Component {
       return this.hgLoadMine(this.hgMineRetry, true);
   };
 
-  hgLoadPending = async (hgCursor = "") => {
-    try {
-      const hgPage = await HGCommerceVM.pending(hgCursor);
-      if (this.hgMounted)
-        this.setState({
-          hgPending: hgPage?.list || [],
-          hgPendingNext: hgPage?.hasMore ? hgPage.nextCursor : "",
-          hgReviewDetail: null,
-        });
-    } catch (hgError) {
-      if (this.hgMounted) this.setState({ hgError: hgError.message });
-    }
-  };
 
   /** 写操作失败仍保留本地草稿和已上传媒体供安全重试。 */
   hgWrite = async (hgAction, hgSuccess) => {
@@ -512,23 +481,6 @@ export default class HGMerchantCommercePage extends React.Component {
     this.hgTransition(hgItem, "archive");
   };
 
-  hgReview = (hgItem, hgApprove) =>
-    this.hgWrite(async () => {
-      if (
-        this.state.hgReviewDetail?.productId !== hgItem.productId ||
-        this.state.hgReviewDetail.version !== hgItem.version
-      )
-        throw new Error("请先打开当前版本的完整审核资料");
-      await HGCommerceVM.review(
-        hgItem.productId,
-        hgApprove,
-        hgApprove ? "" : this.state.hgReason.trim(),
-        hgItem.version
-      );
-      await this.hgLoadPending();
-      if (this.hgMounted) this.setState({ hgReason: "" });
-    }, "审核结果已保存");
-
   hgDeleteImage = (hgURL) =>
     this.hgWrite(async () => {
       await HGCommerceVM.deleteImage(hgURL);
@@ -537,55 +489,6 @@ export default class HGMerchantCommercePage extends React.Component {
           hgUnused: hgState.hgUnused.filter((hgItem) => hgItem !== hgURL),
         }));
     }, "未绑定图片已清理");
-
-  /** 平台永久封禁要求明确核对编号与理由；不破坏现有订单。 */
-  hgBan = (hgEvent) => {
-    hgEvent.preventDefault();
-    const hgProductId = this.state.hgBanProduct.trim();
-    const hgReason = this.state.hgBanReason.trim();
-    if (
-      !hgProductId ||
-      !hgReason ||
-      !window.confirm(`确认封禁 ${hgProductId}？封禁后不能产生新订单。`)
-    )
-      return;
-    return this.hgWrite(async () => {
-      await HGCommerceVM.ban(hgProductId, hgReason);
-      if (this.hgMounted) {
-        this.setState({ hgBanProduct: "", hgBanReason: "" });
-        await this.hgLoadPending();
-      }
-    }, "商品已封禁，历史订单仍保留");
-  };
-
-  /** 审核员先读取待审版本完整资料，审批期间不展示过期详情。 */
-  hgOpenReview = (hgItem) =>
-    this.hgWrite(async () => {
-      const hgDetail = await HGCommerceVM.pendingDetail(hgItem.productId); // 待审版本，非公开版本。
-      if (hgDetail.version !== hgItem.version)
-        throw new Error("待审版本已更新，请刷新列表后再审核");
-      if (this.hgMounted)
-        this.setState({ hgReviewDetail: hgDetail, hgReason: "" });
-    }, "请核对完整资料后作出审核决定");
-
-  /** 审核员核对同一待审快照的实际名称和标准归类。 */
-  renderReviewSpecValues(hgValues) {
-    if (!hgValues?.length) return null;
-    return (
-      <section aria-label="待审自定义属性值">
-        <h4>待审自定义属性值</h4>
-        <ul>
-          {hgValues.map(
-            ({ attributeId, attributeName, valueId, label, standardLabel }) => (
-              <li key={`${attributeId}:${valueId}`}>
-                {attributeName}：{label} · 标准归类：{standardLabel || "未映射"}
-              </li>
-            )
-          )}
-        </ul>
-      </section>
-    );
-  }
 
   /** 版本、状态机及价格库存弹窗保留在人民币商家页；通用 Cell 只提供操作区。 */
   renderCardActions(hgItem, hgFrozen, hgBusy) {
@@ -918,7 +821,7 @@ export default class HGMerchantCommercePage extends React.Component {
         <h3 className={styles.subTitle}>销售规格（最多200款）</h3>
         {hgDraft.skus.map((hgSKU, hgIndex) => (
           <div
-            className={styles.commerceSku}
+            className={publish.commerceSku}
             key={`${hgEditing || "new"}-${hgIndex}`}
           >
             <label>
@@ -1068,170 +971,6 @@ export default class HGMerchantCommercePage extends React.Component {
       },
     }));
 
-  /** 平台审核区只保留待审队列；普通类目维护已独立为「普通类目管理」子菜单页面。 */
-  renderAdmin() {
-    if (!this.state.hgCanReview) return null;
-    return (
-      <section className={styles.sectionCard}>
-        <div className={styles.sectionHead}>
-          <h3>平台审核 · 人民币商品</h3>
-        </div>
-        <div className={styles.sectionBody}>
-          <details className={styles.pendingPanel}>
-            <summary>封禁商品（保留历史订单）</summary>
-            <form className={styles.commerceFieldset} onSubmit={this.hgBan}>
-              <label>
-                商品编号
-                <input
-                  required
-                  maxLength={64}
-                  value={this.state.hgBanProduct}
-                  onChange={(hgEvent) =>
-                    this.setState({ hgBanProduct: hgEvent.target.value })
-                  }
-                />
-              </label>
-              <label>
-                封禁原因
-                <input
-                  required
-                  maxLength={256}
-                  value={this.state.hgBanReason}
-                  onChange={(hgEvent) =>
-                    this.setState({ hgBanReason: hgEvent.target.value })
-                  }
-                />
-              </label>
-              <button
-                type="submit"
-                className={styles.btnDanger}
-                disabled={this.state.hgBusy}
-              >
-                封禁商品
-              </button>
-            </form>
-          </details>
-          {this.state.hgPending.length ? (
-            this.state.hgPending.map((hgItem) => (
-              <div key={hgItem.productId} className={styles.pendingPanel}>
-                <strong>
-                  {hgItem.title} · {hgItem.productId} ·{" "}
-                  {hgCentToYuan(hgItem.minPriceCent)}
-                </strong>
-                <button
-                  type="button"
-                  className={styles.btnGhost}
-                  disabled={this.state.hgBusy}
-                  onClick={() => this.hgOpenReview(hgItem)}
-                >
-                  查看完整待审资料
-                </button>
-                {this.state.hgReviewDetail?.productId === hgItem.productId &&
-                  this.state.hgReviewDetail.version === hgItem.version && (
-                    <div className={styles.commerceReviewDetail}>
-                      <p>
-                        商家：{hgItem.merchantId} · 类目：
-                        {this.state.hgReviewDetail.categoryId}
-                      </p>
-                      <HGProductDetailFrame>
-                        <HGProductOverview
-                          hgProduct={this.state.hgReviewDetail}
-                        >
-                          <h4>{this.state.hgReviewDetail.title}</h4>
-                          <p>{this.state.hgReviewDetail.subtitle}</p>
-                          {!!this.state.hgReviewDetail.presentation
-                            ?.videoSubmissionId && (
-                            <Link
-                              to={ROUTE_PATH.BILI_VIDEO_CONTENT.replace(
-                                ":contentKey",
-                                encodeURIComponent(
-                                  this.state.hgReviewDetail.presentation
-                                    .videoSubmissionId
-                                )
-                              )}
-                            >
-                              查看待审商品关联视频
-                            </Link>
-                          )}
-                        </HGProductOverview>
-                        <HGProductDetailContent
-                          hgProduct={this.state.hgReviewDetail}
-                        />
-                      </HGProductDetailFrame>
-                      {this.state.hgReviewDetail.attributeDisplay?.map(
-                        (hgAttr) => (
-                          <p key={hgAttr.name}>
-                            {hgAttr.name}：{hgAttr.values.join("、")}
-                            {hgAttr.unit ? ` ${hgAttr.unit}` : ""}
-                          </p>
-                        )
-                      )}
-                      {this.renderReviewSpecValues(
-                        this.state.hgReviewDetail.reviewSpecValues
-                      )}
-                      <ul>
-                        {(this.state.hgReviewDetail.skus || []).map((hgSKU) => (
-                          <li key={hgSKU.skuId}>
-                            {hgSKU.skuCode} ·{" "}
-                            {Object.entries(hgSKU.specs || {})
-                              .map(([hgKey, hgValue]) => `${hgKey}：${hgValue}`)
-                              .join("、") || "默认规格"}{" "}
-                            · {hgCentToYuan(hgSKU.priceCent)} · 库存建议{" "}
-                            {hgSKU.initialStock} 件
-                          </li>
-                        ))}
-                      </ul>
-                      <label>
-                        驳回原因
-                        <input
-                          maxLength={256}
-                          value={this.state.hgReason}
-                          onChange={(hgEvent) =>
-                            this.setState({ hgReason: hgEvent.target.value })
-                          }
-                        />
-                      </label>
-                      <div className={styles.actions}>
-                        <button
-                          type="button"
-                          className={styles.btn}
-                          disabled={this.state.hgBusy}
-                          onClick={() => this.hgReview(hgItem, true)}
-                        >
-                          审核通过
-                        </button>
-                        <button
-                          type="button"
-                          className={styles.btnDanger}
-                          disabled={
-                            this.state.hgBusy || !this.state.hgReason.trim()
-                          }
-                          onClick={() => this.hgReview(hgItem, false)}
-                        >
-                          驳回
-                        </button>
-                      </div>
-                    </div>
-                  )}
-              </div>
-            ))
-          ) : (
-            <p className={styles.empty}>当前暂无待审商品</p>
-          )}
-          {this.state.hgPendingNext && (
-            <button
-              type="button"
-              className={styles.btnGhost}
-              onClick={() => this.hgLoadPending(this.state.hgPendingNext)}
-            >
-              下一页待审商品
-            </button>
-          )}
-        </div>
-      </section>
-    );
-  }
-
   render() {
     const {
       hgMerchant,
@@ -1374,11 +1113,10 @@ export default class HGMerchantCommercePage extends React.Component {
             </>
           ) : (
             <div className={styles.empty}>
-              完成商家入驻审批后可发布人民币商品；管理员可在下方审核。
+              完成商家入驻审批后可发布人民币商品。
             </div>
           )}
         </section>
-        {this.renderAdmin()}
       </main>
     );
   }

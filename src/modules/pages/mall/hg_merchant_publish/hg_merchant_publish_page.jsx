@@ -13,7 +13,7 @@ import {
 import { normalizeVideoCoverUrl } from "../../bilibili/hg_bili_media_url.js";
 import { hgCentToYuan } from "../hg_commerce_amount.js";
 import HGCommerceAttributeField from "../hg_commerce_attribute_field.jsx";
-import HGCommerceOfferEditor from "../hg_commerce_offer_editor.jsx";
+import HGCommerceOfferEditor from "../hg_merchant_commerce/hg_commerce_offer_editor.jsx";
 import { hgCommerceImageSource } from "../hg_commerce_product_content/hg_product_image_source.js";
 import {
   hgActivePublishAttributes,
@@ -2588,7 +2588,7 @@ export default class HGMerchantPublishPage extends React.Component {
             {hgPlanError ||
               (hgPlans.length
                 ? "每款会员 SKU 必须选择一个明确的权益版本。"
-                : "请先在「人民币商品与审核」创建会员权益方案，再刷新本页。")}
+                : "请先在「会员权益方案」中创建方案，再刷新本页。")}
           </p>
         )}
         {hgMember && (

@@ -1,0 +1,27 @@
+/* 草稿规格随内容宽度换行，窄屏保留单列输入。 */
+.commerceSku {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--hg-color-border);
+  border-radius: 12px;
+  background: var(--color-bg-subtle);
+}
+
+.commerceSku label {
+  display: grid;
+  gap: 5px;
+  color: var(--hg-color-text-secondary);
+  font-size: 13px;
+}
+
+@media (max-width: 767.98px) {
+  .commerceSku {
+    grid-template-columns: 1fr;
+  }
+
+  .commerceSku input {
+    font-size: 16px;
+  }
+}
