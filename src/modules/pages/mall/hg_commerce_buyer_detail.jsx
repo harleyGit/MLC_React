@@ -213,7 +213,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
     const hgDebugPath = hgWithSkuId(
       `${ROUTE_PATH.COMMERCE_DEBUG_TRADE}?productId=${encodeURIComponent(
         hgProduct.productId
-      )}`,
+      )}&productType=${encodeURIComponent(hgProduct.productType)}`,
       hgSKU
     );
     const hgCheckoutPath = hgWithSkuId(

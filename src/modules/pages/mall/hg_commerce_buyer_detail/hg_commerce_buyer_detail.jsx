@@ -362,7 +362,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
           {hgCanBuy && import.meta.env.MODE === "debug" && !hgCompact && (
             <Link
               className={styles.secondary}
-              to={`${ROUTE_PATH.COMMERCE_DEBUG_TRADE}?${hgParams}`}
+              to={`${ROUTE_PATH.COMMERCE_DEBUG_TRADE}?${hgParams}&productType=${encodeURIComponent(hgProduct.productType)}`}
             >
               前往下单
             </Link>

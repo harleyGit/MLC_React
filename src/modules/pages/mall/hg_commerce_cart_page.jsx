@@ -92,6 +92,8 @@ export default class HGCommerceCartPage extends React.Component {
       productId: item.productId,
       quantity: String(item.quantity),
     });
+    // debug 工作台根据商品类型决定是否需要收货地址。
+    if (debug && item.productType) query.set("productType", item.productType);
     return {
       href: hgWithSkuId(`${path}?${query}`, item),
       title: debug ? "结算" : "正式结算",

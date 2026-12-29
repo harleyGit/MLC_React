@@ -9,17 +9,15 @@ import styles from "./hg_merchant_center.module.css";
 /** 仅在 Vite debug 模式展示隔离 SIMULATED 操作；后端仍独立校验环境、JWT、IAM 与订单归属。 */
 export default class HGCommerceDebugTradePage extends React.Component {
   state = {
-    hgProduct: null, // 查询到的线上商品详情；null 表示无商品或尚未加载。
-    hgSKU: "", // 待试算的线上 SKU ID；空时不可下单。
-    hgQuantity: "1", // 买家输入的件数文本，提交时限制为1-10。
-    hgAddresses: [], // 本人最多20条地址；空表示未登记或尚未读取。
-    hgAddress: "", // 本人选定地址业务 ID；空时不能提交。
+    hgProduct: null, // 下单参数由入口传入，包含商品 ID 和商品类型；null 表示未选择商品。
+    hgSKU: "", // 入口传入的 SKU ID，缺失时由买家补填。
+    hgQuantity: "1", // 实物购买件数为 1–10，会员卡固定一份。
+    hgAddress: "", // 实物报价所需的本人收货地址业务 ID，由买家填写。
     hgQuote: null, // 服务端报价；null 表示尚未确认或输入已变化。
     hgApplyMembership: false, // 实物购物默认不使用会员优惠。
     hgQuoteCoins: "", // 只读 M 币试算数量；空表示不试算，不传给建单。
     hgMemberships: [], // 已验签支付开通的本人权益，按需读取。
     hgOrders: [], // 本人最多20笔订单；默认空。
-    hgSellerOrders: [], // 本店最多20笔已付订单；仅手动查询，空不表示无商家权限。
     hgMerchantProduct: "", // 盘点所需本店商品 ID，默认空。
     hgMerchantSKU: "", // 盘点所需 SKU 编码，默认空。
     hgStock: null, // 本店权威库存与版本；null 表示尚未按 SKU 查询。
@@ -27,8 +25,6 @@ export default class HGCommerceDebugTradePage extends React.Component {
     hgReason: "", // 人工盘点依据，空时不可提交。
     hgOrderID: "", // 管理员按单收款/对账的订单 ID，默认空。
     hgReconciliation: null, // 单订单只读对账结果；null 表示尚未查询。
-    hgCarrier: "", // 商家人工承运商文本，空时禁止发货。
-    hgTracking: "", // 商家人工运单号，空时禁止发货。
     hgBusy: false, // 当前写请求门闩；true 时禁止重复提交。
     hgError: "", // 当前操作错误文案，空表示无错误。
     hgNotice: "", // 当前成功反馈，空表示无成功提示。
@@ -40,54 +36,27 @@ export default class HGCommerceDebugTradePage extends React.Component {
   componentDidMount() {
     this.hgMounted = true;
     if (import.meta.env.MODE !== "debug") return;
-    this.hgLoadBuyer();
+    const hgQuery = new URLSearchParams(this.props.location?.search || ""); // 商品详情或购物车传入的下单参数，价格由服务端报价。
+    const productId = hgQuery.get("productId")?.trim(); // 直接打开工作台时只展示订单及其他操作。
+    if (productId) {
+      const productType = hgQuery.get("productType"); // 会员卡无需收货地址，旧链接默认按实物处理。
+      const hgQuantity = hgQuery.get("quantity"); // 仅接受 1–10 件的实物购买数量。
+      this.setState({
+        hgProduct: { productId, productType },
+        hgSKU: hgQuery.get("skuId")?.trim() || "",
+        hgQuantity:
+          productType !== "MEMBERSHIP_CARD" && /^(?:[1-9]|10)$/.test(hgQuantity)
+            ? hgQuantity
+            : "1",
+      });
+    }
+    this.hgWrite(this.hgRefreshOrders, "");
   }
   componentWillUnmount() {
     this.hgMounted = false;
   }
 
-  /** 只自动读取本人资料；商家/管理员权限数据均由对应按钮明确请求。 */
-  hgLoadBuyer = async () => {
-    try {
-      const hgQuery = new URLSearchParams(this.props.location?.search || ""); // 路由携带商品与消费者已选择的 SKU。
-      const hgProductID = hgQuery.get("productId");
-      const hgSelectedSKU = hgQuery.get("skuId");
-      const hgQuantity = hgQuery.get("quantity"); // 从购物车回填的有界购买数量。
-      const [hgAddresses, hgPage, hgProduct] = await Promise.all([
-        HGCommerceVM.addresses(),
-        HGCommerceVM.orders(),
-        hgProductID ? HGCommerceVM.detail(hgProductID) : Promise.resolve(null),
-      ]);
-      if (!this.hgMounted) return;
-      this.setState({
-        hgAddresses: Array.isArray(hgAddresses) ? hgAddresses : [],
-        hgAddress:
-          (Array.isArray(hgAddresses)
-            ? hgAddresses.find((hgItem) => hgItem.isDefault) || hgAddresses[0]
-            : null
-          )?.addressId || "",
-        hgOrders: hgPage?.list || [],
-        hgProduct,
-        hgSKU: hgSelectedSKU
-          ? hgProduct?.skus?.find((hgSKU) => hgSKU.skuId === hgSelectedSKU)
-              ?.skuId || ""
-          : hgProduct?.skus?.[0]?.skuId || "",
-        hgQuantity:
-          hgProduct?.productType === "MEMBERSHIP_CARD"
-            ? "1"
-            : /^(?:[1-9]|10)$/.test(hgQuantity || "")
-            ? hgQuantity
-            : "1",
-      });
-    } catch (hgError) {
-      if (this.hgMounted)
-        this.setState({
-          hgError: hgError?.message || "debug 交易资料读取失败",
-        });
-    }
-  };
-
-  /** 写动作仅复用有签名/JWT 的 VM；失败保留草稿和幂等键，允许用户原样重试。 */
+  /** 串行处理交易操作和订单刷新，失败时保留建单草稿与幂等键。 */
   hgWrite = async (hgAction, hgSuccess) => {
     if (this.hgFlight) return;
     this.hgFlight = true;
@@ -245,28 +214,6 @@ export default class HGCommerceDebugTradePage extends React.Component {
       if (this.hgMounted) this.setState({ hgStock, hgDelta: "", hgReason: "" });
     }, "库存盘点与审计已提交");
 
-  hgLoadSeller = () =>
-    this.hgWrite(async () => {
-      const hgPage = await HGCommerceVM.sellerOrders(); // 未获本店订单读取权时由服务端拒绝。
-      if (this.hgMounted) this.setState({ hgSellerOrders: hgPage?.list || [] });
-    }, "已刷新本店已付订单");
-
-  hgShip = (hgOrderID) =>
-    this.hgWrite(async () => {
-      await HGCommerceVM.ship({
-        orderId: hgOrderID,
-        carrier: this.state.hgCarrier.trim(),
-        trackingNumber: this.state.hgTracking.trim(),
-      });
-      const hgPage = await HGCommerceVM.sellerOrders(); // 发货后刷新最新状态，避免重复操作。
-      if (this.hgMounted)
-        this.setState({
-          hgSellerOrders: hgPage?.list || [],
-          hgCarrier: "",
-          hgTracking: "",
-        });
-    }, "已登记已付款订单的物流；真实支付未开放");
-
   hgSettle = () =>
     this.hgWrite(
       () => HGCommerceVM.settle(this.state.hgOrderID.trim()), // 服务端签名，前端永不接触密钥。
@@ -293,7 +240,6 @@ export default class HGCommerceDebugTradePage extends React.Component {
       hgSKU,
       hgQuantity,
       hgAddress,
-      hgAddresses,
       hgQuote,
       hgOrders,
       hgBusy,
@@ -310,25 +256,18 @@ export default class HGCommerceDebugTradePage extends React.Component {
         <div className={styles.sectionBody}>
           {hgProduct && (
             <>
-              <h3>{hgProduct.title}</h3>
-              <label htmlFor="commerce-debug-sku">规格</label>
-              <select
-                id="commerce-debug-sku"
-                disabled={hgBusy || !!this.hgPendingCreate}
-                value={hgSKU}
-                onChange={(hgEvent) =>
-                  this.hgSetOrderInput("hgSKU", hgEvent.target.value)
-                }
-              >
-                <option value="">请选择规格</option>
-                {hgProduct.skus?.map((hgItem) => (
-                  <option key={hgItem.skuId} value={hgItem.skuId}>
-                    {Object.values(hgItem.specs || {}).join(" / ") ||
-                      hgItem.skuCode}{" "}
-                    · {hgCentToYuan(hgItem.priceCent)}
-                  </option>
-                ))}
-              </select>
+              <p style={{ overflowWrap: "anywhere" }}>商品 ID {hgProduct.productId}</p>
+              <label className={styles.field} htmlFor="commerce-debug-sku">
+                SKU ID
+                <input
+                  id="commerce-debug-sku"
+                  disabled={hgBusy || !!this.hgPendingCreate}
+                  value={hgSKU}
+                  onChange={(hgEvent) =>
+                    this.hgSetOrderInput("hgSKU", hgEvent.target.value.trim())
+                  }
+                />
+              </label>
               {hgMember ? (
                 <p>会员权益订单不需要收货地址，每笔开通或续期一份。</p>
               ) : (
@@ -345,22 +284,17 @@ export default class HGCommerceDebugTradePage extends React.Component {
                       this.hgSetOrderInput("hgQuantity", hgEvent.target.value)
                     }
                   />
-                  <label htmlFor="commerce-debug-address">本人地址</label>
-                  <select
-                    id="commerce-debug-address"
-                    value={hgAddress}
-                    disabled={hgBusy || !!this.hgPendingCreate}
-                    onChange={(hgEvent) =>
-                      this.hgSetOrderInput("hgAddress", hgEvent.target.value)
-                    }
-                  >
-                    <option value="">请选择已登记地址</option>
-                    {hgAddresses.map((hgItem) => (
-                      <option key={hgItem.addressId} value={hgItem.addressId}>
-                        {hgItem.region} · {hgItem.detailAddress}
-                      </option>
-                    ))}
-                  </select>
+                  <label className={styles.field} htmlFor="commerce-debug-address">
+                    本人收货地址 ID
+                    <input
+                      id="commerce-debug-address"
+                      value={hgAddress}
+                      disabled={hgBusy || !!this.hgPendingCreate}
+                      onChange={(hgEvent) =>
+                        this.hgSetOrderInput("hgAddress", hgEvent.target.value.trim())
+                      }
+                    />
+                  </label>
                   <label>
                     <input
                       type="checkbox"
@@ -413,7 +347,7 @@ export default class HGCommerceDebugTradePage extends React.Component {
               </div>
               {hgQuote && (
                 <p role="status">
-                  报价 {hgCentToYuan(hgQuote.totalCent)}
+                  {hgQuote.title} · {hgQuote.skuCode} · 报价 {hgCentToYuan(hgQuote.totalCent)}
                   ；库存可能随时变化，确认后才创建待支付订单。
                 </p>
               )}
@@ -442,7 +376,7 @@ export default class HGCommerceDebugTradePage extends React.Component {
               type="button"
               className={styles.btnGhost}
               disabled={hgBusy}
-              onClick={this.hgRefreshOrders}
+              onClick={() => this.hgWrite(this.hgRefreshOrders, "已刷新本人订单")}
             >
               刷新本人订单
             </button>
@@ -520,15 +454,12 @@ export default class HGCommerceDebugTradePage extends React.Component {
       hgStock,
       hgDelta,
       hgReason,
-      hgSellerOrders,
-      hgCarrier,
-      hgTracking,
       hgBusy,
     } = this.state;
     return (
       <section className={styles.sectionCard}>
         <div className={styles.sectionHead}>
-          <h2>商家 · 库存与发货</h2>
+          <h2>商家 · 库存盘点</h2>
         </div>
         <div className={styles.sectionBody}>
           <label htmlFor="commerce-debug-product">本店商品 ID</label>
@@ -586,48 +517,6 @@ export default class HGCommerceDebugTradePage extends React.Component {
           >
             按版本确认盘点
           </button>
-          <button
-            type="button"
-            className={styles.btnGhost}
-            disabled={hgBusy}
-            onClick={this.hgLoadSeller}
-          >
-            读取本店已付订单
-          </button>
-          <label htmlFor="commerce-debug-carrier">承运商</label>
-          <input
-            id="commerce-debug-carrier"
-            maxLength="64"
-            value={hgCarrier}
-            onChange={(e) => this.setState({ hgCarrier: e.target.value })}
-          />
-          <label htmlFor="commerce-debug-tracking">运单号</label>
-          <input
-            id="commerce-debug-tracking"
-            maxLength="128"
-            value={hgTracking}
-            onChange={(e) => this.setState({ hgTracking: e.target.value })}
-          />
-          {hgSellerOrders.map((hgOrder) => (
-            <article key={hgOrder.orderId} className={styles.pendingPanel}>
-              <strong>
-                {hgOrder.title} · {hgOrder.orderId}
-              </strong>
-              <p>
-                状态 {hgOrder.status} · {hgCentToYuan(hgOrder.totalCent)}
-              </p>
-              {hgOrder.status === 2 && (
-                <button
-                  type="button"
-                  className={styles.btn}
-                  disabled={hgBusy || !hgCarrier.trim() || !hgTracking.trim()}
-                  onClick={() => this.hgShip(hgOrder.orderId)}
-                >
-                  确认付款订单发货
-                </button>
-              )}
-            </article>
-          ))}
         </div>
       </section>
     );
