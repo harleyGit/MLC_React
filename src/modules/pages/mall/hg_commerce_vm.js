@@ -354,6 +354,11 @@ export default class HGCommerceVM {
       hgWorkspace ? { view: "workspace" } : undefined
     );
   }
+  /** 管理页读取本人未绑定原图及展示信息，空游标表示首页。 */
+  static unusedImagePage(cursor = "") {
+    return this.hgRequest("get", "COMMERCE_IMAGES_UNUSED", { view: "page", cursor });
+  }
+  /** 原图 URL 只用于定位，由服务端核验归属并清理衍生图、原图和数据库记录。 */
   static deleteImage(imageURL) {
     return this.hgRequest("post", "COMMERCE_IMAGE_DELETE", { imageURL });
   }

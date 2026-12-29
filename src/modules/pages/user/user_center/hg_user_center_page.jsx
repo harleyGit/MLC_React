@@ -14,6 +14,7 @@ import HGMallPaidOrdersPage from "../../mall/hg_mall_paid_orders_page";
 import HGMallPendingOrdersPage from "../../mall/hg_mall_pending_orders/hg_mall_pending_orders_page";
 import HGMerchantCoinPublishPage from "../../mall/hg_merchant_coin_publish_page";
 import HGMerchantCommercePage from "../../mall/hg_merchant_commerce/hg_merchant_commerce_page.jsx";
+import HGMerchantUnusedImagesPage from "../../mall/hg_merchant_commerce/hg_merchant_unused_images_page.jsx";
 import HGMerchantReviewPage from "../../mall/hg_merchant_review/hg_merchant_review_page.jsx";
 import HGMerchantReviewDetailPage from "../../mall/hg_merchant_review/hg_merchant_review_detail_page.jsx";
 import HGMerchantMembershipPlansPage from "../../mall/hg_merchant_membership_plans_page";
@@ -46,6 +47,14 @@ const hgHiddenMerchantPages = new Map([
       parentKey: USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE,
       parentLabel: "发布商品",
       label: "新增或编辑商品",
+    },
+  ],
+  [
+    USER_CENTER_MENU_KEYS.MERCHANT_UNUSED_IMAGES,
+    {
+      parentKey: USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE,
+      parentLabel: "发布商品",
+      label: "未使用商品图",
     },
   ],
   [
@@ -194,13 +203,14 @@ class HGUserCenterPage extends Component {
       return <HGMerchantOrdersPage />;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_COMMERCE) {
-      const hgMembershipPlansURL = hgBuildSubMenuUrl(
+      const hgUnusedImagesURL = hgBuildSubMenuUrl(
         ROUTE_PATH.USER_CENTER,
-        USER_CENTER_MENU_KEYS.MERCHANT_MEMBERSHIP_PLANS
-      ); // 商家工作台和侧栏进入同一个权益子页。
-      return (
-        <HGMerchantCommercePage hgMembershipPlansURL={hgMembershipPlansURL} />
-      );
+        USER_CENTER_MENU_KEYS.MERCHANT_UNUSED_IMAGES
+      ); // 未使用商品图从发布商品页进入，支持刷新和浏览器返回。
+      return <HGMerchantCommercePage hgUnusedImagesURL={hgUnusedImagesURL} />;
+    }
+    if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_UNUSED_IMAGES) {
+      return <HGMerchantUnusedImagesPage />;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.MERCHANT_REVIEW) {
       return (

@@ -1,3 +1,28 @@
+/* 未使用商品图的宽表在内容区内滚动，移动端由 HGTable 切换为卡片。 */
+.unusedImages {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.thumbnail {
+  display: block;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-bg-subtle);
+}
+
+button.thumbnail {
+  cursor: zoom-in;
+}
+
+.unusedImages button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 /* 草稿规格随内容宽度换行，窄屏保留单列输入。 */
 .commerceSku {
   display: grid;

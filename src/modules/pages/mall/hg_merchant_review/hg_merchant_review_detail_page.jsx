@@ -39,11 +39,18 @@ export default class HGMerchantReviewDetailPage extends React.Component {
     const { hgProductId, hgVersion } = this.props; // 列表传入的商品编号和版本字符串。
     this.setState({ hgLoading: true, hgError: "", hgReviewDetail: null });
     try {
-      const hgReviewDetail = await HGMerchantReviewVM.hgDetail(hgProductId, hgVersion);
-      if (hgSequence === this.hgSequence) this.setState({ hgReviewDetail, hgLoading: false });
+      const hgReviewDetail = await HGMerchantReviewVM.hgDetail(
+        hgProductId,
+        hgVersion
+      );
+      if (hgSequence === this.hgSequence)
+        this.setState({ hgReviewDetail, hgLoading: false });
     } catch (hgError) {
       if (hgSequence === this.hgSequence) {
-        this.setState({ hgLoading: false, hgError: hgError.message || "完整待审资料加载失败。" });
+        this.setState({
+          hgLoading: false,
+          hgError: hgError.message || "完整待审资料加载失败。",
+        });
       }
     }
   };
@@ -68,11 +75,16 @@ export default class HGMerchantReviewDetailPage extends React.Component {
         hgReviewDetail.version
       );
       if (hgSequence === this.hgSequence) {
-        this.props.hgOnReviewed(hgApprove ? "商品审核已通过。" : "商品已驳回。");
+        this.props.hgOnReviewed(
+          hgApprove ? "商品审核已通过。" : "商品已驳回。"
+        );
       }
     } catch (hgError) {
       if (hgSequence === this.hgSequence) {
-        this.setState({ hgBusy: false, hgError: hgError.message || "审核提交失败，请重试。" });
+        this.setState({
+          hgBusy: false,
+          hgError: hgError.message || "审核提交失败，请重试。",
+        });
       }
     } finally {
       this.hgFlight = false;
@@ -86,11 +98,13 @@ export default class HGMerchantReviewDetailPage extends React.Component {
       <section className={studio.stack} aria-label="待审自定义属性值">
         <h3>待审自定义属性值</h3>
         <ul>
-          {hgValues.map(({ attributeId, attributeName, valueId, label, standardLabel }) => (
-            <li key={`${attributeId}:${valueId}`}>
-              {attributeName}：{label} · 标准归类：{standardLabel || "未映射"}
-            </li>
-          ))}
+          {hgValues.map(
+            ({ attributeId, attributeName, valueId, label, standardLabel }) => (
+              <li key={`${attributeId}:${valueId}`}>
+                {attributeName}：{label} · 标准归类：{standardLabel || "未映射"}
+              </li>
+            )
+          )}
         </ul>
       </section>
     );
@@ -103,7 +117,8 @@ export default class HGMerchantReviewDetailPage extends React.Component {
         {!!hgProduct.attributeDisplay?.length && <h3>商品属性</h3>}
         {hgProduct.attributeDisplay?.map((hgAttr) => (
           <p key={hgAttr.name}>
-            {hgAttr.name}：{hgAttr.values.join("、")}{hgAttr.unit ? ` ${hgAttr.unit}` : ""}
+            {hgAttr.name}：{hgAttr.values.join("、")}
+            {hgAttr.unit ? ` ${hgAttr.unit}` : ""}
           </p>
         ))}
         {this.renderReviewSpecValues(hgProduct.reviewSpecValues)}
@@ -111,9 +126,12 @@ export default class HGMerchantReviewDetailPage extends React.Component {
         <ul>
           {(hgProduct.skus || []).map((hgSKU) => (
             <li key={hgSKU.skuId}>
-              {hgSKU.skuCode} · {Object.entries(hgSKU.specs || {})
+              {hgSKU.skuCode} ·{" "}
+              {Object.entries(hgSKU.specs || {})
                 .map(([hgKey, hgValue]) => `${hgKey}：${hgValue}`)
-                .join("、") || "默认规格"} · {hgCentToYuan(hgSKU.priceCent)} · 库存建议 {hgSKU.initialStock} 件
+                .join("、") || "默认规格"}{" "}
+              · {hgCentToYuan(hgSKU.priceCent)} · 库存建议 {hgSKU.initialStock}{" "}
+              件
             </li>
           ))}
         </ul>
@@ -131,9 +149,16 @@ export default class HGMerchantReviewDetailPage extends React.Component {
             <h2>{hgProduct.title}</h2>
             <p>{hgProduct.subtitle}</p>
             <p>商品编号 {hgProduct.productId}</p>
-            <p>商家编号 {hgProduct.merchantId} · 类目 {hgProduct.categoryId}</p>
+            <p>
+              商家编号 {hgProduct.merchantId} · 类目 {hgProduct.categoryId}
+            </p>
             {hgVideoId && (
-              <Link to={ROUTE_PATH.BILI_VIDEO_CONTENT.replace(":contentKey", encodeURIComponent(hgVideoId))}>
+              <Link
+                to={ROUTE_PATH.BILI_VIDEO_CONTENT.replace(
+                  ":contentKey",
+                  encodeURIComponent(hgVideoId)
+                )}
+              >
                 查看待审商品关联视频
               </Link>
             )}
@@ -149,7 +174,10 @@ export default class HGMerchantReviewDetailPage extends React.Component {
   renderDecision() {
     const { hgReason, hgBusy, hgError } = this.state; // 当前审核表单及提交反馈。
     return (
-      <section className={`${studio.surface} ${studio.stack}`} aria-label="审核决定">
+      <section
+        className={`${studio.surface} ${studio.stack}`}
+        aria-label="审核决定"
+      >
         <label htmlFor="hg-merchant-reject-reason">驳回原因</label>
         <HGInputTextArea
           id="hg-merchant-reject-reason"
@@ -158,11 +186,22 @@ export default class HGMerchantReviewDetailPage extends React.Component {
           countCodePoints
           disabled={hgBusy}
           placeholder="驳回时必填"
-          onChange={(hgEvent) => this.setState({ hgReason: hgEvent.target.value })}
+          onChange={(hgEvent) =>
+            this.setState({ hgReason: hgEvent.target.value })
+          }
         />
-        {hgError && <p className={studio.error} role="alert">{hgError}</p>}
+        {hgError && (
+          <p className={studio.error} role="alert">
+            {hgError}
+          </p>
+        )}
         <div className={studio.row}>
-          <button type="button" className={studio.primary} disabled={hgBusy} onClick={() => this.hgReview(true)}>
+          <button
+            type="button"
+            className={studio.primary}
+            disabled={hgBusy}
+            onClick={() => this.hgReview(true)}
+          >
             审核通过
           </button>
           <button
@@ -181,15 +220,28 @@ export default class HGMerchantReviewDetailPage extends React.Component {
   render() {
     const { hgReviewDetail, hgLoading, hgError } = this.state; // 完整资料或读取失败提示。
     return (
-      <main className={`${studio.studio} ${styles.page}`} aria-label="完整待审资料">
+      <main
+        className={`${studio.studio} ${styles.page}`}
+        aria-label="完整待审资料"
+      >
         <div className={studio.row}>
-          <Link to={this.props.hgListURL} className={studio.secondary}>返回审核商品</Link>
+          <Link to={this.props.hgListURL} className={studio.secondary}>
+            返回审核商品
+          </Link>
         </div>
         {hgLoading && <p role="status">正在加载完整待审资料…</p>}
         {!hgReviewDetail && hgError && (
           <div className={studio.row}>
-            <p className={studio.error} role="alert">{hgError}</p>
-            <button type="button" className={studio.secondary} onClick={this.hgLoad}>重试</button>
+            <p className={studio.error} role="alert">
+              {hgError}
+            </p>
+            <button
+              type="button"
+              className={studio.secondary}
+              onClick={this.hgLoad}
+            >
+              重试
+            </button>
           </div>
         )}
         {hgReviewDetail && this.renderProduct(hgReviewDetail)}

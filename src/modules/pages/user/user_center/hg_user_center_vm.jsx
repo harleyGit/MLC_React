@@ -23,6 +23,7 @@ export const USER_CENTER_MENU_KEYS = {
   MERCHANT_COIN_EDIT: "merchant_coin_edit", // 从 M 币商品卡片打开，按商品编号编辑资料。
   MERCHANT_ORDERS: "merchant_orders", // 商家中心 → 本店实物订单与发货。
   MERCHANT_COMMERCE: "merchant_commerce", // 商家中心 → 发布商品，管理本店人民币商品。
+  MERCHANT_UNUSED_IMAGES: "merchant_unused_images", // 发布商品 → 本人未绑定商品图管理页，侧栏高亮发布商品。
   MERCHANT_REVIEW: "merchant_review", // 商家中心 → 审核商品，平台待审队列。
   MERCHANT_REVIEW_DETAIL: "merchant_review_detail", // 待审列表打开的完整资料页，侧栏高亮审核商品。
   MERCHANT_MEMBERSHIP_PLANS: "merchant_membership_plans", // 商家中心 → 本店会员权益方案与版本。

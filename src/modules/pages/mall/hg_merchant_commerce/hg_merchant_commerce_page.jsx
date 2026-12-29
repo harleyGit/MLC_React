@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import HGCollectionView from "../../../../components/hg_collection_view/hg_collection_view.jsx";
 import { HG_COLLECTION_LAYOUT } from "../../../../components/hg_collection_view/hg_collection_view_contract.js";
+import HGEmptyState from "../../../../components/hg_empty_state/hg_empty_state.jsx";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
 import HGProductCell from "../../../../components/hg_product/hg_product_cell.jsx";
 import { hgProductPresentation } from "../../../../components/hg_product/hg_product_cell_contract.js";
@@ -44,7 +45,7 @@ const hgFirstMinePage = { cursor: "", current: 1, history: [] }; // 只读首页
 /** 商家生产 CNY 商品工作台；审核前草稿与旧 M币商品互不复用。 */
 export default class HGMerchantCommercePage extends React.Component {
   static defaultProps = {
-    hgMembershipPlansURL: undefined, // 个人中心注入本店权益子页地址；未提供时不展示跳转入口。
+    hgUnusedImagesURL: undefined, // 个人中心注入未使用商品图子页地址；未提供时隐藏入口。
   };
 
   state = {
@@ -64,7 +65,6 @@ export default class HGMerchantCommercePage extends React.Component {
     hgFiles: [], // 本次选中的本地图片，不保存到存储或页面 URL 中。
     hgPreviews: [], // 与文件同序的 blob 预览地址，完成或卸载时释放。
     hgUploaded: [], // 本次已上传成功的 URL，失败重试跳过同一批次的已上传项。
-    hgUnused: [], // 本人未绑定商品的图片，最多20张。
     hgPendingCreate: null, // 网络结果未知时冻结首次创建正文和幂等键，只允许原样重试。
     hgLoading: true, // 首次加载请求期间展示等待反馈。
     hgBusy: false, // 写操作同步门闩对应的视图禁用状态。
@@ -94,7 +94,7 @@ export default class HGMerchantCommercePage extends React.Component {
   hgRelease = () =>
     this.state.hgPreviews.forEach((hgURL) => URL.revokeObjectURL(hgURL));
 
-  /** 仅获批商家可读取本店商品、经营类目和未绑定图片。 */
+  /** 仅获批商家可读取本店商品和经营类目。 */
   hgLoad = async () => {
     try {
       const hgMerchant = await HGMallVM.merchant(); // 本人商家快照，空值表示尚未入驻。
@@ -110,17 +110,12 @@ export default class HGMerchantCommercePage extends React.Component {
   };
 
   hgReloadMerchant = async () => {
-    // 初次进入和保存草稿后读取首页；类目、未使用图片与本人游标页分别更新。
-    const [hgCategoryList, hgUnused] = await Promise.all([
+    // 初次进入和保存草稿后并行刷新类目和本店商品首页。
+    const [hgCategoryList] = await Promise.all([
       HGCommerceVM.categories(),
-      HGCommerceVM.unusedImages(),
       this.hgLoadMine(hgFirstMinePage),
     ]);
-    if (this.hgMounted)
-      this.setState({
-        hgCategories: hgCategoryList || [],
-        hgUnused: hgUnused?.imageURLs || [],
-      });
+    if (this.hgMounted) this.setState({ hgCategories: hgCategoryList || [] });
   };
 
   /**
@@ -481,15 +476,6 @@ export default class HGMerchantCommercePage extends React.Component {
     this.hgTransition(hgItem, "archive");
   };
 
-  hgDeleteImage = (hgURL) =>
-    this.hgWrite(async () => {
-      await HGCommerceVM.deleteImage(hgURL);
-      if (this.hgMounted)
-        this.setState((hgState) => ({
-          hgUnused: hgState.hgUnused.filter((hgItem) => hgItem !== hgURL),
-        }));
-    }, "未绑定图片已清理");
-
   /** 版本、状态机及价格库存弹窗保留在人民币商家页；通用 Cell 只提供操作区。 */
   renderCardActions(hgItem, hgFrozen, hgBusy) {
     if (hgFrozen && hgItem.auditStatus !== "REJECTED") return null;
@@ -620,18 +606,7 @@ export default class HGMerchantCommercePage extends React.Component {
     const hgError = hgFound ? "" : hgMineError; // 本人列表的错误不覆盖精确命中。
     const hgHasPreviousPage = hgMinePage.history.length > 0; // 首页的空游标也保存在历史中。
     const hgEmpty = !hgError ? (
-      <div className={styles.empty}>
-        <strong>
-          {hgMinePage.current > 1 || hgNext
-            ? "本页暂无人民币商品"
-            : "暂时没有人民币商品"}
-        </strong>
-        <span>
-          {hgHasPreviousPage || hgNext
-            ? "可翻至相邻页继续查看。"
-            : "点击「新增商品」保存第一份草稿并提交审核。"}
-        </span>
-      </div>
+      <HGEmptyState text={hgHasPreviousPage || hgNext ? "本页暂无商品" : "暂无商品"} />
     ) : null; // 网络错误不展示为无商品。
     if (
       !hgItems.length &&
@@ -977,7 +952,6 @@ export default class HGMerchantCommercePage extends React.Component {
       hgLoading,
       hgError,
       hgNotice,
-      hgUnused,
       hgOfferProduct,
     } = this.state;
     return (
@@ -1003,12 +977,9 @@ export default class HGMerchantCommercePage extends React.Component {
                 新增商品
               </Link>
             )}
-            {hgMerchant?.status === 1 && this.props.hgMembershipPlansURL && (
-              <Link
-                className={styles.btnGhost}
-                to={this.props.hgMembershipPlansURL}
-              >
-                会员权益方案
+            {hgMerchant?.status === 1 && this.props.hgUnusedImagesURL && (
+              <Link className={styles.btnGhost} to={this.props.hgUnusedImagesURL}>
+                未使用商品图
               </Link>
             )}
           </div>
@@ -1079,42 +1050,9 @@ export default class HGMerchantCommercePage extends React.Component {
                   }}
                 />
               )}
-              {!!hgUnused.length && (
-                <section className={styles.sectionCard}>
-                  <div className={styles.sectionHead}>
-                    <h3>未使用图片 · {hgUnused.length}/20</h3>
-                  </div>
-                  <div className={styles.sectionBody}>
-                    <div className={styles.imgGrid}>
-                      {hgUnused.map((hgURL) => (
-                        <div key={hgURL} className={styles.imgItem}>
-                          <img
-                            src={normalizeVideoCoverUrl(hgURL)}
-                            alt="未绑定商品图片"
-                            loading="lazy"
-                          />
-                          <button
-                            type="button"
-                            className={styles.btnGhost}
-                            disabled={
-                              this.state.hgBusy ||
-                              this.state.hgUploaded.includes(hgURL)
-                            }
-                            onClick={() => this.hgDeleteImage(hgURL)}
-                          >
-                            清理
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </section>
-              )}
             </>
-          ) : (
-            <div className={styles.empty}>
-              完成商家入驻审批后可发布人民币商品。
-            </div>
+          ) : hgError ? null : (
+            <HGEmptyState text="暂无商品" />
           )}
         </section>
       </main>
