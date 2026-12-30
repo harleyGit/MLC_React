@@ -146,12 +146,13 @@ export default class HGSimOrderPage extends React.Component {
         { status, orderId: query, cursor },
         read.signal
       );
-      if (!read.signal.aborted)
-        this.setState((state) => {
-          const cursors = state.cursors.slice(0, state.pageNo); // 只保留已确认的页起点。
-          if (page.nextCursor) cursors[state.pageNo] = page.nextCursor; // 记录下一页起点。
-          return { page, cursors };
-        });
+      if (read.signal.aborted) return false;
+      if (!Array.isArray(page?.items)) throw new Error("订单列表响应异常，请重试。");
+      this.setState((state) => {
+        const cursors = state.cursors.slice(0, state.pageNo); // 只保留已确认的页起点。
+        if (page.nextCursor) cursors[state.pageNo] = page.nextCursor; // 记录下一页起点。
+        return { page, cursors, error: "" };
+      });
       return page.items.some((item) => item.allowedActions?.includes("pay"));
     } catch (error) {
       if (!read.signal.aborted)
@@ -285,8 +286,11 @@ export default class HGSimOrderPage extends React.Component {
   );
 
   renderList() {
-    const { page, status, search, query, pageNo, loading } = this.state;
-    const items = page?.items ?? [];
+    const { page, status, search, query, pageNo, loading } = this.state; // 当前页、筛选条件和读取状态。
+    const items = page?.items ?? []; // 成功返回的本人订单，首次读取前为空。
+    const hgEmptyText = query
+      ? "未找到符合条件的本人订单。请核对订单号、订单状态和下单账号。商家请在「我的订单 → 商家订单」中查询。"
+      : "当前页没有符合条件的订单。"; // 精确查询为空时提示查询范围，不透露其他账号的订单是否存在。
     return (
       <>
         <section className={`${styles.surface} ${styles.stack}`}>
@@ -338,28 +342,38 @@ export default class HGSimOrderPage extends React.Component {
             </HGFilterBar>
           </div>
         </section>
-        {/* 列表复用 HGCollectionView：自然高度单列 + 游标分页，翻页由本页游标栈驱动。 */}
-        <HGCollectionView
-          items={items}
-          getKey={(order) => order.orderId}
-          renderCell={this.renderOrderCard}
-          loading={loading}
-          fillHeight={false}
-          layout={HG_COLLECTION_LAYOUT.LIST}
-          align="left"
-          resetKey={`${status}|${query}`}
-          pageKey={pageNo}
-          ariaLabel="本人订单列表"
-          emptyText="当前页没有符合条件的订单。"
-          pagination={{
-            mode: "cursor",
-            current: pageNo,
-            pageSize: HG_SIM_ORDER_PAGE_SIZE,
-            hasPreviousPage: pageNo > 1,
-            hasNextPage: Boolean(page?.nextCursor),
-          }}
-          onChange={({ current }) => this.turnPage(current)}
-        />
+        {/* 请求失败时只展示错误和重试入口，避免把失败误报成空订单。 */}
+        {this.state.error && !page ? (
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => this.setState({ loading: true, error: "" }, this.refresh)}
+          >
+            重新查询
+          </button>
+        ) : (
+          <HGCollectionView
+            items={items}
+            getKey={(order) => order.orderId}
+            renderCell={this.renderOrderCard}
+            loading={loading}
+            fillHeight={false}
+            layout={HG_COLLECTION_LAYOUT.LIST}
+            align="left"
+            resetKey={`${status}|${query}`}
+            pageKey={pageNo}
+            ariaLabel="本人订单列表"
+            emptyText={hgEmptyText}
+            pagination={{
+              mode: "cursor",
+              current: pageNo,
+              pageSize: HG_SIM_ORDER_PAGE_SIZE,
+              hasPreviousPage: pageNo > 1,
+              hasNextPage: Boolean(page?.nextCursor),
+            }}
+            onChange={({ current }) => this.turnPage(current)}
+          />
+        )}
       </>
     );
   }

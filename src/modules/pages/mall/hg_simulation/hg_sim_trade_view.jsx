@@ -5,10 +5,11 @@ import styles from "../hg_commerce_studio.module.css";
 import sim from "./hg_sim_trade.module.css";
 import { hgSimLabels, hgSimMoney } from "./hg_sim_trade_model.js";
 
-/** 独立交易页共用标题、资金性质说明和功能开放状态。 */
-export function HGSimFrame({ title, children }) {
+/** 交易页共用标题和资金说明。内嵌时由个人中心提供外间距和主内容区。 */
+export function HGSimFrame({ title, children, embedded = false }) {
+  const HGContainer = embedded ? "section" : "main"; // 个人中心已有主内容区，避免嵌套 main。
   return (
-    <main className={`${styles.studio} ${sim.trade} ${sim.frame}`}>
+    <HGContainer className={`${styles.studio} ${sim.trade} ${embedded ? sim.embedded : sim.frame}`}>
       <header className={styles.hero}>
         <div>
           <span className={styles.eyebrow}>MLC 商城 · 纯</span>
@@ -22,7 +23,7 @@ export function HGSimFrame({ title, children }) {
         </div>
       </header>
       {children}
-    </main>
+    </HGContainer>
   );
 }
 

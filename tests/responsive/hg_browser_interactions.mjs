@@ -813,7 +813,26 @@ async function hgFixtureInteractions() {
       false
     );
     assert.equal(await browser.evaluate(noOverflow), true);
+    await browser.resize(1024, 900);
+    // 未审核账号通过个人中心直达时也必须先核验店主资格。
+    await browser.navigate(
+      "/account/center?menu=sim_merchant_orders",
+      'document.body.innerText.includes("已审核店主才可处理")'
+    );
     simShop = true;
+    await browser.navigate(
+      "/account/center?menu=merchant_orders",
+      'document.body.innerText.includes("响应式夹具店铺")'
+    );
+    assert.equal(await browser.evaluate(`Boolean(${byText("button, a", "本店交易")})`), false);
+    await clickText("nav button", "我的订单");
+    await clickText("nav button", "商家订单");
+    await browser.wait(byText("button", "查看履约"));
+    assert.equal(await browser.evaluate("location.pathname + location.search"), "/account/center?menu=sim_merchant_orders");
+    for (const width of [1440, 1024, 768, 390, 320]) {
+      await browser.resize(width, 900);
+      assert.equal(await browser.evaluate(noOverflow), true);
+    }
     await browser.resize(1024, 900);
     await browser.navigate(
       "/mall/simulation/merchant",

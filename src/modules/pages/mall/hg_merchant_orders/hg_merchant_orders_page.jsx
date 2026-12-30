@@ -4,15 +4,11 @@
 import React from "react";
 import HGCollectionView from "../../../../components/hg_collection_view/hg_collection_view.jsx";
 import { HG_COLLECTION_LAYOUT } from "../../../../components/hg_collection_view/hg_collection_view_contract.js";
-import { HGPermissionGate } from "../../../iam/hg_permission.jsx";
-import { HG_PERMISSIONS } from "../../../iam/hg_permission_codes.js";
-import { ROUTE_PATH } from "../../../router/hg_router_path";
 import { HGFormatCoin } from "../hg_mall_amount.js";
 import HGMallOrderPage from "../hg_mall_order_page.jsx";
 import { HG_MALL_ORDER_PAGE_SIZE } from "../hg_mall_order_pagination.js";
 import HGMallVM from "../hg_mall_vm.js";
 import styles from "../hg_merchant_center.module.css";
-import HGSimEntry from "../hg_simulation/hg_sim_entry.jsx";
 import orderStyles from "./hg_merchant_orders.module.css";
 import { hgMerchantOrderPageState } from "./hg_merchant_orders_vm.js";
 
@@ -338,17 +334,6 @@ export default class HGMerchantOrdersPage extends React.Component {
               <span className={styles.headSmall}>
                 店铺：{hgMerchant.shopName}
               </span>
-            )}
-            {hgMerchant?.status === 1 && (
-              <HGPermissionGate
-                permission={HG_PERMISSIONS.MALL_ORDER_READ}
-                scopeType="shop"
-                scopeId={hgMerchant.merchantId}
-              >
-                <HGSimEntry to={ROUTE_PATH.COMMERCE_SIM_MERCHANT}>
-                  本店交易
-                </HGSimEntry>
-              </HGPermissionGate>
             )}
           </div>
           <p className={styles.desc}>

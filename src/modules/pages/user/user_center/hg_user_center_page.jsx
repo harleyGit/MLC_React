@@ -23,6 +23,7 @@ import HGMerchantProductEditPage from "../../mall/hg_merchant_product_edit_page"
 import HGMerchantProductsPage from "../../mall/hg_merchant_products_page";
 import HGMerchantPublishPage from "../../mall/hg_merchant_publish/hg_merchant_publish_page.jsx";
 import HGSimOrderPage from "../../mall/hg_simulation/hg_sim_order_page.jsx";
+import HGSimTradePage from "../../mall/hg_simulation/hg_sim_trade_page.jsx";
 import { hgCurrentIAMUser } from "../../../iam/hg_iam_session.js";
 import HGMerchantApplyPage from "./hg_merchant_apply/hg_merchant_apply_page";
 import HGMFARecoveryPage from "./hg_security_center/hg_mfa_recovery_page";
@@ -260,6 +261,10 @@ class HGUserCenterPage extends Component {
           pageNavigator={this.props.pageNavigator}
         />
       );
+    }
+    if (selectedKey === USER_CENTER_MENU_KEYS.SIM_MERCHANT_ORDERS) {
+      // 复用本店交易的服务探测、账号切换和店铺权限校验。
+      return <HGSimTradePage view="merchant" location={this.props.location} embedded />;
     }
     if (selectedKey === USER_CENTER_MENU_KEYS.SIM_ORDERS) {
       // 与商城「我的订单」列表（/mall/simulation/orders 的 view="list"）同一业务组件，

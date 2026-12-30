@@ -2,7 +2,7 @@
  * @Author: GangHuang harleysor@qq.com
  * @Date: 2026-11-01 14:38:51
  * @LastEditors: GangHuang harleysor@qq.com
- * @LastEditTime: 2026-12-10 18:12:05
+ * @LastEditTime: 2026-12-30 15:16:36
  * @FilePath: /MLC_React/src/modules/pages/user/user_center/hg_user_center_vm.jsx
  * @Description: 这是默认设置,请设置`customMade`, 打开koroFileHeader查看配置 进行设置: https://github.com/OBKoro1/koro1FileHeader/wiki/%E9%85%8D%E7%BD%AE
  */
@@ -15,7 +15,8 @@ import { HG_SCAN_LOCAL } from "../../personal_center/hg_scan/hg_scan_vm.js";
 export const USER_CENTER_MENU_KEYS = {
   UNPAID: "unpaid", // 我的订单 → 待付款（待支付与超时取消）。
   REVIEW: "review", // 我的订单 → 评价（已支付商品）。
-  SIM_ORDERS: "sim_orders", // 我的订单 → 订单（模拟交易订单列表，点击后跳转独立交易页）。
+  SIM_ORDERS: "sim_orders", // 我的订单 → 买家订单（本人模拟交易订单）。
+  SIM_MERCHANT_ORDERS: "sim_merchant_orders", // 我的订单 → 商家订单（本店模拟交易工作台）。
   MERCHANT: "merchant", // 商家中心 → 商家入驻申请。
   MERCHANT_PRODUCTS: "merchant_products", // 商家中心 → M 币商品管理。
   MERCHANT_PUBLISH: "merchant_publish", // 人民币商品工作台打开的发布页，不在侧栏显示。
@@ -47,7 +48,8 @@ export const USER_CENTER_MENU_ITEMS = [
     children: [
       { key: USER_CENTER_MENU_KEYS.UNPAID, label: "待付款" },
       { key: USER_CENTER_MENU_KEYS.REVIEW, label: "评价" },
-      { key: USER_CENTER_MENU_KEYS.SIM_ORDERS, label: "订单" },
+      { key: USER_CENTER_MENU_KEYS.SIM_ORDERS, label: "买家订单" },
+      { key: USER_CENTER_MENU_KEYS.SIM_MERCHANT_ORDERS, label: "商家订单" },
       { key: USER_CENTER_MENU_KEYS.MERCHANT_ORDERS, label: "M 币订单" },
     ],
   },
@@ -81,11 +83,15 @@ export const USER_CENTER_MENU_ITEMS = [
       { key: USER_CENTER_MENU_KEYS.IM_GROUPS, label: "群组" },
     ],
   },
-  ...(HG_SCAN_LOCAL ? [{
-    key: "tools",
-    label: "工具",
-    children: [{ key: USER_CENTER_MENU_KEYS.SCAN, label: "扫描" }],
-  }] : []),
+  ...(HG_SCAN_LOCAL
+    ? [
+        {
+          key: "tools",
+          label: "工具",
+          children: [{ key: USER_CENTER_MENU_KEYS.SCAN, label: "扫描" }],
+        },
+      ]
+    : []),
   {
     key: "security_center",
     label: "安全中心",

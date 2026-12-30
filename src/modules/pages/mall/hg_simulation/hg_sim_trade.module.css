@@ -6,6 +6,12 @@
   overflow-wrap: anywhere;
 }
 
+/* 个人中心内容区已提供外间距，工作台随侧栏右侧的可用宽度收缩。 */
+.trade.embedded {
+  inline-size: 100%;
+  padding: 0;
+}
+
 /* 独立页使用统一外间距，运维内嵌区保留原有布局。 */
 .trade.frame {
   box-sizing: border-box;

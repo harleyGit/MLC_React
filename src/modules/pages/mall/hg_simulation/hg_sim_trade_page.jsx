@@ -127,7 +127,7 @@ class HGSimTradeScope extends React.Component {
   render() {
     const { loading, capability, error } = this.state;
     return (
-      <HGSimFrame title={hgTitles[this.props.view]}>
+      <HGSimFrame title={hgTitles[this.props.view]} embedded={this.props.embedded}>
         {loading ? (
           <p role="status">正在确认交易服务…</p>
         ) : capability?.simulation === true ? (
