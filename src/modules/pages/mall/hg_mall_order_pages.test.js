@@ -8,6 +8,8 @@ import * as hgSubNav from "../../../components/hg_navigation/hg_sub_nav.js";
 import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
 import { HGFormatCoin } from "./hg_mall_amount.js";
 import * as hgPendingOrdersVM from "./hg_mall_pending_orders/hg_mall_pending_orders_vm.js";
+import * as hgMerchantOrdersVM from "./hg_merchant_orders/hg_merchant_orders_vm.js";
+import { HG_COLLECTION_LAYOUT } from "../../../components/hg_collection_view/hg_collection_view_contract.js";
 import {
   HG_MALL_ORDER_PAGE_SIZE,
   hgOrderCursorAt,
@@ -51,6 +53,12 @@ function hgPage(hgPath, hgVM, hgProps = {}) {
             USER_CENTER: "/account/center",
           },
         };
+      if (hgDependency.endsWith("hg_merchant_orders_vm.js")) return hgMerchantOrdersVM;
+      if (hgDependency.endsWith("hg_collection_view_contract.js")) return { HG_COLLECTION_LAYOUT };
+      if (hgDependency.endsWith("hg_collection_view.jsx"))
+        return { default: "HGCollectionView", __esModule: true };
+      if (hgDependency.endsWith("hg_mall_order_page.jsx"))
+        return { default: "HGMallOrderPage", __esModule: true };
       if (hgDependency.endsWith("hg_mall_pending_orders_vm.js"))
         return hgPendingOrdersVM;
       if (hgDependency.endsWith("hg_mall_vm.js"))
@@ -171,19 +179,50 @@ const hgPending = {
   expiresAt: "2026-10-24T12:00:00Z",
 };
 
-test("本店订单行打开商家授权详情，待付款与评价两页操作列打开本人详情", () => {
+test("本店订单在当前列表展开详情，翻页使用原始游标并收起旧详情", async () => {
+  const hgCalls = []; // 记录前翻和回翻实际提交的游标。
   const hgInstance = hgPage(
-    "hg_merchant_orders_page.jsx",
-    {},
+    "hg_merchant_orders/hg_merchant_orders_page.jsx",
+    {
+      merchantOrders: async (hgCursor) => {
+        hgCalls.push(hgCursor);
+        return {
+          list: [{ ...hgPending, orderId: hgCursor ? "MORD_2" : "MORD_3", tradeStatus: 2 }],
+          hasMore: !hgCursor,
+          nextCursor: hgCursor ? "" : "cursor-2",
+        };
+      },
+    },
     { hgMerchant: { status: 1 } }
   );
-  hgInstance.state.hgOrders = [
-    { ...hgPending, orderId: "MORD_3", tradeStatus: 2 },
-  ];
-  assert.deepEqual(hgLinks(hgInstance.render()), [
-    "/mall/orders/MORD_3?merchant=1",
-  ]);
+  hgInstance.componentDidMount();
+  await hgFlush();
+  const hgList = () => hgFind(hgInstance.render(), "HGCollectionView").props; // 最新列表受控参数。
+  const hgCard = () => hgList().renderCell(hgList().items[0]); // 当前页首张真实卡片。
+  assert.equal(hgList().pagination.mode, "cursor");
+  assert.equal(hgList().pagination.hasNextPage, true);
+  assert.deepEqual(hgLinks(hgCard()), []);
+  hgFind(hgCard(), "button").props.onClick();
+  const hgDetail = hgFind(hgCard(), "HGMallOrderPage"); // 内嵌详情只接收订单号，不传列表快照。
+  assert.equal(hgDetail.props.hgMerchantOrderId, "MORD_3");
+  const hgEmbedded = hgPage("hg_mall_order_page.jsx", {
+    merchantOrderDetail: async (hgOrderId) => ({ ...hgPending, orderId: hgOrderId, tradeStatus: 2 }),
+  }, hgDetail.props);
+  hgEmbedded.componentDidMount();
+  await hgFlush();
+  assert.match(hgText(hgEmbedded.render()), /MORD_3/);
+  assert.deepEqual(hgLinks(hgEmbedded.render()), []);
+  hgEmbedded.componentWillUnmount();
+  await hgList().onChange({ current: 2 });
+  assert.equal(hgList().pagination.hasPreviousPage, true);
+  assert.equal(hgList().pagination.hasNextPage, false);
+  assert.equal(hgFind(hgCard(), "HGMallOrderPage"), null);
+  await hgList().onChange({ current: 1 });
+  assert.deepEqual(hgCalls, ["", "cursor-2", ""]);
+  hgInstance.componentWillUnmount();
+});
 
+test("待付款与评价两页操作列打开本人详情", () => {
   const hgPaidPage = hgPage("hg_mall_paid_orders_page.jsx", {}, {});
   hgPaidPage.state.hgOrders = [
     { ...hgPending, orderId: "MORD_2", tradeStatus: 2 },
@@ -513,10 +552,7 @@ test("商家详情只访问本店已付款接口，未付款详情不得提供�
   await hgFlush();
   assert.match(hgText(hgInstance.renderOrder()), /TEST.1/);
   assert.doesNotMatch(hgText(hgInstance.renderOrder()), /继续支付/);
-  assert.equal(
-    hgInstance.render().props.children.props.children[0].props.to,
-    "/account/center"
-  );
+  assert.deepEqual(hgLinks(hgInstance.render()), []);
   hgInstance.componentWillUnmount();
 });
 

@@ -9,6 +9,7 @@ import { hgProductPresentation } from "../../../components/hg_product/hg_product
 import { HG_PRODUCT_IMAGE_LIMIT } from "../../../utils/hg_image_picker/hg_image_picker_policy.js";
 import { HGFormatCoin } from "./hg_mall_amount.js";
 import * as hgProductCellData from "./hg_product_cell_data.js";
+import * as hgMerchantOrdersVM from "./hg_merchant_orders/hg_merchant_orders_vm.js";
 
 const HGTestImagePicker = () => null; // 页面测试验证对真实共享组件的 props 和受控回填契约。
 const hgImageSelectionCode = transformSync(
@@ -53,6 +54,7 @@ function hgMerchantPage(
       if (hgDependency === "react-router-dom") return { Link: "a" };
       if (hgDependency.includes("hg_router_path"))
         return { ROUTE_PATH: { MALL_ORDER_DETAIL: "/mall/orders/:orderId" } };
+      if (hgDependency.endsWith("hg_merchant_orders_vm.js")) return hgMerchantOrdersVM;
       if (hgDependency.endsWith("hg_mall_vm.js"))
         return { default: hgVM, __esModule: true };
       if (hgDependency.endsWith("hg_mall_amount.js")) return { HGFormatCoin };
@@ -508,7 +510,7 @@ test("发货成功刷新当前订单游标并清空运单，失败时仍可重�
   const hgRequests = []; // 当前页面请求的游标及表单提交记录。
   let hgFail = true; // 第一次发货失败，不能提前清除商家填写的运单。
   const hgInstance = hgMerchantPage(
-    "hg_merchant_orders_page.jsx",
+    "hg_merchant_orders/hg_merchant_orders_page.jsx",
     {
       ship: async (...hgArgs) => {
         hgRequests.push(hgArgs);
@@ -524,7 +526,8 @@ test("发货成功刷新当前订单游标并清空运单，失败时仍可重�
     },
     { hgMerchant: { status: 1 } }
   );
-  hgInstance.state.hgCursor = "9";
+  hgInstance.state.hgPage = 2;
+  hgInstance.state.hgCursors = ["", "9"];
   hgInstance.state.hgShipping = {
     orderId: "ORD_1",
     carrier: "顺丰",

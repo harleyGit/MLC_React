@@ -18,7 +18,7 @@ import HGMerchantUnusedImagesPage from "../../mall/hg_merchant_commerce/hg_merch
 import HGMerchantReviewPage from "../../mall/hg_merchant_review/hg_merchant_review_page.jsx";
 import HGMerchantReviewDetailPage from "../../mall/hg_merchant_review/hg_merchant_review_detail_page.jsx";
 import HGMerchantMembershipPlansPage from "../../mall/hg_merchant_membership_plans_page";
-import HGMerchantOrdersPage from "../../mall/hg_merchant_orders_page";
+import HGMerchantOrdersPage from "../../mall/hg_merchant_orders/hg_merchant_orders_page";
 import HGMerchantProductEditPage from "../../mall/hg_merchant_product_edit_page";
 import HGMerchantProductsPage from "../../mall/hg_merchant_products_page";
 import HGMerchantPublishPage from "../../mall/hg_merchant_publish/hg_merchant_publish_page.jsx";

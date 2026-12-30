@@ -2,14 +2,19 @@
  * @Description: 个人中心「商家中心 → 本店订单与发货」页面：本店已支付订单与人工运单登记。
  */
 import React from "react";
-import { Link } from "react-router-dom";
-import { HGPermissionGate } from "../../iam/hg_permission.jsx";
-import { HG_PERMISSIONS } from "../../iam/hg_permission_codes.js";
-import { ROUTE_PATH } from "../../router/hg_router_path";
-import { HGFormatCoin } from "./hg_mall_amount.js";
-import HGMallVM from "./hg_mall_vm.js";
-import styles from "./hg_merchant_center.module.css";
-import HGSimEntry from "./hg_simulation/hg_sim_entry.jsx";
+import HGCollectionView from "../../../../components/hg_collection_view/hg_collection_view.jsx";
+import { HG_COLLECTION_LAYOUT } from "../../../../components/hg_collection_view/hg_collection_view_contract.js";
+import { HGPermissionGate } from "../../../iam/hg_permission.jsx";
+import { HG_PERMISSIONS } from "../../../iam/hg_permission_codes.js";
+import { ROUTE_PATH } from "../../../router/hg_router_path";
+import { HGFormatCoin } from "../hg_mall_amount.js";
+import HGMallOrderPage from "../hg_mall_order_page.jsx";
+import { HG_MALL_ORDER_PAGE_SIZE } from "../hg_mall_order_pagination.js";
+import HGMallVM from "../hg_mall_vm.js";
+import styles from "../hg_merchant_center.module.css";
+import HGSimEntry from "../hg_simulation/hg_sim_entry.jsx";
+import orderStyles from "./hg_merchant_orders.module.css";
+import { hgMerchantOrderPageState } from "./hg_merchant_orders_vm.js";
 
 /**
  * 本店实物订单与发货页。
@@ -22,8 +27,9 @@ export default class HGMerchantOrdersPage extends React.Component {
     hgMerchant: this.props.hgMerchant || null, // 组合模式复用父级商家快照；独立模式自行加载。
     hgStatusLoading: !this.props.hgMerchant, // 独立模式读取商家状态期间展示占位。
     hgOrders: [], // 本店最多 20 笔当前页订单，商家身份由服务端校验。
-    hgCursor: "", // 当前页查询游标；空字符串为第一页。
-    hgNext: "", // 下一页游标；空字符串表示结束。
+    hgPage: 1, // 当前已加载页码，从 1 起。
+    hgCursors: [""], // 已知页的服务端游标，首项为空；末页没有下一项。
+    hgDetailId: "", // 当前展开的订单号，空字符串表示全部收起。
     hgLoading: false, // 订单读取中；尚未获取时不显示空态。
     hgShipping: { orderId: "", carrier: "", trackingNumber: "" }, // 当前填写的待发货运单；未选择订单时 ID 为空。
     hgBusy: false, // 写操作门闩状态，防止快速重复提交。
@@ -38,7 +44,7 @@ export default class HGMerchantOrdersPage extends React.Component {
   componentDidMount() {
     this.hgMounted = true;
     if (this.props.hgMerchant) {
-      this.hgLoadOrders();
+      if (this.props.hgMerchant.status === 1) this.hgLoadOrders();
       return;
     }
     this.hgLoadMerchantStatus();
@@ -66,23 +72,18 @@ export default class HGMerchantOrdersPage extends React.Component {
   };
 
   /** 本店订单来自独立的商家授权接口；翻页时旧响应不可覆盖新结果。 */
-  hgLoadOrders = async (hgCursor = "") => {
-    const hgSeq = ++this.hgSeq;
-    this.setState({ hgLoading: true });
+  hgLoadOrders = async (hgPage = 1) => {
+    const hgCursors = this.state.hgCursors; // 本次翻页使用的游标快照。
+    const hgCursor = hgCursors[hgPage - 1]; // 未探索页没有可用游标。
+    if (hgCursor === undefined) return;
+    const hgSeq = ++this.hgSeq; // 只接受最近一次查询的结果。
+    this.setState({ hgLoading: true, hgError: "" });
     try {
-      const hgPage = await HGMallVM.merchantOrders(hgCursor);
+      const hgResponse = await HGMallVM.merchantOrders(hgCursor); // 当前页的服务端原始响应。
       if (!this.hgMounted || this.hgSeq !== hgSeq) return;
-      if (
-        !Array.isArray(hgPage?.list) ||
-        typeof hgPage?.hasMore !== "boolean" ||
-        typeof hgPage?.nextCursor !== "string"
-      )
-        throw new Error("商品订单响应异常");
       this.setState({
-        hgOrders: hgPage.list,
-        hgCursor,
-        hgNext: hgPage.hasMore ? hgPage.nextCursor : "",
-        hgError: "",
+        ...hgMerchantOrderPageState(hgResponse, hgCursors, hgPage),
+        hgDetailId: "",
       });
     } catch (hgError) {
       if (this.hgMounted && this.hgSeq === hgSeq)
@@ -125,7 +126,7 @@ export default class HGMerchantOrdersPage extends React.Component {
         this.setState({
           hgShipping: { orderId: "", carrier: "", trackingNumber: "" },
         });
-        await this.hgLoadOrders(this.state.hgCursor);
+        await this.hgLoadOrders(this.state.hgPage);
       }
     }, "运单已登记，请等待买家确认收货");
   };
@@ -153,17 +154,18 @@ export default class HGMerchantOrdersPage extends React.Component {
     if (hgOrder.shippingStatus === 2)
       return { label: "已确认收货并结算", className: styles.badgeOn };
     if (hgOrder.shippingStatus === 1)
-      return { label: "已发货", className: styles.badgeShipping };
+      return { label: "已发货", className: orderStyles.badgeShipping };
     return { label: "已支付，待发货", className: styles.badgePending };
   }
 
   /** 单笔订单卡片：交易快照、收件信息与待发货时的运单登记表单。 */
-  renderOrderCard(hgOrder) {
-    const hgBadge = this.hgShippingBadge(hgOrder);
+  renderOrderCard = (hgOrder) => {
+    const hgBadge = this.hgShippingBadge(hgOrder); // 当前订单的履约状态和徽标配色。
+    const hgExpanded = this.state.hgDetailId === hgOrder.orderId; // 同时只展开一笔订单。
     return (
-      <article className={styles.orderCard} key={hgOrder.orderId}>
-        <div className={styles.orderTop}>
-          <h3 className={styles.orderTitle}>
+      <article className={orderStyles.orderCard}>
+        <div className={orderStyles.orderTop}>
+          <h3 className={orderStyles.orderTitle}>
             {hgOrder.title} · {hgOrder.quantity} 件 ·{" "}
             {HGFormatCoin(hgOrder.amount)} M币
           </h3>
@@ -171,8 +173,8 @@ export default class HGMerchantOrdersPage extends React.Component {
             {hgBadge.label}
           </span>
         </div>
-        <p className={styles.orderNo}>订单 {hgOrder.orderId}</p>
-        <div className={styles.receiver}>
+        <p className={orderStyles.orderNo}>订单 {hgOrder.orderId}</p>
+        <div className={orderStyles.receiver}>
           <span>
             <b>收件人：</b>
             {hgOrder.receiverName} · {hgOrder.receiverPhone}
@@ -183,18 +185,26 @@ export default class HGMerchantOrdersPage extends React.Component {
           </span>
         </div>
         <div className={styles.actions}>
-          <Link
-            className={styles.orderLink}
-            to={`${ROUTE_PATH.MALL_ORDER_DETAIL.replace(
-              ":orderId",
-              encodeURIComponent(hgOrder.orderId)
-            )}?merchant=1`}
+          <button
+            type="button"
+            className={orderStyles.orderLink}
+            aria-expanded={hgExpanded}
+            onClick={() =>
+              this.setState({ hgDetailId: hgExpanded ? "" : hgOrder.orderId })
+            }
           >
-            查看订单详情
-          </Link>
+            {hgExpanded ? "收起订单详情" : "查看订单详情"}
+          </button>
         </div>
+        {hgExpanded && (
+          <HGMallOrderPage
+            key={hgOrder.orderId}
+            hgMerchantOrderId={hgOrder.orderId}
+            hgDetailClassName={orderStyles.detail}
+          />
+        )}
         {hgOrder.shippingStatus >= 1 && hgOrder.shippingStatus <= 2 && (
-          <p className={styles.tracking}>
+          <p className={orderStyles.tracking}>
             承运商：{hgOrder.carrier} · 运单号：{hgOrder.trackingNumber}
             （商家录入，非快递轨迹）
           </p>
@@ -202,14 +212,14 @@ export default class HGMerchantOrdersPage extends React.Component {
         {hgOrder.shippingStatus === 0 && this.renderShipForm(hgOrder)}
       </article>
     );
-  }
+  };
 
   /** 运单登记表单：录入前请与承运商核对；提交后等待买家确认收货。 */
   renderShipForm(hgOrder) {
     const hgMatch = this.state.hgShipping.orderId === hgOrder.orderId;
     return (
       <form
-        className={styles.shipForm}
+        className={orderStyles.shipForm}
         onSubmit={(hgEvent) => {
           hgEvent.preventDefault();
           this.hgShip(hgOrder.orderId);
@@ -218,7 +228,7 @@ export default class HGMerchantOrdersPage extends React.Component {
         <span className={styles.formHint}>
           登记运单后请等待买家确认收货；录入前请与承运商核对运单号。
         </span>
-        <div className={styles.shipGrid}>
+        <div className={orderStyles.shipGrid}>
           <label>
             承运商
             <input
@@ -263,27 +273,41 @@ export default class HGMerchantOrdersPage extends React.Component {
     );
   }
 
-  renderPager() {
-    const { hgCursor, hgNext, hgBusy } = this.state;
+
+  /** 使用相邻游标翻页，加载或发货时锁定分页，避免跳过当前页。 */
+  renderOrders() {
+    const { hgOrders, hgPage, hgCursors, hgLoading, hgBusy } = this.state; // 当前页数据、页码、游标历史和操作状态。
+    if (hgLoading && !hgOrders.length) {
+      return <p role="status" className={styles.loading}>正在加载本店订单...</p>;
+    }
+    if (this.state.hgError && !hgOrders.length) {
+      return (
+        <button type="button" className={styles.btnGhost} onClick={() => this.hgLoadOrders(hgPage)}>
+          重新加载订单
+        </button>
+      );
+    }
     return (
-      <div className={styles.pager}>
-        <button
-          type="button"
-          className={styles.btnGhost}
-          disabled={!hgCursor || hgBusy}
-          onClick={() => this.hgLoadOrders()}
-        >
-          回到最新订单
-        </button>
-        <button
-          type="button"
-          className={styles.btnGhost}
-          disabled={!hgNext || hgBusy}
-          onClick={() => this.hgLoadOrders(hgNext)}
-        >
-          下一页订单
-        </button>
-      </div>
+      <HGCollectionView
+        items={hgOrders}
+        getKey={(hgOrder) => hgOrder.orderId}
+        renderCell={this.renderOrderCard}
+        layout={HG_COLLECTION_LAYOUT.LIST}
+        fillHeight={false}
+        align="left"
+        loading={hgLoading || hgBusy}
+        pageKey={hgPage}
+        ariaLabel="本店实物订单列表"
+        emptyText="暂无本店订单，买家支付实物商品后，订单会出现在这里等待发货。"
+        pagination={{
+          mode: "cursor",
+          current: hgPage,
+          pageSize: HG_MALL_ORDER_PAGE_SIZE,
+          hasPreviousPage: hgPage > 1,
+          hasNextPage: Boolean(hgCursors[hgPage]),
+        }}
+        onChange={({ current }) => this.hgLoadOrders(current)}
+      />
     );
   }
 
@@ -291,8 +315,6 @@ export default class HGMerchantOrdersPage extends React.Component {
     const {
       hgMerchant,
       hgStatusLoading,
-      hgOrders,
-      hgLoading,
       hgError,
       hgNotice,
     } = this.state;
@@ -336,21 +358,7 @@ export default class HGMerchantOrdersPage extends React.Component {
               正在读取商家状态...
             </p>
           ) : hgMerchant?.status === 1 ? (
-            hgLoading ? (
-              <p role="status" className={styles.loading}>
-                正在加载本店订单...
-              </p>
-            ) : hgOrders.length ? (
-              <>
-                {hgOrders.map((hgOrder) => this.renderOrderCard(hgOrder))}
-                {this.renderPager()}
-              </>
-            ) : (
-              <div className={styles.empty}>
-                <strong>暂无本店订单</strong>
-                <span>买家支付实物商品后，订单会出现在这里等待发货。</span>
-              </div>
-            )
+            this.renderOrders()
           ) : (
             <div className={styles.empty}>
               <strong>尚未开通商家权限</strong>

@@ -5,7 +5,7 @@ import { HGFormatCoin } from "./hg_mall_amount.js";
 import HGMallVM from "./hg_mall_vm.js";
 import styles from "./hg_mall_page.module.css";
 
-/** 独立商品订单详情页；路由只传订单号，地址与价格按登录身份从服务端读取。 */
+/** 商品订单详情。商家列表传入 hgMerchantOrderId 和 hgDetailClassName 内嵌展示，独立页面从路由读取订单号。 */
 export default class HGMallOrderPage extends React.Component {
   state = {
     hgOrder: null, // 当前本人或本店订单快照；null 表示尚未读取或读取失败。
@@ -19,8 +19,8 @@ export default class HGMallOrderPage extends React.Component {
   hgPaying = false; // 同步支付门闩，避免等待 setState 时重复点击。
   hgPayRequest = 0; // 支付请求代次；路由改变后旧请求不得解除新订单的门闩。
 
-  /** 商家模式由查询参数选择，真实权限仍由服务端商家详情接口校验。 */
-  hgIsMerchant = () => this.props.location?.search === "?merchant=1";
+  /** 内嵌订单号或商家直达链接均使用商家授权接口。 */
+  hgIsMerchant = () => Boolean(this.props.hgMerchantOrderId) || this.props.location?.search === "?merchant=1";
 
   componentDidMount() {
     this.hgMounted = true;
@@ -28,7 +28,11 @@ export default class HGMallOrderPage extends React.Component {
   }
 
   componentDidUpdate(hgPrevious) {
-    if (hgPrevious.params?.orderId !== this.props.params?.orderId || hgPrevious.location?.search !== this.props.location?.search) {
+    if (
+      hgPrevious.hgMerchantOrderId !== this.props.hgMerchantOrderId ||
+      hgPrevious.params?.orderId !== this.props.params?.orderId ||
+      hgPrevious.location?.search !== this.props.location?.search
+    ) {
       this.hgRequest += 1;
       this.hgPayRequest += 1;
       this.hgPaying = false;
@@ -46,7 +50,7 @@ export default class HGMallOrderPage extends React.Component {
   /** 点查本人订单；待支付与过期快照由买家详情接口返回，商家仅查询已支付履约单。 */
   hgLoadOrder = async () => {
     const hgRequest = ++this.hgRequest; // 本次读取身份；旧响应不得覆盖新路由订单。
-    const hgOrderId = this.props.params?.orderId; // 路由订单号，仅服务端决定归属与可见字段。
+    const hgOrderId = this.props.hgMerchantOrderId ?? this.props.params?.orderId; // 列表或路由提供订单号，由服务端校验归属。
     const hgMerchant = this.hgIsMerchant(); // 本次详情读取的买家或商家入口。
     this.setState({ hgLoading: true, hgError: "" });
     try {
@@ -94,8 +98,9 @@ export default class HGMallOrderPage extends React.Component {
     const hgOrder = this.state.hgOrder; // 当前授权的订单快照，缺失时由加载/错误区块展示。
     if (!hgOrder) return null;
     const hgStatus = hgOrder.tradeStatus === 1 ? "待支付" : hgOrder.tradeStatus === 5 ? "超时取消，库存已释放" : hgOrder.shippingStatus === 3 ? "未发货已退款" : hgOrder.shippingStatus === 2 ? "已确认收货并结算" : hgOrder.shippingStatus === 1 ? "已发货" : "已支付，待发货"; // 本期实物订单状态。
-    return <article className={styles.orderCard}>
-      <h2>{hgOrder.title}</h2>
+    const hgEmbedded = Boolean(this.props.hgMerchantOrderId); // 内嵌时商品标题已在外层卡片展示。
+    return <article className={hgEmbedded ? undefined : styles.orderCard}>
+      {!hgEmbedded && <h2>{hgOrder.title}</h2>}
       <p>订单号：{hgOrder.orderId} · {hgStatus}</p>
       <p>商品规格：{hgOrder.skuTitle} · 单价 {HGFormatCoin(hgOrder.unitAmount)} M币 · 数量 {hgOrder.quantity} 件</p>
       <p>订单金额：<strong>{HGFormatCoin(hgOrder.amount)} M币</strong></p>
@@ -113,18 +118,27 @@ export default class HGMallOrderPage extends React.Component {
     return this.props.pageNavigator.backFromLink(event, ROUTE_PATH.USER_CENTER);
   };
 
-  /** 直接访问订单详情时返回个人中心，站内进入时返回原列表。 */
+  /** 列表内嵌详情沿用商家卡片样式，独立详情使用页面标题和面板。 */
+  renderDetail() {
+    const hgEmbedded = Boolean(this.props.hgMerchantOrderId); // 挂载在商家订单卡片内时使用三级标题。
+    return (
+      <section className={hgEmbedded ? this.props.hgDetailClassName : styles.section} aria-label="商品订单详情">
+        {hgEmbedded ? <h3>商品订单详情</h3> : <h1>商品订单详情</h1>}
+        {this.state.hgLoading && <p role="status">正在加载订单详情...</p>}
+        {this.state.hgError && <p role="alert" className={styles.error}>{this.state.hgError} <button type="button" onClick={this.hgLoadOrder}>刷新订单</button></p>}
+        {this.state.hgNotice && <p role="status" className={styles.notice}>{this.state.hgNotice}</p>}
+        {this.renderOrder()}
+      </section>
+    );
+  }
+
+  /** 商家在列表中展开详情，买家独立页面保留历史导航。 */
   render() {
+    if (this.props.hgMerchantOrderId) return this.renderDetail();
     return <main className={styles.page}>
       <div className={styles.content}>
-        <Link to={ROUTE_PATH.USER_CENTER} onClick={this.hgBack}>← 返回</Link>
-        <section className={styles.section} aria-label="商品订单详情">
-          <h1>商品订单详情</h1>
-          {this.state.hgLoading && <p role="status">正在加载订单详情...</p>}
-          {this.state.hgError && <p role="alert" className={styles.error}>{this.state.hgError} <button type="button" onClick={this.hgLoadOrder}>刷新订单</button></p>}
-          {this.state.hgNotice && <p role="status" className={styles.notice}>{this.state.hgNotice}</p>}
-          {this.renderOrder()}
-        </section>
+        {!this.hgIsMerchant() && <Link to={ROUTE_PATH.USER_CENTER} onClick={this.hgBack}>← 返回</Link>}
+        {this.renderDetail()}
       </div>
     </main>;
   }

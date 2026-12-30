@@ -1,0 +1,107 @@
+/* 订单卡片：交易快照 + 收件信息块 + 运单登记表单。 */
+.orderCard {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #e6e8f0;
+  border-radius: 12px;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.orderTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.orderTitle {
+  margin: 0;
+  font-size: 15px;
+}
+.orderNo {
+  margin: 0;
+  color: #8b92a8;
+  font-size: 12px;
+}
+.badgeShipping {
+  color: #1d5fd1;
+  background: #e9f1ff;
+}
+.receiver {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f7f8fc;
+  color: #4b5164;
+  font-size: 13px;
+}
+.receiver b {
+  color: #1b1e2b;
+}
+.tracking {
+  margin: 0;
+  color: #5a6076;
+  font-size: 13px;
+}
+.orderLink {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #6c4cf1;
+  font-weight: 600;
+}
+.orderLink[aria-expanded="true"] {
+  color: #4b38b6;
+}
+.detail {
+  padding: 12px;
+  border-radius: 10px;
+  background: #f7f8fc;
+  overflow-wrap: anywhere;
+}
+.detail h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.detail p {
+  margin: 6px 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.detail button,
+.shipForm button {
+  min-height: 44px;
+}
+.shipForm {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px dashed #dcd3ff;
+  border-radius: 10px;
+  background: #fbfaff;
+}
+.shipGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+  max-width: 560px;
+}
+.shipGrid label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  color: #5a6076;
+}
+.shipGrid input {
+  padding: 9px 11px;
+  border: 1px solid #dcd3ff;
+  border-radius: 8px;
+  min-width: 0;
+  min-height: 44px;
+  font: inherit;
+  font-size: 16px;
+  color: #1b1e2b;
+}
