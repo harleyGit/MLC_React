@@ -1,0 +1,53 @@
+.cashier {
+  width: min(100%, 75rem);
+  margin-inline: auto;
+  font-variant-numeric: tabular-nums;
+}
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+.summary > div { min-width: 0; }
+.methods {
+  display: grid;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  gap: .65rem;
+}
+.methods legend { padding: 0 0 .9rem; font-size: 1.15rem; font-weight: 700; }
+.method {
+  min-height: 3.75rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  border: 1px solid var(--hg-color-border);
+  border-radius: .8rem;
+  padding: .75rem 1rem;
+  cursor: pointer;
+}
+.method span { font-size: .875rem; color: var(--hg-color-text-secondary); }
+.method input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--hg-color-primary-active);
+}
+.method[data-selected="true"] {
+  background: var(--color-primary-soft);
+  border-color: var(--hg-color-primary);
+}
+.method:focus-within { outline: 2px solid var(--hg-color-primary); outline-offset: 2px; }
+.methods:disabled .method { cursor: wait; }
+.cashier .pay { width: 100%; font-size: 1.1875rem; font-weight: 700; }
+.cashier .link { display: inline-flex; align-items: center; min-height: 44px; }
+.timer { color: var(--hg-color-primary-active); font-weight: 700; }
+@media (max-width: 767px) {
+  .method { gap: .5rem; padding: .65rem; }
+  .summary { gap: .65rem; }
+}

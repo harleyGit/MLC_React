@@ -13,6 +13,14 @@ let productState = "ready"; // 商品请求可分别注入失败、空列表和�
 let simEnabled = false; // 独立接口只在买家用例中打开。
 let simPaid = false; // 本夹具的权威付款状态，不作为后端验收证据。
 let simConfirmCalls = 0; // 用以核对刷新和关闭弹层不会重发命令。
+const hgCashierChannels = [
+  ["MLC_BANK_CARD", "MLC 银行卡"], ["ALIPAY", "支付宝支付"],
+  ["WECHAT_PAY", "微信支付"], ["UNIONPAY", "银联支付"], ["BANK_CARD", "其他银行卡"],
+].map(([code, name], index) => ({
+  code, name, enabled: index === 0, action: index === 0 ? "PIN_REQUIRED" : "NONE",
+  disabledReason: index === 0 ? "" : "暂未开通",
+})); // 与 debug 返回的渠道能力契约一致，不实际访问外部渠道。
+let hgAttempt = ""; // 只记录非敏感尝试号，核对授权与提交是否同一次。
 let simShop = false; // 仅 UI 夹具使用，真实店铺与权限另有隔离集成。
 const simPacked = new Set(); // 记下已受理打包，用于验证页面不会把冲突行当成已打包。
 const simPackCalls = []; // 记录非敏感业务 ID，断言逐单提交。
@@ -44,6 +52,10 @@ const browser = await hgOpenBrowser(
               paymentId: "SIMPAY-TEST",
               orderId: "SIMORDER-TEST",
               amountMinor: "599900",
+              currency: "CNY",
+              title: "收银台测试商品",
+              quantity: 1,
+              channel: simPaid ? "MLC_BANK_CARD" : "",
               status: simPaid ? "PAID" : "READY",
               version: simPaid ? "2" : "1",
               expiresAt: new Date(Date.now() + 120_000).toISOString(),
@@ -81,6 +93,7 @@ const browser = await hgOpenBrowser(
                 return {
                   result: {
                     ...payment,
+                    channels: hgCashierChannels,
                     acceptNew: true,
                     pinReady: true,
                     card: {
@@ -91,12 +104,21 @@ const browser = await hgOpenBrowser(
                     },
                   },
                 };
-              case "/payments/challenges":
-                return { result: { challengeId: "SIMCHALLENGE-TEST" } };
-              case "/payments/confirm":
+              case "/payments/challenges": {
+                const { channel, attemptId } = JSON.parse(request.postData);
+                assert.equal(channel, "MLC_BANK_CARD");
+                assert.ok(attemptId);
+                hgAttempt = attemptId;
+                return { result: { ...payment, challengeId: "a".repeat(64) } };
+              }
+              case "/payments/confirm": {
+                const { channel, attemptId } = JSON.parse(request.postData);
+                assert.equal(channel, "MLC_BANK_CARD");
+                assert.equal(attemptId, hgAttempt);
                 simConfirmCalls++;
                 simPaid = true;
                 return { status: 503, message: "夹具：已提交但响应中断" };
+              }
               case "/payments/detail":
                 return { result: payment };
               case "/merchant/orders":
@@ -194,9 +216,9 @@ async function hgBuyerAgainstGo() {
     await browser.resize(1440, 900);
     await browser.navigate(
       `/mall/commerce/${live.product}?skuId=${live.sku}`,
-      byText("a", "使用虚拟卡购买")
+      byText("a", "立即购买")
     );
-    await clickText("a", "使用虚拟卡购买");
+    await clickText("a", "立即购买");
     await browser.wait(
       `${byText("button", "确认金额并提交订单")}?.disabled === false`
     );
@@ -243,10 +265,11 @@ async function hgBuyerAgainstGo() {
     await browser.wait('document.body.innerText.includes(" PIN 已生效")');
     await browser.navigate(
       cashier,
-      `${byText("button", "确认付款")}?.disabled === false`
+      `${byText("button", "确认支付 ¥5,999.00")}?.disabled === false`
     );
     const enterPIN = async (pin) => {
-      await clickText("button", "确认付款");
+      await clickText("button", "确认支付 ¥5,999.00");
+      await browser.wait('document.querySelector("dialog[open] input[type=password]")');
       await browser.click("dialog[open] input[type=password]");
       await browser.type(pin);
       await clickText("dialog[open] button", "提交付款");
@@ -273,13 +296,13 @@ async function hgBuyerAgainstGo() {
       `document.body.innerText.includes("付款结果核对中") &&
       ${byText(
         "button",
-        "查询权威状态"
+        "刷新支付状态"
       )}?.disabled === false && !document.querySelector("dialog[open]")`,
       12_000
     );
     assert.equal(await committed("payment"), true);
     assert.equal(
-      await browser.evaluate(`${byText("button", "确认付款")}.disabled`),
+      await browser.evaluate(`${byText("button", "正在核对付款")}.disabled`),
       true
     );
     assert.equal(
@@ -313,9 +336,9 @@ async function hgBuyerAgainstGo() {
     await browser.foreground();
     await browser.wait(`window.hgTradePeer?.document.body?.innerText.includes("支付成功") ||
       Boolean(Array.from(window.hgTradePeer?.document.querySelectorAll("button") || [])
-        .find(button => button.textContent === "查询权威状态"))`);
+        .find(button => button.textContent === "刷新支付状态"))`);
     await browser.evaluate(`Array.from(window.hgTradePeer.document.querySelectorAll("button"))
-      .find(button => button.textContent === "查询权威状态")?.click(); true`);
+      .find(button => button.textContent === "刷新支付状态")?.click(); true`);
     await browser.wait(
       'window.hgTradePeer?.document.body?.innerText.includes("支付成功")'
     );
@@ -390,7 +413,7 @@ async function hgStaffAgainstGo(orderPath) {
     await enter(`${sheet} input[name=mfaCode]`, code);
   };
   const openApproval = async () => {
-    const row = `Array.from(document.querySelectorAll('[aria-label="虚拟银行审批队列"] tbody tr'))
+    const row = `Array.from(document.querySelectorAll('[aria-label="MLC 银行卡审批队列"] tbody tr'))
       .find(row => row.cells[0].textContent === ${JSON.stringify(
         live.ticket
       )})`;
@@ -489,7 +512,7 @@ async function hgStaffAgainstGo(orderPath) {
   // 展开真实运维菜单，检查三个入口均可点击，不能只凭直达路由判断菜单可见。
   const hgMenu = 'nav[aria-label="栏目导航"] button';
   await clickText(hgMenu, "商城");
-  for (const hgTitle of ["虚拟银行卡管理", "售后核对", "承运商"]) {
+  for (const hgTitle of ["MLC 银行卡管理", "售后核对", "承运商"]) {
     await clickText(hgMenu, hgTitle);
     await browser.wait(
       `document.querySelector("h1")?.textContent === ${JSON.stringify(hgTitle)}`
@@ -763,9 +786,9 @@ async function hgFixtureInteractions() {
     await browser.resize(1440, 900);
     await browser.navigate(
       "/mall/commerce/123?skuId=sku-blue",
-      byText("a", "使用虚拟卡购买")
+      byText("a", "立即购买")
     );
-    await clickText("a", "使用虚拟卡购买");
+    await clickText("a", "立即购买");
     await browser.wait(
       'Boolean(document.querySelector("main h1")?.textContent === "确认订单")'
     );
@@ -783,8 +806,8 @@ async function hgFixtureInteractions() {
       );
     }
     await clickText("button", "确认金额并提交订单");
-    await browser.wait(`${byText("button", "确认付款")}?.disabled === false`);
-    await clickText("button", "确认付款");
+    await browser.wait(`${byText("button", "确认支付 ¥5,999.00")}?.disabled === false`);
+    await clickText("button", "确认支付 ¥5,999.00");
     await browser.wait(
       'document.querySelector("dialog[open] input[type=password]")'
     );
@@ -793,7 +816,8 @@ async function hgFixtureInteractions() {
     await browser.key("Escape");
     await browser.wait('!document.querySelector("dialog[open]")');
     assert.equal(simConfirmCalls, 0);
-    await clickText("button", "确认付款");
+    await clickText("button", "确认支付 ¥5,999.00");
+    await browser.wait('document.querySelector("dialog[open] input[type=password]")');
     assert.equal(
       await browser.evaluate(
         'document.querySelector("dialog[open] input").value'
@@ -1046,5 +1070,63 @@ async function hgFixtureInteractions() {
   );
 }
 
+/** 单独验证 debug 收银台，复用签名请求、真实路由及断线夹具，不访问任何支付机构。 */
+async function hgCashierInteractions() {
+  simEnabled = true;
+  const pay = "确认支付 ¥5,999.00"; // 固定夹具的权威价格。
+  const pin = 'dialog[open] input[type="password"]'; // 仅 MLC 银行卡可见。
+  const choose = async (code) => {
+    const selector = `input[value="${code}"]`; // 将目标滚到可视区中部，避开移动端固定导航。
+    await browser.evaluate(`document.querySelector('${selector}').scrollIntoView({ block: "center", behavior: "instant" })`);
+    await browser.tap(selector);
+    await browser.wait(`document.querySelector('${selector}').checked`);
+  };
+  try {
+    await browser.resize(1440, 900);
+    await browser.navigate("/mall/commerce/cart", byText("a", "去结算"));
+    const checkout = await browser.evaluate(`${byText("a", "去结算")}.getAttribute("href")`);
+    assert.ok(checkout.includes("productId=123") && checkout.includes("skuId=sku-blue") && checkout.includes("quantity=1"));
+    await clickText("a", "去结算");
+    await browser.wait(`${byText("button", "确认金额并提交订单")}?.disabled === false`);
+    await clickText("button", "确认金额并提交订单");
+    await browser.wait(`${byText("button", pay)}?.disabled === false`);
+    assert.deepEqual(await browser.evaluate(`Array.from(document.querySelectorAll('input[name="paymentChannel"]'), node => node.value)`),
+      hgCashierChannels.map(({ code }) => code));
+    for (const width of [1440, 1024, 1023, 768, 767, 390, 320]) {
+      await browser.resize(width, 900);
+      assert.equal(await browser.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1"), true, `收银台 ${width}px 溢出`);
+    }
+    for (const { code } of hgCashierChannels.slice(1)) {
+      await choose(code);
+      await browser.wait(`${byText("button", "暂不可支付")}?.disabled === true`);
+      assert.equal(await browser.evaluate(`document.querySelector('input[type="password"]') === null`), true);
+    }
+    assert.equal(browser.calls.filter(({ method, path }) => method === "POST" && path.includes("/payments/")).length, 0);
+    await choose("MLC_BANK_CARD");
+    await clickText("button", pay);
+    await browser.wait(`document.querySelector('${pin}')`);
+    await browser.type("000001");
+    await browser.key("Escape");
+    await browser.wait('!document.querySelector("dialog[open]")');
+    assert.equal(simConfirmCalls, 0);
+    await clickText("button", pay);
+    await browser.wait(`document.querySelector('${pin}')?.value === ""`);
+    await browser.type("000001");
+    await clickText("dialog[open] button", "提交付款");
+    await browser.wait('document.body.innerText.includes("支付成功")');
+    await browser.navigate("/mall/simulation/payment/SIMPAY-TEST", 'document.body.innerText.includes("付款方式：MLC 银行卡")');
+    assert.equal(simConfirmCalls, 1);
+    assert.equal(await browser.evaluate('JSON.stringify({...sessionStorage, ...localStorage}).includes("000001")'), false);
+    assert.deepEqual(browser.exceptions, []);
+    console.log("通过：购物车 SKU、报价下单、收银台 7 档宽度、五种方式、占位保护、关闭清空、提交断线补读及结果页。");
+  } catch (error) {
+    console.error("收银台检查位置", browser.calls.slice(-5), browser.exceptions);
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
 if (live) await hgBuyerAgainstGo();
+else if (process.argv.includes("--cashier")) await hgCashierInteractions();
 else await hgFixtureInteractions();

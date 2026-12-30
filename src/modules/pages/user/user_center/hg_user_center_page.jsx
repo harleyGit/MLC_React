@@ -22,8 +22,8 @@ import HGMerchantOrdersPage from "../../mall/hg_merchant_orders/hg_merchant_orde
 import HGMerchantProductEditPage from "../../mall/hg_merchant_product_edit_page";
 import HGMerchantProductsPage from "../../mall/hg_merchant_products_page";
 import HGMerchantPublishPage from "../../mall/hg_merchant_publish/hg_merchant_publish_page.jsx";
-import HGSimOrderPage from "../../mall/hg_simulation/hg_sim_order_page.jsx";
-import HGSimTradePage from "../../mall/hg_simulation/hg_sim_trade_page.jsx";
+import HGSimOrderPage from "../../mall/hg_order/hg_order_page.jsx";
+import HGSimTradePage from "../../mall/hg_trade/hg_sim_trade_page.jsx";
 import { hgCurrentIAMUser } from "../../../iam/hg_iam_session.js";
 import HGMerchantApplyPage from "./hg_merchant_apply/hg_merchant_apply_page";
 import HGMFARecoveryPage from "./hg_security_center/hg_mfa_recovery_page";

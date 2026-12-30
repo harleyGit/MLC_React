@@ -12,7 +12,7 @@ import HGProductImageViewer from "../hg_commerce_product_content/hg_product_imag
 import { hgMatchedSKU, hgRestoreSKUSelection } from "../hg_commerce_sku.js";
 import styles from "../hg_commerce_studio.module.css";
 import HGCommerceVM from "../hg_commerce_vm.js";
-import HGSimTradeVM from "../hg_simulation/hg_sim_trade_vm.jsx";
+import HGSimTradeVM from "../hg_trade/hg_sim_trade_vm.jsx";
 import detail from "./hg_commerce_buyer_detail.module.css";
 import HGCommerceDetailTabs from "./hg_commerce_detail_tabs.jsx";
 import HGCommercePurchasePanel from "./hg_commerce_purchase_panel.jsx";
@@ -336,7 +336,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
           >
             {this.state.hgCartBusy ? "加入中…" : "加入购物车"}
           </button>
-          {hgCanBuy && hgFormal && (
+          {hgCanBuy && hgFormal && !this.state.hgSimEnabled && (
             <Link className={styles.secondary} to={hgCheckout}>
               立即购买
             </Link>
@@ -348,7 +348,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
                 className={styles.secondary}
                 to={`${ROUTE_PATH.COMMERCE_SIM_CHECKOUT}?${hgParams}`}
               >
-                发起拼单购买
+                立即购买
               </Link>
             )}
           {hgCanBuy && hgFormal && hgSKU.groupPriceCent > 0 && !hgCompact && (

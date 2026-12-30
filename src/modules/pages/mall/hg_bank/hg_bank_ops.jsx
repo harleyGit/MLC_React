@@ -5,16 +5,16 @@ import { hgEvaluateAccess } from "../../../iam/hg_access_evaluator.js";
 import { HGIAMContext } from "../../../iam/hg_iam_provider.jsx";
 import { HG_PERMISSIONS } from "../../../iam/hg_permission_codes.js";
 import styles from "../hg_commerce_studio.module.css";
-import sim from "./hg_sim_trade.module.css";
+import sim from "../hg_trade/hg_sim_trade.module.css";
 import {
   hgSimCommandKey,
   hgSimID,
   hgSimIDPattern,
   hgSimMoney,
   hgSimTime,
-} from "./hg_sim_trade_model.js";
-import { HGSimPager } from "./hg_sim_trade_view.jsx";
-import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
+} from "../hg_trade/hg_sim_trade_model.js";
+import { HGSimPager } from "../hg_trade/hg_sim_trade_view.jsx";
+import HGSimTradeVM from "../hg_trade/hg_sim_trade_vm.jsx";
 
 const hgBankKinds = { ADJUST: "调账", POLICY: "开户策略", FREEZE: "卡状态" };
 const hgBankStates = {
@@ -396,7 +396,7 @@ class HGSimBankWorkspace extends React.Component {
       <div
         className={sim.table}
         role="region"
-        aria-label="虚拟银行审批队列"
+        aria-label="MLC 银行卡审批队列"
         tabIndex={0}
       >
         <table>
@@ -586,7 +586,7 @@ class HGSimBankWorkspace extends React.Component {
     return (
       <>
         <p>
-          账户 {detail.card.accountId} · 虚拟卡尾号 {detail.card.last4}
+          账户 {detail.card.accountId} · MLC 银行卡尾号 {detail.card.last4}
         </p>
         {data.items.length ? (
           <div
@@ -685,10 +685,10 @@ class HGSimBankWorkspace extends React.Component {
         className={`${styles.studio} ${styles.surface} ${styles.stack} ${sim.trade}`}
       >
         <header>
-          <h1>虚拟银行卡管理</h1>
+          <h1>MLC 银行卡管理</h1>
           <p>仅处理人民币；任何余额或策略变更都须独立超管复核。</p>
         </header>
-        <nav className={sim.bar} aria-label="虚拟银行视图">
+        <nav className={sim.bar} aria-label="MLC 银行卡视图">
           <button
             type="button"
             className={styles.secondary}
@@ -710,7 +710,7 @@ class HGSimBankWorkspace extends React.Component {
             className={styles.secondary}
             onClick={this.load}
           >
-            刷新虚拟银行数据
+            刷新银行卡数据
           </button>
         </nav>
         {cards && policy && (

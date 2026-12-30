@@ -8,17 +8,17 @@ import HGIconPage from "../../../../components/hg_icon/hg_icon_page.jsx";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
 import styles from "../hg_commerce_studio.module.css";
 import { hgSecureRequestId } from "../hg_mall_security.js";
-import { hgSimSync } from "./hg_sim_sync.js";
-import sim from "./hg_sim_trade.module.css";
+import { hgSimSync } from "../hg_trade/hg_sim_sync.js";
+import sim from "../hg_trade/hg_sim_trade.module.css";
 import {
   hgSimLabels,
   hgSimLatest,
   hgSimMoney,
   hgSimRoute,
   hgSimTime,
-} from "./hg_sim_trade_model.js";
-import { HGSimAmount, HGSimItem, HGSimState } from "./hg_sim_trade_view.jsx";
-import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
+} from "../hg_trade/hg_sim_trade_model.js";
+import { HGSimAmount, HGSimItem, HGSimState } from "../hg_trade/hg_sim_trade_view.jsx";
+import HGSimTradeVM from "../hg_trade/hg_sim_trade_vm.jsx";
 
 const hgTabs = [
   ["", "全部"],

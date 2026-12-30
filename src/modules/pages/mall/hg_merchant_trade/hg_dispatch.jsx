@@ -6,8 +6,8 @@ import { HGPermissionGate } from "../../../iam/hg_permission.jsx";
 import { HG_PERMISSIONS } from "../../../iam/hg_permission_codes.js";
 import HGAddressBookVM from "../../user/address/hg_address_book_vm.jsx";
 import styles from "../hg_commerce_studio.module.css";
-import { hgSimSync } from "./hg_sim_sync.js";
-import sim from "./hg_sim_trade.module.css";
+import { hgSimSync } from "../hg_trade/hg_sim_sync.js";
+import sim from "../hg_trade/hg_sim_trade.module.css";
 import {
   hgSimCommandKey,
   hgSimID,
@@ -17,9 +17,9 @@ import {
   hgSimLatest,
   hgSimMoney,
   hgSimTime,
-} from "./hg_sim_trade_model.js";
-import { HGSimItem, HGSimPager, HGSimState } from "./hg_sim_trade_view.jsx";
-import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
+} from "../hg_trade/hg_sim_trade_model.js";
+import { HGSimItem, HGSimPager, HGSimState } from "../hg_trade/hg_sim_trade_view.jsx";
+import HGSimTradeVM from "../hg_trade/hg_sim_trade_vm.jsx";
 
 const hgDispatchActions = {
   pack: { path: "pack", label: "确认打包" },

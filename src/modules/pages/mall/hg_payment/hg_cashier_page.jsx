@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
 import styles from "../hg_commerce_studio.module.css";
 import { hgSecureRequestId } from "../hg_mall_security.js";
-import { hgSimSync } from "./hg_sim_sync.js";
-import sim from "./hg_sim_trade.module.css";
+import { hgSimSync } from "../hg_trade/hg_sim_sync.js";
+import sim from "../hg_trade/hg_sim_trade.module.css";
 import {
   hgSimLatest,
   hgSimMoney,
@@ -13,9 +13,19 @@ import {
   hgSimSavePending,
   hgSimSeconds,
   hgSimSufficient,
-} from "./hg_sim_trade_model.js";
-import { HGSimAmount, HGSimState } from "./hg_sim_trade_view.jsx";
-import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
+} from "../hg_trade/hg_sim_trade_model.js";
+import { HGSimAmount, HGSimState } from "../hg_trade/hg_sim_trade_view.jsx";
+import HGSimTradeVM from "../hg_trade/hg_sim_trade_vm.jsx";
+import HGPaymentMethods from "./hg_payment_methods.jsx";
+import ui from "./hg_cashier.module.css";
+
+const hgCardChannel = "MLC_BANK_CARD"; // 仅银行卡允许打开本站支付密码框。
+const hgCardErrors = {
+  PAYMENT_PIN_INVALID: "支付密码错误。",
+  PAYMENT_PIN_REQUIRED: "请先设置 MLC 银行卡支付密码。",
+  PAYMENT_CARD_FROZEN: "MLC 银行卡已冻结。",
+  PAYMENT_BALANCE_INSUFFICIENT: "MLC 银行卡余额不足。",
+}; // 保持原业务码，统一银行卡对用户的名称。
 
 const hgDefinitivePayment = new Set([
   "PAYMENT_PIN_INVALID",
@@ -29,9 +39,10 @@ const hgDefinitivePayment = new Set([
 ]); // 权威响应才可将当前尝试显示为明确拒绝。
 
 /** 本人收银台与结果页共享权威查询；输入仅存在表单 DOM 和单次请求正文。 */
-export default class HGSimCashierPage extends React.Component {
+export default class HGCashierPage extends React.Component {
   state = {
-    payment: null, // 本人权威付款单，可能附虚拟卡。
+    payment: null, // 本人权威付款单、支付方式与银行卡摘要。
+    selected: "", // 只在本页保存选中渠道，首屏使用服务端首个可用项。
     loading: true, // 尚未读取首屏。
     busy: false, // 正在提交一次卡激活或付款请求。
     pending: null, // 非秘密尝试 ID 和恢复窗口。
@@ -48,6 +59,8 @@ export default class HGSimCashierPage extends React.Component {
   sync = null; // 本人通知及重连补读清理。
   clock = null; // 可见倒计时。
   read = 0; // 更晚请求优先，旧收银台响应不能覆盖较新的余额。
+  authorization = null; // 仅在弹窗打开时保留一次性授权，关闭即清除。
+  attemptId = ""; // 签发响应不确定时在本页复用同一尝试号。
 
   componentDidMount() {
     this.scope = new AbortController();
@@ -61,7 +74,7 @@ export default class HGSimCashierPage extends React.Component {
     this.scope.abort();
     this.sync?.stop();
     clearInterval(this.clock);
-    this.erasePIN();
+    this.clearAuthorization();
   }
 
   pendingScope() {
@@ -89,7 +102,13 @@ export default class HGSimCashierPage extends React.Component {
         payment.serverNow,
         performance.now() - this.receivedAt
       );
-      if (remaining !== this.state.remaining) this.setState({ remaining });
+      if (remaining !== this.state.remaining) {
+        this.setState({ remaining });
+        if (!remaining) {
+          this.dialog.current?.close();
+          this.sync?.recheck();
+        }
+      }
     }
   };
 
@@ -105,15 +124,25 @@ export default class HGSimCashierPage extends React.Component {
         { paymentId }
       );
       if (scope.signal.aborted || read !== this.read) return false;
+      if (snapshot?.paymentId !== paymentId || !/^[1-9]\d{0,19}$/.test(snapshot.version)) {
+        this.setState({ readError: "支付单信息不完整，请重新查询。" });
+        return true;
+      }
       // 补读成功只清除查询错误，保留支付拒绝等业务提示。
       if (this.state.readError) this.setState({ readError: "" });
       const latest = hgSimLatest(this.state.payment, snapshot);
       if (latest === snapshot) {
         this.receivedAt = performance.now();
-        this.setState({
+        const methods = snapshot.channels || []; // 结果页只回传实际方式，无候选项。
+        this.setState((previous) => ({
           payment: snapshot,
+          selected: previous.selected || methods.find((item) => item.enabled === true)?.code || methods[0]?.code || "",
           remaining: hgSimSeconds(snapshot.expiresAt, snapshot.serverNow, 0),
-        });
+        }));
+        if (this.authorization && !this.matchesAuthorization(snapshot)) {
+          this.dialog.current?.close();
+          this.clearAuthorization();
+        }
       }
       if (latest.status === "PAID" || latest.status === "CLOSED") {
         this.savePending(null);
@@ -176,9 +205,15 @@ export default class HGSimCashierPage extends React.Component {
     }
   };
 
+  /** 不按展示名称分支；选择外部渠道时绝不沿用内卡扣款逻辑。 */
   canPay() {
-    const { payment, remaining } = this.state;
+    const { payment, remaining, selected } = this.state; // 本页选择、服务器付款事实和倒计时。
+    const method = payment?.channels?.find((item) => item.code === selected); // 选项消失时停用。
     return (
+      selected === hgCardChannel &&
+      method?.enabled === true &&
+      method.action === "PIN_REQUIRED" &&
+      payment.currency === "CNY" &&
       payment?.status === "READY" &&
       payment.acceptNew &&
       remaining > 0 &&
@@ -195,10 +230,77 @@ export default class HGSimCashierPage extends React.Component {
     if (this.pinInput.current) this.pinInput.current.value = "";
   };
 
+  /** 关闭弹窗及切换方式都清理授权，避免旧卡或旧金额继续提交。 */
+  clearAuthorization = () => {
+    this.erasePIN();
+    this.authorization = null;
+  };
+
+  /** 提交前再次核对当前支付快照与签发响应。 */
+  matchesAuthorization(payment) {
+    const grant = this.authorization; // 仅限当前页面的单次挑战。
+    return grant && payment.status === "READY" && payment.acceptNew && payment.pinReady &&
+      payment.channels?.some((item) => item.code === hgCardChannel && item.enabled && item.action === "PIN_REQUIRED") &&
+      !payment.card?.frozen && hgSimSufficient(payment.card, payment.amountMinor) &&
+      grant.cardId === payment.card?.cardId && grant.version === payment.version &&
+      grant.orderId === payment.orderId && grant.amountMinor === payment.amountMinor &&
+      grant.currency === payment.currency && performance.now() < grant.deadline;
+  }
+
+  /** 预览方式不发请求，已提交的未知结果优先查证。 */
+  selectChannel = (selected) => {
+    if (this.busy || this.pending) return;
+    this.clearAuthorization();
+    this.attemptId = "";
+    this.setState({ selected, error: "" });
+  };
+
+  /** 先取得本人订单的一次性授权，再允许输入 MLC 银行卡密码。 */
+  authorize = async () => {
+    if (!this.canPay()) return;
+    const { payment, selected } = this.state; // 固定此次点击所依据的支付单及方式。
+    const scope = this.scope; // 路由切换后不能打开旧订单弹窗。
+    this.busy = true;
+    this.setState({ busy: true, error: "" });
+    try {
+      this.attemptId ||= hgSecureRequestId();
+      const started = performance.now(); // 从请求发起时计算保守授权时限。
+      const grant = await this.request("post", "/payments/challenges", {
+        paymentId: payment.paymentId,
+        cardId: payment.card.cardId,
+        channel: selected,
+        attemptId: this.attemptId,
+      });
+      if (scope.signal.aborted) return;
+      this.authorization = {
+        ...grant,
+        attemptId: this.attemptId,
+        version: payment.version,
+        cardId: payment.card.cardId,
+        deadline: started + Date.parse(grant.expiresAt) - Date.parse(grant.serverNow),
+      };
+      this.attemptId = "";
+      if (!grant.challengeId || !this.matchesAuthorization(this.state.payment)) {
+        this.clearAuthorization();
+        this.setState({ error: "付款信息已变化，请重新核对。" });
+        return;
+      }
+      this.dialog.current?.showModal();
+      this.pinInput.current?.focus();
+    } catch (error) {
+      if (scope.signal.aborted) return;
+      if (error.status >= 400 && error.status < 500) this.attemptId = "";
+      this.setState({ error: hgCardErrors[error.errorKey] || error.message || "未能取得支付授权，请重试。" });
+    } finally {
+      this.busy = false;
+      if (!scope.signal.aborted) this.setState({ busy: false });
+    }
+  };
+
   closeOnEscape = (event) => {
     if (event.key !== "Escape") return;
     event.preventDefault();
-    this.erasePIN();
+    this.clearAuthorization();
     this.dialog.current?.close();
   };
 
@@ -220,7 +322,14 @@ export default class HGSimCashierPage extends React.Component {
 
   submit = async (event) => {
     event.preventDefault();
-    if (!this.canPay()) return;
+    if (this.busy) return;
+    if (!this.canPay() || !this.matchesAuthorization(this.state.payment)) {
+      this.clearAuthorization();
+      this.dialog.current?.close();
+      this.setState({ error: "支付授权已失效，请重新确认。" });
+      this.sync?.recheck();
+      return;
+    }
     let pin = this.pinInput.current?.value || ""; // 仅本次调用栈使用。
     this.erasePIN();
     if (!/^\d{6}$/.test(pin)) {
@@ -228,24 +337,19 @@ export default class HGSimCashierPage extends React.Component {
       return;
     }
     // 关闭弹窗只清除输入；下方状态区承载在途反馈。
+    const { attemptId, challengeId, cardId } = this.authorization; // 只提交已核对的原授权。
+    this.clearAuthorization();
     this.dialog.current?.close();
     this.busy = true;
     this.setState({ busy: true, error: "" });
     const paymentId = this.props.paymentId;
-    const cardId = this.state.payment.card.cardId;
-    let attempted = false; // 只有发出 confirm 后才需保留未知结果。
     try {
-      const challenge = await this.request("post", "/payments/challenges", {
-        paymentId,
-        cardId,
-      });
-      const attemptId = hgSecureRequestId();
       this.savePending({ id: attemptId, until: Date.now() + 135_000 });
-      attempted = true;
       const write = this.request("post", "/payments/confirm", {
         paymentId,
         cardId,
-        challengeId: challenge.challengeId,
+        channel: this.state.selected,
+        challengeId,
         attemptId,
         pin,
       });
@@ -260,9 +364,9 @@ export default class HGSimCashierPage extends React.Component {
       }
     } catch (error) {
       if (this.scope.signal.aborted) return;
-      if (!attempted || hgDefinitivePayment.has(error.errorKey)) {
+      if (hgDefinitivePayment.has(error.errorKey)) {
         this.savePending(null);
-        this.setState({ error: error.message || "未能确认该次付款。" });
+        this.setState({ error: hgCardErrors[error.errorKey] || error.message || "未能确认该次付款。" });
       } else {
         this.setState({
           error: "支付响应未确认，正在通过原支付尝试核对结果。",
@@ -284,18 +388,18 @@ export default class HGSimCashierPage extends React.Component {
         ref={this.dialog}
         className={`${styles.studio} ${sim.dialog}`}
         aria-labelledby="hg-sim-pin-title"
-        onClose={this.erasePIN}
-        onCancel={this.erasePIN}
+        onClose={this.clearAuthorization}
+        onCancel={this.clearAuthorization}
         onKeyDown={this.closeOnEscape}
       >
         <form className={styles.stack} onSubmit={this.submit}>
           <h2 id="hg-sim-pin-title">输入支付密码</h2>
           <p>
-            虚拟卡尾号 {payment.card?.last4} ·{" "}
+            MLC 银行卡尾号 {payment.card?.last4} ·{" "}
             <HGSimAmount minor={payment.amountMinor} />
           </p>
           <label className={styles.field}>
-            六位 PIN
+            六位 MLC 支付密码
             <input
               ref={this.pinInput}
               type="password"
@@ -323,16 +427,14 @@ export default class HGSimCashierPage extends React.Component {
     );
   }
 
-  renderReady(payment) {
-    const { card, pinReady, acceptNew } = payment;
-    const { busy, pending, remaining } = this.state;
+  /** 只有 MLC 银行卡展示余额、开户及密码管理。 */
+  renderCard(payment) {
+    const { card, pinReady, acceptNew } = payment; // 本人卡、支付密码状态及服务端开关。
     return (
-      <div className={sim.cols}>
-        <section className={`${styles.surface} ${styles.stack}`}>
-          <h2>付款方式</h2>
+      <>
           {card ? (
             <div className={styles.box}>
-              <strong>MLC 虚拟银行卡 · 尾号 {card.last4}</strong>
+              <strong>尾号 {card.last4}</strong>
               <p>可用余额 {hgSimMoney(card.balanceMinor)}</p>
               {card.frozen && <p role="status">卡已冻结。</p>}
               {!hgSimSufficient(card, payment.amountMinor) && (
@@ -343,43 +445,97 @@ export default class HGSimCashierPage extends React.Component {
             <button
               className={styles.secondary}
               type="button"
-              disabled={!acceptNew || busy || Boolean(this.state.readError)}
+              disabled={!acceptNew || this.state.busy || !!this.state.pending || Boolean(this.state.readError)}
               onClick={this.activate}
             >
               激活本人卡
             </button>
           )}
-          <Link to={ROUTE_PATH.COMMERCE_SIM_CARD}>
-            {pinReady ? "查看账户或重置 PIN" : "设置支付密码"}
+          <Link className={ui.link} to={ROUTE_PATH.COMMERCE_SIM_CARD}>
+            {pinReady ? "查看账户或重置支付密码" : "设置支付密码"}
           </Link>
+      </>
+    );
+  }
+
+  /** 占位渠道允许查看开通状态，付款按钮始终由选中方式及权威状态共同控制。 */
+  renderReady(payment) {
+    const { busy, pending, remaining, selected } = this.state; // 操作状态、待查尝试、剩余秒数和预览方式。
+    const methods = payment.channels || []; // 只渲染服务端下发的方式。
+    const method = methods.find((item) => item.code === selected); // 未选中时不提供默认扣款路径。
+    return (
+      <div className={sim.cols}>
+        <section className={styles.surface}>
+          <HGPaymentMethods methods={methods} selected={selected}
+            locked={busy || !!pending} onChange={this.selectChannel} />
         </section>
         <section className={`${styles.surface} ${styles.stack}`}>
-          <h2>支付确认</h2>
-          <p>付款后货款暂存订单担保账户。</p>
-          <p className={sim.code}>
-            剩余时间 {Math.floor(remaining / 60)}:
+          <h2>{method?.name || "请选择支付方式"}</h2>
+          {selected === hgCardChannel && method && this.renderCard(payment)}
+          {!method?.enabled && (
+            <p role="status">{method?.disabledReason || "当前方式不可用"}，请更换支付方式。</p>
+          )}
+          <p className={ui.timer}>
+            剩余支付时间 {String(Math.floor(remaining / 60)).padStart(2, "0")}:
             {String(remaining % 60).padStart(2, "0")}
           </p>
-          {!acceptNew && <p role="status">当前暂停接受新付款。</p>}
+          {!remaining && <p role="status">支付时间已到，正在核对订单状态。</p>}
           {pending && <p role="status">正在核对原尝试，请勿重新付款。</p>}
           <button
-            className={styles.primary}
+            className={`${styles.primary} ${ui.pay}`}
             type="button"
-            disabled={!this.canPay()}
-            onClick={() => this.dialog.current.showModal()}
+            disabled={busy || !this.canPay()}
+            onClick={this.authorize}
           >
-            确认付款
+            {busy ? "正在处理…" : pending ? "正在核对付款" :
+              method?.enabled ? `确认支付 ${hgSimMoney(payment.amountMinor)}` : "暂不可支付"}
           </button>
         </section>
-        {this.renderDialog(payment)}
+        {selected === hgCardChannel && this.renderDialog(payment)}
       </div>
     );
   }
 
-  render() {
-    const { payment, pending, loading, busy, error, readError } = this.state; // 查询错误与支付反馈独立展示。
+  /** 商品、付款及退款均来自订单快照，退款进度独立于支付终态。 */
+  renderSummary(payment) {
+    const paid = payment.status === "PAID"; // 只采信服务端确认的已付款状态。
     return (
-      <div className={styles.stack}>
+      <section className={`${styles.surface} ${ui.summary}`}>
+        <div className={styles.stack}>
+          <h2>
+            {paid ? "支付成功" : payment.status === "CLOSED" ? "付款已关闭" :
+              this.state.pending ? "付款结果核对中" : <HGSimState value={payment.status} />}
+          </h2>
+          {payment.title && <strong>{payment.title} × {payment.quantity}</strong>}
+          <p className={styles.muted}>订单 {payment.orderId}</p>
+          {paid && payment.channel === hgCardChannel && <p>付款方式：MLC 银行卡</p>}
+          {payment.afterSaleStatus && <p>售后：<HGSimState value={payment.afterSaleStatus} /></p>}
+          {payment.refundedMinor && payment.refundedMinor !== "0" && (
+            <p>已退款 {hgSimMoney(payment.refundedMinor)}</p>
+          )}
+          <div className={sim.bar}>
+            <Link className={styles.secondary} to={hgSimRoute(ROUTE_PATH.COMMERCE_SIM_ORDER, payment.orderId)}>
+              查看订单
+            </Link>
+            {this.props.result && payment.status === "READY" && !this.state.pending && (
+              <Link className={styles.secondary} to={hgSimRoute(ROUTE_PATH.COMMERCE_SIM_CASHIER, payment.paymentId)}>
+                返回收银台
+              </Link>
+            )}
+          </div>
+        </div>
+        <div>
+          <p className={styles.muted}>{paid ? "实付金额" : "应付金额"}</p>
+          <HGSimAmount minor={payment.amountMinor} />
+        </div>
+      </section>
+    );
+  }
+
+  render() {
+    const { payment, loading, busy, error, readError } = this.state; // 查询错误与支付反馈独立展示。
+    return (
+      <div className={`${styles.stack} ${ui.cashier}`}>
         <ol className={sim.steps}>
           <li>确认订单</li>
           <li aria-current="step">支付</li>
@@ -396,42 +552,7 @@ export default class HGSimCashierPage extends React.Component {
             {error}
           </p>
         )}
-        {payment && (
-          <section className={`${styles.surface} ${styles.stack}`}>
-            <h2>
-              {payment.status === "PAID" ? (
-                "支付成功"
-              ) : payment.status === "CLOSED" ? (
-                "付款已关闭"
-              ) : pending ? (
-                "付款结果核对中"
-              ) : (
-                <HGSimState value={payment.status} />
-              )}
-            </h2>
-            <HGSimAmount minor={payment.amountMinor} />
-            <p className={styles.muted}>订单 {payment.orderId}</p>
-            <div className={sim.bar}>
-              <Link
-                className={styles.secondary}
-                to={hgSimRoute(ROUTE_PATH.COMMERCE_SIM_ORDER, payment.orderId)}
-              >
-                查看订单
-              </Link>
-              {this.props.result && payment.status === "READY" && !pending && (
-                <Link
-                  className={styles.secondary}
-                  to={hgSimRoute(
-                    ROUTE_PATH.COMMERCE_SIM_CASHIER,
-                    payment.paymentId
-                  )}
-                >
-                  返回收银台
-                </Link>
-              )}
-            </div>
-          </section>
-        )}
+        {payment && this.renderSummary(payment)}
         {!this.props.result &&
           payment?.status === "READY" &&
           this.renderReady(payment)}
@@ -442,7 +563,7 @@ export default class HGSimCashierPage extends React.Component {
             disabled={busy}
             onClick={() => this.sync?.recheck()}
           >
-            查询权威状态
+            刷新支付状态
           </button>
         </div>
       </div>

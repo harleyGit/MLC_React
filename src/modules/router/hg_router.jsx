@@ -108,7 +108,7 @@ const WrappedHGCommerceCheckoutPage = WithNavigation(
   React.lazy(() => import("../pages/mall/hg_commerce_checkout_page.jsx"))
 );
 const WrappedHGSimTradePage = WithNavigation(
-  React.lazy(() => import("../pages/mall/hg_simulation/hg_sim_trade_page.jsx"))
+  React.lazy(() => import("../pages/mall/hg_trade/hg_sim_trade_page.jsx"))
 );
 const hgSimTradeElement = (view) =>
   hgLazyElement(<WrappedHGSimTradePage view={view} />, "正在加载交易…");

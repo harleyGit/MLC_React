@@ -7,11 +7,11 @@ import {
 } from "../../../../components/hg_table/hg_table_contract.js";
 import HGTablePage from "../../../../components/hg_table/hg_table_page.jsx";
 import styles from "../hg_commerce_studio.module.css";
-import { hgSimSync } from "./hg_sim_sync.js";
-import sim from "./hg_sim_trade.module.css";
-import { hgSimID, hgSimMoney, hgSimTime } from "./hg_sim_trade_model.js";
-import { HGSimAmount } from "./hg_sim_trade_view.jsx";
-import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
+import { hgSimSync } from "../hg_trade/hg_sim_sync.js";
+import sim from "../hg_trade/hg_sim_trade.module.css";
+import { hgSimID, hgSimMoney, hgSimTime } from "../hg_trade/hg_sim_trade_model.js";
+import { HGSimAmount } from "../hg_trade/hg_sim_trade_view.jsx";
+import HGSimTradeVM from "../hg_trade/hg_sim_trade_vm.jsx";
 
 const hgLedgerPageSize = 20; // 服务端每次返回的流水条数上限。
 const hgCursorLimit = 100; // 仅保留最近访问页的入口游标，不缓存历史流水。
@@ -168,7 +168,7 @@ export default class HGSimCardPage extends React.Component {
     }
   };
 
-  activate = () => this.perform("/bank/card/activate", {}, "虚拟卡已激活。");
+  activate = () => this.perform("/bank/card/activate", {}, "MLC 银行卡已激活。");
 
   savePIN = (event) => {
     event.preventDefault();
@@ -363,7 +363,7 @@ export default class HGSimCardPage extends React.Component {
     return (
       <section className={`${styles.surface} ${sim.cardSummary}`}>
         <div className={`${styles.stack} ${sim.cardInfo}`}>
-          <h2>{card ? `MLC 卡 · 收银台尾号 ${card.last4}` : "本人银行卡"}</h2>
+          <h2>{card ? `MLC 银行卡 · 尾号 ${card.last4}` : "我的 MLC 银行卡"}</h2>
           {card && (
             <>
               {this.renderCardNumber()}

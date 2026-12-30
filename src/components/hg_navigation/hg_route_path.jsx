@@ -20,7 +20,7 @@ export const ROUTE_PATH = Object.freeze({
   COMMERCE_CART: "/mall/commerce/cart", // 人民币商城本人购物车
   COMMERCE_CHECKOUT: "/mall/commerce/checkout", // pre/release 正式结算；渠道是否可用由 Go 返回
   COMMERCE_SIM_CHECKOUT: "/mall/simulation/checkout", // 冻结报价和本人地址。
-  COMMERCE_SIM_CASHIER: "/mall/simulation/cashier/:paymentId", // 本人虚拟卡收银台。
+  COMMERCE_SIM_CASHIER: "/mall/simulation/cashier/:paymentId", // 本人统一收银台，兼容历史链接。
   COMMERCE_SIM_RESULT: "/mall/simulation/payment/:paymentId", // 从主库核对本人付款事实。
   COMMERCE_SIM_ORDERS: "/mall/simulation/orders", // 本人订单列表。
   COMMERCE_SIM_ORDER: "/mall/simulation/orders/:orderId", // 当前本人订单。

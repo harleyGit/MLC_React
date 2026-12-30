@@ -10,7 +10,7 @@ import HGWalletVM from "./hg_wallet_vm.js";
 
 // 钱包仅加载服务入口，进入银行卡页时再加载开卡、流水和 PIN 管理。
 const HGSimEntry = React.lazy(() =>
-  import("../../mall/hg_simulation/hg_sim_entry.jsx")
+  import("../../mall/hg_bank/hg_sim_entry.jsx")
 );
 
 /**
@@ -235,7 +235,7 @@ class HGWalletPage extends React.Component {
                 ▤
               </span>
               <span>
-                <strong>银行卡</strong>
+                <strong>MLC 银行卡</strong>
                 <small>管理卡与支付密码</small>
               </span>
               <span className={styles.arrow} aria-hidden="true">

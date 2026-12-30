@@ -7,16 +7,16 @@ import HGAddressFormModal from "../../user/address/hg_address_form_modal.jsx";
 import styles from "../hg_commerce_studio.module.css";
 import HGCommerceVM from "../hg_commerce_vm.js";
 import { hgSecureRequestId } from "../hg_mall_security.js";
-import sim from "./hg_sim_trade.module.css";
+import sim from "../hg_trade/hg_sim_trade.module.css";
 import {
   hgSimID,
   hgSimMoney,
   hgSimReadPending,
   hgSimRoute,
   hgSimSavePending,
-} from "./hg_sim_trade_model.js";
-import { HGSimAmount, HGSimItem } from "./hg_sim_trade_view.jsx";
-import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
+} from "../hg_trade/hg_sim_trade_model.js";
+import { HGSimAmount, HGSimItem } from "../hg_trade/hg_sim_trade_view.jsx";
+import HGSimTradeVM from "../hg_trade/hg_sim_trade_vm.jsx";
 
 /** 确认页冻结一次报价；未知提交只查或重放原请求，成功后用支付单进入收银台。 */
 export default class HGSimCheckoutPage extends React.Component {

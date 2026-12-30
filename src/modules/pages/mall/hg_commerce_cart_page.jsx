@@ -5,22 +5,25 @@ import { hgCentToYuan } from "./hg_commerce_amount.js";
 import { hgMembershipType, hgWithSkuId } from "./hg_commerce_sku.js";
 import styles from "./hg_commerce_studio.module.css";
 import HGCommerceVM from "./hg_commerce_vm.js";
+import HGSimTradeVM from "./hg_trade/hg_sim_trade_vm.jsx";
 
 const hgCartKey = (item) => `${item.productId}:${item.skuId}`; // 同商品不同 SKU 的条目独立。
 
-/** 购物车不预占库存；正式支付未开通，流程按 SKU 单独结算。 */
+/** 购物车不预占库存，按当前站点能力对选定的单个 SKU 重新报价。 */
 export default class HGCommerceCartPage extends React.Component {
   state = {
     hgItems: [], // 本人购物车最多 50 款。
     hgLoading: true, // 请求中避免误示空购物车。
     hgBusy: false, // 数量修改期间禁止重复请求。
     hgError: "", // 查询或写入错误，空表示无阻塞。
-    hgFormalEnabled: false, // 只有服务端已装配正式渠道才显示实物结算。
+    hgCheckoutPath: "", // 服务端接受下单后才开放对应结算入口。
+    hgOrdersPath: "", // 维护期间仍允许查看原有订单。
     hgCheckoutKey: "", // 手机用户选中的单个结算条目；缺省取第一个可结算条目。
   };
   hgSequence = 0; // 每次载入和卸载使旧响应失效。
   hgFlight = false; // 快速点击使用同一写门闩。
   hgMounted = false; // 能力请求完成时页面可能已卸载。
+  hgCapabilityScope = null; // 取消已离开页面的交易能力探测。
   componentDidMount() {
     this.hgMounted = true;
     this.hgLoad();
@@ -28,15 +31,28 @@ export default class HGCommerceCartPage extends React.Component {
   }
   componentWillUnmount() {
     this.hgMounted = false;
+    this.hgCapabilityScope?.abort();
     this.hgSequence += 1;
   }
 
+  /** debug 与商品详情共用交易能力和订单路由，旧站点维持原结算入口。 */
   hgCheckoutCapability = async () => {
-    if (!["pre", "release"].includes(import.meta.env.MODE)) return;
     try {
+      if (import.meta.env.MODE === "debug") {
+        const scope = new AbortController(); // 严格模式重挂时忽略旧请求。
+        this.hgCapabilityScope = scope;
+        const capability = await HGSimTradeVM.capabilities({ signal: scope.signal });
+        if (!scope.signal.aborted && capability?.simulation === true)
+          this.setState({
+            hgCheckoutPath: capability.acceptNew === true ? ROUTE_PATH.COMMERCE_SIM_CHECKOUT : "",
+            hgOrdersPath: ROUTE_PATH.COMMERCE_SIM_ORDERS,
+          });
+        return;
+      }
+      if (!["pre", "release"].includes(import.meta.env.MODE)) return;
       const hgCapability = await HGCommerceVM.checkoutCapabilities(); // 运行环境及适配器状态来自后端。
-      if (this.hgMounted)
-        this.setState({ hgFormalEnabled: hgCapability?.enabled === true });
+      if (this.hgMounted && hgCapability?.enabled === true)
+        this.setState({ hgCheckoutPath: ROUTE_PATH.COMMERCE_CHECKOUT, hgOrdersPath: ROUTE_PATH.COMMERCE_CHECKOUT });
     } catch {
       /* 不影响购物车的常规操作。 */
     }
@@ -76,9 +92,9 @@ export default class HGCommerceCartPage extends React.Component {
     }
   };
 
-  /** 正式渠道启用后，仅为可售实物生成单个 SKU 的结算入口。 */
+  /** 仅为可售实物生成单个 SKU 的结算入口。 */
   hgCheckoutLink = (item) => {
-    if (!this.state.hgFormalEnabled || !item.available || item.productType === hgMembershipType) {
+    if (!this.state.hgCheckoutPath || !item.available || item.productType === hgMembershipType) {
       return null;
     }
     const query = new URLSearchParams({
@@ -86,8 +102,8 @@ export default class HGCommerceCartPage extends React.Component {
       quantity: String(item.quantity),
     }); // 结算页按商品、规格和数量重新核算金额与库存。
     return {
-      href: hgWithSkuId(`${ROUTE_PATH.COMMERCE_CHECKOUT}?${query}`, item),
-      title: "正式结算",
+      href: hgWithSkuId(`${this.state.hgCheckoutPath}?${query}`, item),
+      title: "去结算",
     };
   };
 
@@ -180,7 +196,7 @@ export default class HGCommerceCartPage extends React.Component {
     const checkout = item && this.hgCheckoutLink(item);
     if (!checkout) return null;
     return (
-      <aside className={styles.cartCheckoutBar} aria-label={checkout.title}>
+      <aside className={styles.cartCheckoutBar} aria-label="购物车结算">
         <span>
           {item.title} · {item.quantity} 件
         </span>
@@ -212,12 +228,12 @@ export default class HGCommerceCartPage extends React.Component {
             </p>
           </div>
           <nav className={styles.row} aria-label="购物车导航">
-            {this.state.hgFormalEnabled && (
+            {this.state.hgOrdersPath && (
               <Link
                 className={styles.secondary}
-                to={ROUTE_PATH.COMMERCE_CHECKOUT}
+                to={this.state.hgOrdersPath}
               >
-                我的正式订单
+                我的订单
               </Link>
             )}
             <Link className={styles.secondary} to={ROUTE_PATH.PRODUCTS}>

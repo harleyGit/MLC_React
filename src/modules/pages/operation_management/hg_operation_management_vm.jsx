@@ -161,7 +161,7 @@ export const OPERATION_MENU_ITEMS = [
       },
       {
         key: "mall_sim_bank",
-        label: "虚拟银行卡管理",
+        label: "MLC 银行卡管理",
         icon: <HGIconPage type="table" />,
         simulationOnly: true,
       },

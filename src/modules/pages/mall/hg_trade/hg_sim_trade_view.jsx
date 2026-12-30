@@ -1,25 +1,26 @@
 import React from "react";
+import { Link } from "react-router-dom";
+import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
 import HGIconPage from "../../../../components/hg_icon/hg_icon_page.jsx";
 import { hgImageUrl } from "../../../../components/hg_image/hg_image_policy.js";
 import styles from "../hg_commerce_studio.module.css";
 import sim from "./hg_sim_trade.module.css";
 import { hgSimLabels, hgSimMoney } from "./hg_sim_trade_model.js";
 
-/** 交易页共用标题和资金说明。内嵌时由个人中心提供外间距和主内容区。 */
+/** 交易页共用标题和已有导航。内嵌时由个人中心提供外间距和主内容区。 */
 export function HGSimFrame({ title, children, embedded = false }) {
   const HGContainer = embedded ? "section" : "main"; // 个人中心已有主内容区，避免嵌套 main。
   return (
     <HGContainer className={`${styles.studio} ${sim.trade} ${embedded ? sim.embedded : sim.frame}`}>
       <header className={styles.hero}>
         <div>
-          <span className={styles.eyebrow}>MLC 商城 · 纯</span>
+          <span className={styles.eyebrow}>MLC 商城</span>
           <h1>{title}</h1>
-          <p className={styles.muted}>人民币，不可提现或兑换。</p>
         </div>
         <div className={`${sim.bar} ${styles.muted}`}>
-          <span className={styles.secondary}>商品目录暂未开放</span>
-          <span className={styles.secondary}>我的订单暂未开放</span>
-          <span className={styles.secondary}>银行卡入口暂未开放</span>
+          <Link className={styles.secondary} to={ROUTE_PATH.COMMERCE_PRODUCTS}>商品目录</Link>
+          <Link className={styles.secondary} to={ROUTE_PATH.COMMERCE_SIM_ORDERS}>我的订单</Link>
+          <Link className={styles.secondary} to={ROUTE_PATH.COMMERCE_SIM_CARD}>MLC 银行卡</Link>
         </div>
       </header>
       {children}

@@ -7,9 +7,9 @@ import { HGPermissionGate } from "../../../iam/hg_permission.jsx";
 import { HG_PERMISSIONS } from "../../../iam/hg_permission_codes.js";
 import styles from "../hg_commerce_studio.module.css";
 import HGMallVM from "../hg_mall_vm.js";
-import HGSimDispatch from "./hg_sim_dispatch.jsx";
-import { hgSimSync } from "./hg_sim_sync.js";
-import sim from "./hg_sim_trade.module.css";
+import HGSimDispatch from "./hg_dispatch.jsx";
+import { hgSimSync } from "../hg_trade/hg_sim_sync.js";
+import sim from "../hg_trade/hg_sim_trade.module.css";
 import {
   hgSimCommandKey,
   hgSimID,
@@ -17,9 +17,9 @@ import {
   hgSimLabels,
   hgSimMoney,
   hgSimTime,
-} from "./hg_sim_trade_model.js";
-import { HGSimPager, HGSimState } from "./hg_sim_trade_view.jsx";
-import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
+} from "../hg_trade/hg_sim_trade_model.js";
+import { HGSimPager, HGSimState } from "../hg_trade/hg_sim_trade_view.jsx";
+import HGSimTradeVM from "../hg_trade/hg_sim_trade_vm.jsx";
 
 const hgSections = [
   ["orders", "订单与发货"],

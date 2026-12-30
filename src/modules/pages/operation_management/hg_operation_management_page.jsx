@@ -21,7 +21,7 @@ import {
   hgCanOpenOperation,
   hgFilterOperationMenu,
 } from "../../../modules/iam/hg_menu_access";
-import HGSimTradeVM from "../mall/hg_simulation/hg_sim_trade_vm.jsx";
+import HGSimTradeVM from "../mall/hg_trade/hg_sim_trade_vm.jsx";
 import styles from "./hg_operation_management.module.css";
 import HGOperationManagementVM, {
   OPERATION_MENU_ITEMS,
@@ -322,13 +322,13 @@ const PAGE_MAP = {
     import("../mall/hg_commerce_attributes_page.jsx")
   ),
   mall_sim_bank: lazy(() =>
-    import("../mall/hg_simulation/hg_sim_bank_ops.jsx")
+    import("../mall/hg_bank/hg_bank_ops.jsx")
   ),
   mall_sim_logistics: lazy(() =>
-    import("../mall/hg_simulation/hg_sim_trade_ops.jsx")
+    import("../mall/hg_trade/hg_sim_trade_ops.jsx")
   ),
   mall_sim_cases: lazy(() =>
-    import("../mall/hg_simulation/hg_sim_trade_ops.jsx")
+    import("../mall/hg_trade/hg_sim_trade_ops.jsx")
   ),
   mall_commerce_attribute_create: lazy(() =>
     import(

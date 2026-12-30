@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import styles from "../hg_commerce_studio.module.css";
-import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
+import HGSimTradeVM from "../hg_trade/hg_sim_trade_vm.jsx";
 
 /**
  * 仅在服务可用时展示入口，维护模式仍能浏览存量。

@@ -1,11 +1,11 @@
 import React, { useSyncExternalStore } from "react";
 import { hgCurrentIAMUser } from "../../../iam/hg_iam_session.js";
 import styles from "../hg_commerce_studio.module.css";
-import HGSimCardPage from "./hg_sim_card_page.jsx";
-import HGSimCashierPage from "./hg_sim_cashier_page.jsx";
-import HGSimCheckoutPage from "./hg_sim_checkout_page.jsx";
-import HGSimMerchantPage from "./hg_sim_merchant_page.jsx";
-import HGSimOrderPage from "./hg_sim_order_page.jsx";
+import HGSimCardPage from "../hg_bank/hg_card_page.jsx";
+import HGCashierPage from "../hg_payment/hg_cashier_page.jsx";
+import HGSimCheckoutPage from "../hg_order/hg_checkout_page.jsx";
+import HGSimMerchantPage from "../hg_merchant_trade/hg_merchant_page.jsx";
+import HGSimOrderPage from "../hg_order/hg_order_page.jsx";
 import { hgSimID } from "./hg_sim_trade_model.js";
 import { HGSimFrame } from "./hg_sim_trade_view.jsx";
 import HGSimTradeVM from "./hg_sim_trade_vm.jsx";
@@ -38,7 +38,7 @@ const hgTitles = {
   list: "我的订单",
   order: "订单详情",
   logistics: "物流轨迹",
-  card: "银行卡",
+  card: "MLC 银行卡",
   merchant: "本店交易",
 };
 
@@ -74,7 +74,7 @@ class HGSimTradeScope extends React.Component {
           loading: false,
           error:
             error.status === 404
-              ? "当前站点未启用隔离交易。"
+              ? "当前站点未启用商城交易。"
               : "暂时无法确认交易服务，请重试。",
         });
     }
@@ -96,7 +96,7 @@ class HGSimTradeScope extends React.Component {
       case "cashier":
       case "result":
         return hgSimID(params.paymentId) ? (
-          <HGSimCashierPage
+          <HGCashierPage
             owner={owner}
             paymentId={params.paymentId}
             navigate={navigate}
@@ -134,7 +134,7 @@ class HGSimTradeScope extends React.Component {
           this.renderContent()
         ) : (
           <section className={`${styles.surface} ${styles.stack}`}>
-            <p role="alert">{error || "当前站点未启用隔离交易。"}</p>
+            <p role="alert">{error || "当前站点未启用商城交易。"}</p>
             <button
               type="button"
               className={styles.secondary}
