@@ -27,7 +27,7 @@ export const ROUTE_PATH = Object.freeze({
   COMMERCE_SIM_LOGISTICS: "/mall/simulation/orders/:orderId/logistics", // 本人可信运单及轨迹。
   COMMERCE_SIM_CARD: "/mall/simulation/card", // 本人卡、流水及 PIN。
   COMMERCE_SIM_MERCHANT: "/mall/simulation/merchant", // 已审核店主的履约、售后和结算。
-  COMMERCE_DEBUG_TRADE: "/mall/commerce-debug", // 仅 Vite debug 可见的隔离交易工作台
+  COMMERCE_DEBUG_TRADE: "/mall/commerce-debug", // 旧入口，转到测试模块的交易 API 页面。
   COMMERCE_CATEGORY_CREATE: "/mall/commerce/category/create", // 平台普通类目新建页（类目管理列表右上角进入）
   COMMERCE_CATEGORY_EDIT: "/mall/commerce/category/:categoryId/edit", // 平台普通叶子类目编辑页
   COMMERCE_CATEGORY_DELETE: "/mall/commerce/category/:categoryId/delete", // 平台普通类目停用确认页

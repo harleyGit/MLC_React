@@ -42,8 +42,8 @@ const components = {
     import("../../modules/pages/mall/hg_commerce_catalog_page.jsx")
   ),
   COMMERCE_DEBUG_TRADE: lazy(() =>
-    import("../../modules/pages/mall/hg_commerce_debug_trade_page.jsx")
-  ), // 隔离交易工作台。
+    import("../../modules/pages/practice_test/hg_commerce_api_test/hg_commerce_api_redirect.jsx")
+  ), // 旧交易入口转至测试模块。
   MALL_ORDER_DETAIL: lazy(() =>
     import("../../modules/pages/mall/hg_mall_order_page.jsx")
   ), // 商品订单详情独立路由。

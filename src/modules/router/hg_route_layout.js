@@ -44,7 +44,7 @@ const hgLayouts = {
   [R.COMMERCE_DETAIL]: hgDetail("商品详情", R.COMMERCE_PRODUCTS),
   [R.COMMERCE_CART]: hgDetail("购物车", R.COMMERCE_PRODUCTS),
   [R.COMMERCE_CHECKOUT]: hgDetail("订单结算", R.COMMERCE_CART),
-  [R.COMMERCE_DEBUG_TRADE]: hgDetail("隔离交易", R.COMMERCE_PRODUCTS),
+  [R.COMMERCE_DEBUG_TRADE]: hgDetail("交易 API 测试", R.TEST_MODULE),
   [R.COMMERCE_SIM_CHECKOUT]: hgSimLayout,
   [R.COMMERCE_SIM_CASHIER]: hgSimLayout,
   [R.COMMERCE_SIM_RESULT]: hgSimLayout,

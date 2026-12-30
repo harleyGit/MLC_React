@@ -12,6 +12,7 @@ import HGImagePickerTestPage from "./hg_image_picker_test_page.jsx";
 import HGLoadingShowcasePage from "./hg_loading_showcase_page.jsx";
 import HGThemePalettePage from "../../../components/hg_theme/hg_theme_palette_page.jsx";
 import HGLocalDbTestPage from "./hg_local_db_test_page.jsx";
+import HGCommerceApiTestPage from "./hg_commerce_api_test/hg_commerce_api_test_page.jsx";
 import HGTestModuleVM, { TEST_MODULE_MENU_ITEMS } from "./hg_test_module_vm";
 import styles from "./hg_test_module.module.css";
 
@@ -48,6 +49,7 @@ class HGGuideVideoPlayerPane extends Component {
  * 约束：key 必须与 TEST_MODULE_MENU_ITEMS 的叶子节点一致。
  */
 const PAGE_MAP = {
+  commerce_api_test: HGCommerceApiTestPage,
   guide_video_list: HGGuideVideoListPane,
   guide_video_player: HGGuideVideoPlayerPane,
   css_loading: HGLoadingShowcasePage,
@@ -96,7 +98,7 @@ class HGTestModulePage extends Component {
     const selectedKey = this.getSelectedKey(); // 与侧边菜单一致的 URL 子页 key。
     const PageComponent = PAGE_MAP[selectedKey];
     if (PageComponent) {
-      return <PageComponent />;
+      return <PageComponent location={this.props.location} />;
     }
     return <p className={styles.placeholderText}>请选择菜单项</p>;
   };

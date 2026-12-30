@@ -103,9 +103,7 @@ const WrappedHGCommerceCatalogPage = WithNavigation(
 const HGCommerceCartPage = React.lazy(() =>
   import("../pages/mall/hg_commerce_cart_page.jsx")
 );
-const WrappedHGCommerceDebugTradePage = WithNavigation(
-  React.lazy(() => import("../pages/mall/hg_commerce_debug_trade_page.jsx"))
-);
+const HGCommerceApiRedirect = getHGPageConfig(PAGE.COMMERCE_DEBUG_TRADE).component; // 兼容旧收藏和商品入口。
 const WrappedHGCommerceCheckoutPage = WithNavigation(
   React.lazy(() => import("../pages/mall/hg_commerce_checkout_page.jsx"))
 );
@@ -202,8 +200,8 @@ const HGRouter = createBrowserRouter([
       {
         path: ROUTE_PATH.COMMERCE_DEBUG_TRADE,
         element: hgLazyElement(
-          <WrappedHGCommerceDebugTradePage />,
-          "正在加载隔离交易..."
+          <HGCommerceApiRedirect />,
+          "正在打开交易 API 测试..."
         ),
       },
       {

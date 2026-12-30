@@ -990,7 +990,7 @@ export default class HGMerchantCommercePage extends React.Component {
           {import.meta.env.MODE === "debug" && (
             <p>
               <Link to={ROUTE_PATH.COMMERCE_DEBUG_TRADE}>
-                打开隔离交易工作台（库存盘点）
+                debug API 测试（库存盘点）
               </Link>
             </p>
           )}

@@ -1,0 +1,42 @@
+.table button,
+.fields input {
+  min-height: var(--hg-touch-target);
+}
+
+.path,
+.error,
+.result {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  color: #344054;
+}
+
+.error {
+  color: #b42318;
+}
+
+.result {
+  margin: 16px 0 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f5f7fa;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 767.98px) {
+  .fields input { font-size: 16px; }
+}

@@ -96,7 +96,7 @@ export default class HGCommerceCartPage extends React.Component {
     if (debug && item.productType) query.set("productType", item.productType);
     return {
       href: hgWithSkuId(`${path}?${query}`, item),
-      title: debug ? "结算" : "正式结算",
+      title: debug ? "debug API 测试" : "正式结算",
     };
   };
 
@@ -167,7 +167,7 @@ export default class HGCommerceCartPage extends React.Component {
                     this.setState({ hgCheckoutKey: hgCartKey(hgItem) })
                   }
                 />
-                结算此商品
+                {import.meta.env.MODE === "debug" ? "测试此商品" : "结算此商品"}
               </label>
             </>
           )}
@@ -189,7 +189,7 @@ export default class HGCommerceCartPage extends React.Component {
     const checkout = item && this.hgCheckoutLink(item);
     if (!checkout) return null;
     return (
-      <aside className={styles.cartCheckoutBar} aria-label="购物车结算">
+      <aside className={styles.cartCheckoutBar} aria-label={checkout.title}>
         <span>
           {item.title} · {item.quantity} 件
         </span>

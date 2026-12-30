@@ -364,7 +364,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
               className={styles.secondary}
               to={`${ROUTE_PATH.COMMERCE_DEBUG_TRADE}?${hgParams}&productType=${encodeURIComponent(hgProduct.productType)}`}
             >
-              前往下单
+              debug API 测试
             </Link>
           )}
           <Link className={styles.secondary} to={ROUTE_PATH.COMMERCE_CART}>

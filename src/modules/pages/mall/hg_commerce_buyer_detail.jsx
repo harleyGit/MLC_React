@@ -305,7 +305,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
             hgSKU?.available &&
             !hgSKU.disabled && (
               <Link to={hgDebugPath} className={styles.secondary}>
-                前往下单
+                debug API 测试
               </Link>
             )}
           {hgCanCheckout && (
