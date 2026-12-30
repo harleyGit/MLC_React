@@ -303,6 +303,7 @@ export default class HGMerchantOrdersPage extends React.Component {
           mode: "cursor",
           current: hgPage,
           pageSize: HG_MALL_ORDER_PAGE_SIZE,
+          hideOnSinglePage: false, // 只有一页时也显示页码和禁用的翻页按钮。
           hasPreviousPage: hgPage > 1,
           hasNextPage: Boolean(hgCursors[hgPage]),
         }}

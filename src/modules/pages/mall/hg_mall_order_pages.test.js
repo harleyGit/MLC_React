@@ -200,6 +200,7 @@ test("本店订单在当前列表展开详情，翻页使用原始游标并收�
   const hgList = () => hgFind(hgInstance.render(), "HGCollectionView").props; // 最新列表受控参数。
   const hgCard = () => hgList().renderCell(hgList().items[0]); // 当前页首张真实卡片。
   assert.equal(hgList().pagination.mode, "cursor");
+  assert.equal(hgList().pagination.hideOnSinglePage, false);
   assert.equal(hgList().pagination.hasNextPage, true);
   assert.deepEqual(hgLinks(hgCard()), []);
   hgFind(hgCard(), "button").props.onClick();
