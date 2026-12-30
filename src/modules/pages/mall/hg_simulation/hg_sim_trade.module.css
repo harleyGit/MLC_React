@@ -49,6 +49,10 @@
 /* 状态下拉在工具条内按文案收缩；下限保证最长选项（如「全额退款」）不换行。 */
 .statusSelect { min-inline-size: 7.5rem; }
 .bar > * { max-width: 100%; }
+
+.waybillField { display: grid; gap: .32rem; min-width: 0; }
+.waybillRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+.waybillRow input { min-width: 0; width: 100%; }
 .hint { color: var(--hg-color-text-secondary); }
 .price { font-size: clamp(1.55rem, 4vw, 2rem); }
 .item { display: flex; gap: .85rem; align-items: center; min-width: 0; }

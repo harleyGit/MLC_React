@@ -5,6 +5,17 @@ export const hgSimID = (value) =>
   typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(value);
 export const hgSimIDPattern = String.raw`[A-Za-z0-9_\-]{1,64}`; // 浏览器 pattern 使用 Unicode v 模式，需要转义连字符。
 
+/** 生成 SF 开头的模拟运单号；当前值仅用于确保刷新立即换号。 */
+export function hgSimWaybillNo(hgPrevious = "") {
+  const hgWords = globalThis.crypto.getRandomValues(new Uint32Array(2)); // 两段随机值共同生成 13 位数字。
+  const hgDigits = BigInt(hgWords[0] % 1_000_000) * 10_000_000n + BigInt(hgWords[1] % 10_000_000); // 不携带订单或账号资料。
+  const hgFormat = (hgNumber) => `SF${String(hgNumber).padStart(13, "0")}`; // 保留前导零，输出固定长度。
+  const hgWaybill = hgFormat(hgDigits); // 随机候选单号。
+  return hgWaybill === hgPrevious
+    ? hgFormat((hgDigits + 1n) % 10_000_000_000_000n)
+    : hgWaybill;
+}
+
 /** 路由只替换第一个业务 ID 参数。 */
 export const hgSimRoute = (route, value) =>
   route.replace(/:\w+/, encodeURIComponent(value));

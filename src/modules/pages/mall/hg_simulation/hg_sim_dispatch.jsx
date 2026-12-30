@@ -1,13 +1,18 @@
 import React from "react";
+import { Link } from "react-router-dom";
+import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
 import HGModalPage from "../../../../components/hg_modal/hg_modal_page.jsx";
 import { HGPermissionGate } from "../../../iam/hg_permission.jsx";
 import { HG_PERMISSIONS } from "../../../iam/hg_permission_codes.js";
+import HGAddressBookVM from "../../user/address/hg_address_book_vm.jsx";
 import styles from "../hg_commerce_studio.module.css";
 import { hgSimSync } from "./hg_sim_sync.js";
 import sim from "./hg_sim_trade.module.css";
 import {
   hgSimCommandKey,
+  hgSimID,
   hgSimIDPattern,
+  hgSimWaybillNo,
   hgSimLabels,
   hgSimLatest,
   hgSimMoney,
@@ -35,7 +40,10 @@ export default class HGSimDispatch extends React.Component {
   state = {
     order: null, // 权威履约摘要，不含收件原文。
     track: null, // 当前有效运单及一页轨迹。
-    point: null, // 店铺取件点，空标签表示未设置。
+    pickupAddress: null, // 仅保留默认地址 ID 和展示地址，null 表示当前没有可用默认地址。
+    pickupLoading: false, // 进入预约或从地址管理返回后重新核验默认地址。
+    pickupError: false, // 区分地址接口失败与未设置地址。
+    waybillNo: "", // 手工运单表单当前值，打开时生成，可编辑或刷新。
     cursor: "", // 同一有效运单的轨迹页。
     receiver: null, // 临时解封，隐藏/换状态/关闭后立即清除。
     action: "", // 当前打开的命令表单。
@@ -46,6 +54,7 @@ export default class HGSimDispatch extends React.Component {
   };
   scope = null; // 抽屉私有生命周期。
   read = null; // 读取详情和轨迹的最新序列。
+  pickupRead = null; // 预约表单自己的地址请求，关闭或切换动作时取消。
   receiverRead = null; // 允许隐藏标签时取消审计解封的在途读取。
   receiverTimer = null; // 原文最多停留 60 秒。
   sync = null; // 退出抽屉清理通知、提交后恢复补读。
@@ -57,15 +66,18 @@ export default class HGSimDispatch extends React.Component {
     this.sync = hgSimSync(this.load);
     document.addEventListener("visibilitychange", this.hideIfBackground);
     window.addEventListener("blur", this.hideReceiver);
+    window.addEventListener("focus", this.refreshPickupAddress);
   }
   componentWillUnmount() {
     this.scope?.abort();
     this.read?.abort();
+    this.pickupRead?.abort();
     this.receiverRead?.abort();
     clearTimeout(this.receiverTimer);
     this.sync?.stop();
     document.removeEventListener("visibilitychange", this.hideIfBackground);
     window.removeEventListener("blur", this.hideReceiver);
+    window.removeEventListener("focus", this.refreshPickupAddress);
   }
 
   request(method, path, body, signal = this.scope.signal) {
@@ -85,7 +97,7 @@ export default class HGSimDispatch extends React.Component {
     const read = new AbortController(); // 更换轨迹页或刷新时丢弃之前的结果。
     this.read = read;
     try {
-      const [order, track, point] = await Promise.all([
+      const [order, track] = await Promise.all([
         this.request("get", "orders/detail", { orderId }, read.signal),
         this.request(
           "get",
@@ -93,7 +105,6 @@ export default class HGSimDispatch extends React.Component {
           { orderId, cursor },
           read.signal
         ),
-        this.request("get", "pickup-point", {}, read.signal),
       ]);
       if (read.signal.aborted) return false;
       if (
@@ -104,7 +115,6 @@ export default class HGSimDispatch extends React.Component {
       this.setState((state) => ({
         order: hgSimLatest(state.order, order),
         track: hgSimLatest(state.track, track),
-        point,
         loading: false,
       }));
       return ["PICKUP_REQUESTED", "WAIT_PICKUP", "SHIPPING"].includes(
@@ -171,38 +181,71 @@ export default class HGSimDispatch extends React.Component {
     }
   };
 
+  /** 预约打开或从地址簿返回时，只读取当前店主的默认地址。 */
+  refreshPickupAddress = async () => {
+    if (this.state.action !== "pickup" || this.flight) return;
+    this.pickupRead?.abort();
+    const hgRead = new AbortController(); // 地址请求独立于订单轮询，切换操作时丢弃旧结果。
+    this.pickupRead = hgRead;
+    this.setState({ pickupLoading: true, pickupError: false });
+    try {
+      const hgAddresses = await HGAddressBookVM.listAddresses(
+        HGSimTradeVM.options("get", { owner: this.props.owner, signal: hgRead.signal })
+      ); // 本人地址簿，筛选后只保留预约所需字段。
+      if (hgRead.signal.aborted) return;
+      const hgDefault = hgAddresses.find((hgAddress) => hgAddress.isDefault && hgSimID(hgAddress.addressId)); // 必须显式设为默认。
+      this.setState({
+        pickupAddress: hgDefault ? { id: hgDefault.addressId, text: `${hgDefault.region} ${hgDefault.detailAddress}` } : null,
+        pickupLoading: false,
+      });
+    } catch {
+      if (!hgRead.signal.aborted) this.setState({ pickupAddress: null, pickupLoading: false, pickupError: true });
+    }
+  };
+
+  /** 选择履约动作时清理旧地址读取，手工运单首次打开即生成。 */
+  openAction = (action) => {
+    if (action === this.state.action) return;
+    this.pickupRead?.abort();
+    this.setState({
+      action,
+      error: "",
+      pickupAddress: null,
+      pickupLoading: action === "pickup",
+      pickupError: false,
+      waybillNo: action === "waybill" ? hgSimWaybillNo() : "",
+    }, this.refreshPickupAddress);
+  };
+
+  /** 更换可编辑的模拟运单号，提交前保留在当前表单。 */
+  refreshWaybillNo = () => {
+    const hgWaybill = hgSimWaybillNo(this.state.waybillNo); // 避免刷新后仍显示同一单号。
+    this.setState({ waybillNo: hgWaybill });
+  };
+
+  /** 提交当前动作，预约只传默认地址标识，由 Go 校验归属。 */
   submit = async (event) => {
     event.preventDefault();
-    const { action, order, track } = this.state;
-    if (!order || this.flight) return;
+    const { action, order, track, pickupAddress, pickupLoading, waybillNo } = this.state; // 当前表单提交快照。
+    if (this.flight || !order?.allowedActions?.includes(action)) return;
     const fields = new FormData(event.currentTarget); // 表单只包含对应操作需要的字段。
-    const body = { orderId: order.orderId, version: order.version };
-    let path = "pickup-point";
-    if (action === "point") {
-      delete body.orderId;
-      delete body.version;
-      body.label = String(fields.get("label")).trim();
-    } else {
-      if (!order.allowedActions?.includes(action)) return;
-      path = `fulfillment/${hgDispatchActions[action].path}`;
-      if (action === "waybill")
-        body.waybillNo = String(fields.get("waybillNo")).trim();
-      if (action === "cancelPickup")
-        body.shipmentId = track.shipment.shipmentId;
-      if (action === "pickup") {
-        const start = new Date(String(fields.get("start"))); // 本地输入转换为带 UTC 的线协议。
-        const end = new Date(String(fields.get("end")));
-        if (!(end > start) || end - start > 8 * 3_600_000) {
-          this.setState({
-            error: "取件结束时间须晚于开始时间，预约时间窗最多八小时。",
-          });
-          return;
-        }
-        body.windowStart = start.toISOString();
-        body.windowEnd = end.toISOString();
+    const body = { orderId: order.orderId, version: order.version }; // 服务端按订单版本受理。
+    const path = `fulfillment/${hgDispatchActions[action].path}`; // 路由固定到已授权动作。
+    if (action === "waybill") body.waybillNo = waybillNo.trim();
+    if (action === "cancelPickup") body.shipmentId = track.shipment.shipmentId;
+    if (action === "pickup") {
+      if (pickupLoading || !pickupAddress) return;
+      const start = new Date(String(fields.get("start"))); // 本地输入转换为带 UTC 的线协议。
+      const end = new Date(String(fields.get("end"))); // 结束需晚于开始，窗口最多八小时。
+      if (!(end > start) || end - start > 8 * 3_600_000) {
+        this.setState({ error: "取件结束时间须晚于开始时间，预约时间窗最多八小时。" });
+        return;
       }
-      body.requestId = hgSimCommandKey(this.commands, path, body);
+      body.pickupAddressId = pickupAddress.id;
+      body.windowStart = start.toISOString();
+      body.windowEnd = end.toISOString();
     }
+    body.requestId = hgSimCommandKey(this.commands, path, body);
     this.hideReceiver();
     this.flight = true;
     this.setState({ busy: true, error: "", notice: "" });
@@ -211,6 +254,8 @@ export default class HGSimDispatch extends React.Component {
       if (!this.scope.signal.aborted)
         this.setState({
           action: "",
+          pickupAddress: null,
+          waybillNo: "",
           cursor: "",
           notice:
             action === "pickup"
@@ -225,7 +270,10 @@ export default class HGSimDispatch extends React.Component {
     } finally {
       this.flight = false;
       if (!this.scope.signal.aborted)
-        this.setState({ busy: false }, () => this.sync?.recheck());
+        this.setState({ busy: false }, () => {
+          this.sync?.recheck();
+          if (action === "pickup") void this.refreshPickupAddress();
+        });
     }
   };
 
@@ -281,8 +329,55 @@ export default class HGSimDispatch extends React.Component {
     );
   }
 
+  /** 没有默认地址时引导去地址簿，返回此页后自动刷新并保留时间表单。 */
+  renderPickupAddress() {
+    const { pickupAddress, pickupLoading, pickupError } = this.state; // 默认地址的读取结果。
+    if (pickupLoading) return <p role="status">正在读取默认取件地址…</p>;
+    if (pickupError) return (
+      <div className={sim.bar}>
+        <p role="alert">暂时无法读取默认地址。</p>
+        <button type="button" className={styles.secondary} onClick={this.refreshPickupAddress}>重试</button>
+      </div>
+    );
+    if (pickupAddress) return <p>默认取件地址：{pickupAddress.text}</p>;
+    return (
+      <div className={sim.bar}>
+        <p>请先在地址簿设置默认地址。</p>
+        <Link className={styles.secondary} to={ROUTE_PATH.ADDRESS_BOOK} target="_blank" rel="noopener noreferrer">
+          去设置默认地址
+        </Link>
+      </div>
+    );
+  }
+
+  /** 手工录单支持自动填充、编辑和刷新；模拟单号需提交后才登记。 */
+  renderWaybillFields() {
+    const { waybillNo, busy } = this.state; // 当前单号与提交门闩。
+    return (
+      <div className={`${styles.field} ${sim.waybillField}`}>
+        <label htmlFor="hg-sim-waybill-no">运单号</label>
+        <div className={sim.waybillRow}>
+          <input
+            id="hg-sim-waybill-no"
+            name="waybillNo"
+            maxLength={64}
+            pattern={hgSimIDPattern}
+            required
+            disabled={busy}
+            value={waybillNo}
+            onChange={(hgEvent) => this.setState({ waybillNo: hgEvent.target.value })}
+          />
+          <button type="button" className={styles.secondary} disabled={busy} onClick={this.refreshWaybillNo}>
+            刷新单号
+          </button>
+        </div>
+        <small>模拟运单号，仅用于模拟物流。</small>
+      </div>
+    );
+  }
+
   renderCommand() {
-    const { action, busy, track, point, order } = this.state;
+    const { action, busy, track, order, pickupAddress, pickupLoading } = this.state; // 操作表单及当前可用地址。
     const actions = (order.allowedActions || []).filter(
       (name) =>
         hgDispatchActions[name] &&
@@ -296,49 +391,28 @@ export default class HGSimDispatch extends React.Component {
         scopeId={this.props.shopId}
       >
         <div className={sim.bar}>
-          <button
-            className={styles.secondary}
-            type="button"
-            disabled={busy}
-            onClick={() => this.setState({ action: "point", error: "" })}
-          >
-            设置默认取件点
-          </button>
           {actions.map((name) => (
             <button
               key={name}
               className={styles.secondary}
               type="button"
               disabled={busy}
-              onClick={() => this.setState({ action: name, error: "" })}
+              onClick={() => this.openAction(name)}
             >
               {hgDispatchActions[name].label}
             </button>
           ))}
         </div>
-        {action && (action === "point" || actions.includes(action)) && (
+        {actions.includes(action) && (
           <form
             key={action}
             className={`${styles.box} ${styles.stack}`}
             onSubmit={this.submit}
           >
-            {action === "point" && (
-              <label className={styles.field}>
-                取件点标签
-                <input
-                  name="label"
-                  maxLength={100}
-                  defaultValue={point?.label || ""}
-                  required
-                />
-              </label>
-            )}
             {action === "pickup" && (
               <>
-                <p>
-                  取件点：{point?.label || "尚未设置默认取件点"}
-                  。请填写本地时间，预约窗口最多八小时。
-                </p>
+                {this.renderPickupAddress()}
+                <p>请填写本地时间，预约窗口最多八小时。</p>
                 <label className={styles.field}>
                   取件开始
                   <input name="start" type="datetime-local" required />
@@ -349,24 +423,14 @@ export default class HGSimDispatch extends React.Component {
                 </label>
               </>
             )}
-            {action === "waybill" && (
-              <label className={styles.field}>
-                运单号
-                <input
-                  name="waybillNo"
-                  maxLength={64}
-                  pattern={hgSimIDPattern}
-                  required
-                />
-              </label>
-            )}
+            {action === "waybill" && this.renderWaybillFields()}
             {action === "cancelPickup" && (
               <p>撤销当前运单后可重新安排取件；原运单及历史保留。</p>
             )}
             <button
               className={styles.primary}
               type="submit"
-              disabled={busy || (action === "pickup" && !point?.label)}
+              disabled={busy || (action === "pickup" && (pickupLoading || !pickupAddress))}
             >
               确认提交履约动作
             </button>
@@ -417,7 +481,7 @@ export default class HGSimDispatch extends React.Component {
                 disabled={busy}
                 onClick={this.reveal}
               >
-                审计解封收件信息
+                查看买家订单临时信息
               </button>
             )}
           </HGPermissionGate>

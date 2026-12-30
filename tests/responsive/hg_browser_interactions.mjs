@@ -439,23 +439,26 @@ async function hgStaffAgainstGo(orderPath) {
   await clickText("button", "批量确认打包（1/20）");
   await browser.wait(hasText("成功：已打包"));
   await clickText("button", "查看履约");
-  await browser.wait(byText(`${sheet} button`, "审计解封收件信息"));
+  await browser.wait(byText(`${sheet} button`, "查看买家订单临时信息"));
   assert.equal(await browser.evaluate(hasText("本机验收地址")), false);
-  await clickText(`${sheet} button`, "审计解封收件信息");
+  await clickText(`${sheet} button`, "查看买家订单临时信息");
   await browser.wait(hasText("本机验收地址"));
   await clickText(`${sheet} button`, "遮蔽收件人");
   assert.equal(await browser.evaluate(hasText("本机验收地址")), false);
-  await clickText(`${sheet} button`, "设置默认取件点");
-  await enter(`${sheet} input[name=label]`, "隔离浏览器取件点");
-  await clickText(`${sheet} button`, "确认提交履约动作");
-  await browser.wait(
-    "!document.querySelector('[role=\"dialog\"] input[name=label]')"
-  );
-  // 提交当次取件窗口，等后台分配真实运单后再继续。
+  await clickText(`${sheet} button`, "登记手工运单");
+  const hgWaybillInput = `${sheet} input[name=waybillNo]`; // 自动填入并可刷新的模拟单号。
+  const hgReadWaybill = () => browser.evaluate(`document.querySelector(${JSON.stringify(hgWaybillInput)}).value`);
+  const hgFirstWaybill = await hgReadWaybill(); // 初始生成的号用于断言刷新确实换号。
+  assert.match(hgFirstWaybill, /^SF\d{13}$/);
+  await clickText(`${sheet} button`, "刷新单号");
+  const hgRefreshedWaybill = await hgReadWaybill(); // 刷新后仍符合模拟号格式。
+  assert.match(hgRefreshedWaybill, /^SF\d{13}$/);
+  assert.notEqual(hgRefreshedWaybill, hgFirstWaybill);
+  // 提交当次取件窗口，等后台分配模拟运单后再继续。
   const bookPickup = async () => {
     await clickText(`${sheet} button`, "预约取件");
     await browser.wait(
-      `${byText(`${sheet} button`, "确认提交履约动作")}?.disabled === false`
+      `${hasText("本机验收取件地址")} && ${byText(`${sheet} button`, "确认提交履约动作")}?.disabled === false`
     );
     await setTime("start", 60);
     await setTime("end", 120);
