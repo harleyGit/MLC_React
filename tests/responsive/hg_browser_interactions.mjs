@@ -271,7 +271,7 @@ async function hgBuyerAgainstGo() {
       await browser.type(value);
     }
     await clickText("dialog[open] button", "保存 PIN");
-    await browser.wait('document.body.innerText.includes(" PIN 已生效")');
+    await browser.wait('document.body.innerText.includes("支付密码已生效")');
     await browser.navigate(
       cashier,
       `${byText("button", "确认支付 ¥5,999.00")}?.disabled === false`
@@ -328,13 +328,16 @@ async function hgBuyerAgainstGo() {
       ),
       false
     );
+    // 读请求仍被暂停时，页面必须保持“结果未知”，不能自行判定成功或失败。
+    assert.equal(
+      await browser.evaluate('document.body.innerText.includes("支付成功")'),
+      false
+    );
     await browser.evaluate(
       'fetch("/__hg_trade_reconnect", { method: "POST" }).then(response => response.ok)'
     );
-    await browser.navigate(
-      cashier,
-      'document.body.innerText.includes("支付成功")'
-    );
+    // 直接在当前标签恢复读取，避免新标签的读取请求早于恢复指令到达。
+    await browser.wait('document.body.innerText.includes("支付成功")', 12_000);
     // 用命名窗口重新取得页面引用，实际在另一标签重新打开权威结果。
     await browser.evaluate(
       `window.hgTradePeer = window.open(${JSON.stringify(
@@ -346,11 +349,10 @@ async function hgBuyerAgainstGo() {
     await browser.wait(`window.hgTradePeer?.document.body?.innerText.includes("支付成功") ||
       Boolean(Array.from(window.hgTradePeer?.document.querySelectorAll("button") || [])
         .find(button => button.textContent === "刷新支付状态"))`);
+    // 第二个标签也必须从服务端核实已付款，包括后台标签手动刷新时。
     await browser.evaluate(`Array.from(window.hgTradePeer.document.querySelectorAll("button"))
       .find(button => button.textContent === "刷新支付状态")?.click(); true`);
-    await browser.wait(
-      'window.hgTradePeer?.document.body?.innerText.includes("支付成功")'
-    );
+    await browser.wait('window.hgTradePeer?.document.body?.innerText.includes("支付成功")', 12_000);
     await browser.evaluate("window.hgTradePeer.close(); true");
 
     await clickText("a", "查看订单");

@@ -561,7 +561,11 @@ export default class HGCashierPage extends React.Component {
             className={styles.secondary}
             type="button"
             disabled={busy}
-            onClick={() => this.sync?.recheck()}
+            onClick={() => {
+              // 用户主动查询只补读一次，后台标签仍暂停定时轮询。
+              if (document.hidden) void this.refresh(true);
+              else this.sync?.recheck();
+            }}
           >
             刷新支付状态
           </button>

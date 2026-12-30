@@ -12,6 +12,7 @@ import HGCommerceVM from "../hg_commerce_vm.js";
 import { HGMaxMallBackPages } from "../hg_mall_cursor.js";
 import { hgSecureRequestId } from "../hg_mall_security.js";
 import HGMallVM from "../hg_mall_vm.js";
+import HGSimEntry from "../hg_bank/hg_sim_entry.jsx";
 import styles from "../hg_merchant_center.module.css";
 import { hgProductImage } from "../hg_product_cell_data.js";
 import HGCommerceOfferEditor from "./hg_commerce_offer_editor.jsx";
@@ -925,8 +926,7 @@ export default class HGMerchantCommercePage extends React.Component {
             {this.state.hgEditing ? "编辑待审版本" : "创建人民币商品草稿"}
           </legend>
           <p className={styles.fieldHint}>
-            普通实物商品的正式支付宝/微信支付尚未开放；debug 隔离交易不影响
-            M币商品。
+            买家在收银台选择支付方式，商品价格和库存按规格设置。
           </p>
           {this.renderDraftDetails()}
           {this.renderDraftImages()}
@@ -982,10 +982,11 @@ export default class HGMerchantCommercePage extends React.Component {
               </Link>
             )}
           </div>
-          <p className={styles.desc}>
-            与 M币商品及旧 debug 商城独立；正式人民币付款仍未开放，debug
-            可在独立测试工作台验证交易。
-          </p>
+          {hgMerchant?.status === 1 && (
+            <HGSimEntry hgDebugOnly to={ROUTE_PATH.COMMERCE_SIM_MERCHANT}>
+              本店订单与发货
+            </HGSimEntry>
+          )}
           {["pre", "release"].includes(import.meta.env.MODE) && (
             <p>
               <Link to={`${ROUTE_PATH.COMMERCE_CHECKOUT}?view=seller`}>

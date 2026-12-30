@@ -183,7 +183,7 @@ export default class HGSimCardPage extends React.Component {
     return this.perform(
       this.state.pin?.enrolled ? "/bank/pin/reset" : "/bank/pin/enroll",
       payload,
-      " PIN 已生效，请返回收银台。"
+      "支付密码已生效，请返回收银台。"
     );
   };
 

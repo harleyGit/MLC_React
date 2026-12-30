@@ -378,8 +378,8 @@ export default class HGCommerceBuyerDetail extends React.Component {
                 {this.state.hgCartError}
               </p>
             )}
-            {!hgFormal && (
-              <small className={styles.muted}>当前商品暂无正式支付入口。</small>
+            {!hgFormal && !this.state.hgSimEnabled && (
+              <small className={styles.muted}>当前商品暂不可购买。</small>
             )}
           </>
         )}
