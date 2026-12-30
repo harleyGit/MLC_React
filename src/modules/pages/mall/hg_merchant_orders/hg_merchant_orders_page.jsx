@@ -1,5 +1,5 @@
 /*
- * @Description: 个人中心「商家中心 → 本店订单与发货」页面：本店已支付订单与人工运单登记。
+ * @Description: 个人中心「我的订单 → M 币订单」页面：本店已支付订单与人工运单登记。
  */
 import React from "react";
 import HGCollectionView from "../../../../components/hg_collection_view/hg_collection_view.jsx";
@@ -17,7 +17,7 @@ import orderStyles from "./hg_merchant_orders.module.css";
 import { hgMerchantOrderPageState } from "./hg_merchant_orders_vm.js";
 
 /**
- * 本店实物订单与发货页。
+ * 本店 M 币实物订单与发货页。
  * 职责：读取本店已支付订单（商家授权接口），为待发货订单登记承运商与运单号。
  * 约束：订单与收件信息只来自服务端商家授权列表；买家本人订单由用户中心的订单面板读取。
  *       组合模式（商家工作台）注入 hgMerchant 快照；独立挂载时自行读取商家状态。
@@ -297,7 +297,7 @@ export default class HGMerchantOrdersPage extends React.Component {
         align="left"
         loading={hgLoading || hgBusy}
         pageKey={hgPage}
-        ariaLabel="本店实物订单列表"
+        ariaLabel="本店 M 币订单列表"
         emptyText="暂无本店订单，买家支付实物商品后，订单会出现在这里等待发货。"
         pagination={{
           mode: "cursor",
@@ -331,9 +331,9 @@ export default class HGMerchantOrdersPage extends React.Component {
             {hgNotice}
           </p>
         )}
-        <section className={styles.panel} aria-label="本店实物订单与发货">
+        <section className={styles.panel} aria-label="M 币订单">
           <div className={styles.head}>
-            <h2>本店实物订单与发货</h2>
+            <h2>M 币订单</h2>
             {hgMerchant?.shopName && (
               <span className={styles.headSmall}>
                 店铺：{hgMerchant.shopName}

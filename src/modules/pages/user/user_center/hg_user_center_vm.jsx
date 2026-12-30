@@ -21,7 +21,7 @@ export const USER_CENTER_MENU_KEYS = {
   MERCHANT_PUBLISH: "merchant_publish", // 人民币商品工作台打开的发布页，不在侧栏显示。
   MERCHANT_COIN_PUBLISH: "merchant_coin_publish", // 旧 M 币商品保留独立发布协议。
   MERCHANT_COIN_EDIT: "merchant_coin_edit", // 从 M 币商品卡片打开，按商品编号编辑资料。
-  MERCHANT_ORDERS: "merchant_orders", // 商家中心 → 本店实物订单与发货。
+  MERCHANT_ORDERS: "merchant_orders", // 我的订单 → M 币订单（本店已付实物订单与发货）。
   MERCHANT_COMMERCE: "merchant_commerce", // 商家中心 → 发布商品，管理本店人民币商品。
   MERCHANT_UNUSED_IMAGES: "merchant_unused_images", // 发布商品 → 本人未绑定商品图管理页，侧栏高亮发布商品。
   MERCHANT_REVIEW: "merchant_review", // 商家中心 → 审核商品，平台待审队列。
@@ -48,6 +48,7 @@ export const USER_CENTER_MENU_ITEMS = [
       { key: USER_CENTER_MENU_KEYS.UNPAID, label: "待付款" },
       { key: USER_CENTER_MENU_KEYS.REVIEW, label: "评价" },
       { key: USER_CENTER_MENU_KEYS.SIM_ORDERS, label: "订单" },
+      { key: USER_CENTER_MENU_KEYS.MERCHANT_ORDERS, label: "M 币订单" },
     ],
   },
   {
@@ -69,7 +70,6 @@ export const USER_CENTER_MENU_ITEMS = [
         key: USER_CENTER_MENU_KEYS.MERCHANT_COIN_PUBLISH,
         label: "新增 M 币商品",
       },
-      { key: USER_CENTER_MENU_KEYS.MERCHANT_ORDERS, label: "本店订单与发货" },
     ],
   },
   {
