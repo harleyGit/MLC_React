@@ -213,7 +213,6 @@ export default class HGMerchantCommercePage extends React.Component {
       return this.hgLoadMine(this.hgMineRetry, true);
   };
 
-
   /** 写操作失败仍保留本地草稿和已上传媒体供安全重试。 */
   hgWrite = async (hgAction, hgSuccess) => {
     if (this.hgFlight) return;
@@ -606,7 +605,9 @@ export default class HGMerchantCommercePage extends React.Component {
     const hgError = hgFound ? "" : hgMineError; // 本人列表的错误不覆盖精确命中。
     const hgHasPreviousPage = hgMinePage.history.length > 0; // 首页的空游标也保存在历史中。
     const hgEmpty = !hgError ? (
-      <HGEmptyState text={hgHasPreviousPage || hgNext ? "本页暂无商品" : "暂无商品"} />
+      <HGEmptyState
+        text={hgHasPreviousPage || hgNext ? "本页暂无商品" : "暂无商品"}
+      />
     ) : null; // 网络错误不展示为无商品。
     if (
       !hgItems.length &&
@@ -947,13 +948,8 @@ export default class HGMerchantCommercePage extends React.Component {
     }));
 
   render() {
-    const {
-      hgMerchant,
-      hgLoading,
-      hgError,
-      hgNotice,
-      hgOfferProduct,
-    } = this.state;
+    const { hgMerchant, hgLoading, hgError, hgNotice, hgOfferProduct } =
+      this.state;
     return (
       <main className={styles.page} aria-label="生产人民币商品工作台">
         {hgError && (
@@ -978,7 +974,10 @@ export default class HGMerchantCommercePage extends React.Component {
               </Link>
             )}
             {hgMerchant?.status === 1 && this.props.hgUnusedImagesURL && (
-              <Link className={styles.btnGhost} to={this.props.hgUnusedImagesURL}>
+              <Link
+                className={styles.btnGhost}
+                to={this.props.hgUnusedImagesURL}
+              >
                 未使用商品图
               </Link>
             )}
@@ -987,13 +986,6 @@ export default class HGMerchantCommercePage extends React.Component {
             与 M币商品及旧 debug 商城独立；正式人民币付款仍未开放，debug
             可在独立测试工作台验证交易。
           </p>
-          {import.meta.env.MODE === "debug" && (
-            <p>
-              <Link to={ROUTE_PATH.COMMERCE_DEBUG_TRADE}>
-                debug API 测试（库存盘点）
-              </Link>
-            </p>
-          )}
           {["pre", "release"].includes(import.meta.env.MODE) && (
             <p>
               <Link to={`${ROUTE_PATH.COMMERCE_CHECKOUT}?view=seller`}>

@@ -76,27 +76,18 @@ export default class HGCommerceCartPage extends React.Component {
     }
   };
 
-  /** 正式/结算依旧按 SKU 单独跳转，服务器重新计算金额和库存。 */
+  /** 正式渠道启用后，仅为可售实物生成单个 SKU 的结算入口。 */
   hgCheckoutLink = (item) => {
-    if (!item.available) return null;
-    const debug = import.meta.env.MODE === "debug";
-    if (
-      !debug &&
-      (!this.state.hgFormalEnabled || item.productType === hgMembershipType)
-    )
+    if (!this.state.hgFormalEnabled || !item.available || item.productType === hgMembershipType) {
       return null;
-    const path = debug
-      ? ROUTE_PATH.COMMERCE_DEBUG_TRADE
-      : ROUTE_PATH.COMMERCE_CHECKOUT;
+    }
     const query = new URLSearchParams({
       productId: item.productId,
       quantity: String(item.quantity),
-    });
-    // debug 工作台根据商品类型决定是否需要收货地址。
-    if (debug && item.productType) query.set("productType", item.productType);
+    }); // 结算页按商品、规格和数量重新核算金额与库存。
     return {
-      href: hgWithSkuId(`${path}?${query}`, item),
-      title: debug ? "debug API 测试" : "正式结算",
+      href: hgWithSkuId(`${ROUTE_PATH.COMMERCE_CHECKOUT}?${query}`, item),
+      title: "正式结算",
     };
   };
 
@@ -167,7 +158,7 @@ export default class HGCommerceCartPage extends React.Component {
                     this.setState({ hgCheckoutKey: hgCartKey(hgItem) })
                   }
                 />
-                {import.meta.env.MODE === "debug" ? "测试此商品" : "结算此商品"}
+                结算此商品
               </label>
             </>
           )}

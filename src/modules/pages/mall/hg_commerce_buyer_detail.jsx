@@ -301,13 +301,6 @@ export default class HGCommerceBuyerDetail extends React.Component {
           >
             加入购物车
           </button>
-          {import.meta.env.MODE === "debug" &&
-            hgSKU?.available &&
-            !hgSKU.disabled && (
-              <Link to={hgDebugPath} className={styles.secondary}>
-                debug API 测试
-              </Link>
-            )}
           {hgCanCheckout && (
             <Link className={styles.secondary} to={hgCheckoutPath}>
               正式结算

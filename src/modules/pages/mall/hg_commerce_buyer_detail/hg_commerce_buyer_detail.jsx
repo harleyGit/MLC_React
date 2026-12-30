@@ -348,7 +348,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
                 className={styles.secondary}
                 to={`${ROUTE_PATH.COMMERCE_SIM_CHECKOUT}?${hgParams}`}
               >
-                使用虚拟卡购买
+                发起拼单购买
               </Link>
             )}
           {hgCanBuy && hgFormal && hgSKU.groupPriceCent > 0 && !hgCompact && (
@@ -357,14 +357,6 @@ export default class HGCommerceBuyerDetail extends React.Component {
               to={`${hgCheckout}&purchaseType=group_create`}
             >
               发起拼单
-            </Link>
-          )}
-          {hgCanBuy && import.meta.env.MODE === "debug" && !hgCompact && (
-            <Link
-              className={styles.secondary}
-              to={`${ROUTE_PATH.COMMERCE_DEBUG_TRADE}?${hgParams}&productType=${encodeURIComponent(hgProduct.productType)}`}
-            >
-              debug API 测试
             </Link>
           )}
           <Link className={styles.secondary} to={ROUTE_PATH.COMMERCE_CART}>

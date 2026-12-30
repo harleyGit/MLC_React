@@ -35,7 +35,8 @@ export default class HGSimCashierPage extends React.Component {
     loading: true, // 尚未读取首屏。
     busy: false, // 正在提交一次卡激活或付款请求。
     pending: null, // 非秘密尝试 ID 和恢复窗口。
-    error: "", // 可展示的稳定业务提示。
+    error: "", // 支付、开卡和尝试查询的业务提示。
+    readError: "", // 收银台查询失败时暂停操作，成功补读后清除。
     remaining: 0, // 仅用于提示，服务端时钟决定有效性。
   };
   scope = new AbortController(); // 路由或账号变更取消在途读取。
@@ -104,6 +105,8 @@ export default class HGSimCashierPage extends React.Component {
         { paymentId }
       );
       if (scope.signal.aborted || read !== this.read) return false;
+      // 补读成功只清除查询错误，保留支付拒绝等业务提示。
+      if (this.state.readError) this.setState({ readError: "" });
       const latest = hgSimLatest(this.state.payment, snapshot);
       if (latest === snapshot) {
         this.receivedAt = performance.now();
@@ -122,9 +125,16 @@ export default class HGSimCashierPage extends React.Component {
       if (pending && !this.busy) await this.readAttempt(pending);
       return true;
     } catch (error) {
-      if (!scope.signal.aborted && read === this.read)
-        this.setState({ error: error.message || "暂不能查询权威付款结果。" });
-      return !scope.signal.aborted && error.status !== 404;
+      if (scope.signal.aborted || read !== this.read) return false;
+      // 浏览器的资源加载错误没有业务码，沿用现有退避机制重新查询。
+      const retryable =
+        error.type === "UNKNOWN" || error.type === "TIMEOUT" || error.status >= 500;
+      this.setState({
+        readError: retryable
+          ? "暂时无法读取付款状态，正在自动重试。"
+          : error.message || "暂不能查询付款状态，请重新查询。",
+      });
+      return retryable;
     } finally {
       if (!scope.signal.aborted && read === this.read && this.state.loading)
         this.setState({ loading: false });
@@ -176,6 +186,7 @@ export default class HGSimCashierPage extends React.Component {
       !payment.card?.frozen &&
       hgSimSufficient(payment.card, payment.amountMinor) &&
       !this.pending &&
+      !this.state.readError &&
       !this.busy
     );
   }
@@ -332,7 +343,7 @@ export default class HGSimCashierPage extends React.Component {
             <button
               className={styles.secondary}
               type="button"
-              disabled={!acceptNew || busy}
+              disabled={!acceptNew || busy || Boolean(this.state.readError)}
               onClick={this.activate}
             >
               激活本人卡
@@ -366,7 +377,7 @@ export default class HGSimCashierPage extends React.Component {
   }
 
   render() {
-    const { payment, pending, loading, busy, error } = this.state;
+    const { payment, pending, loading, busy, error, readError } = this.state; // 查询错误与支付反馈独立展示。
     return (
       <div className={styles.stack}>
         <ol className={sim.steps}>
@@ -375,6 +386,11 @@ export default class HGSimCashierPage extends React.Component {
           <li>等待发货</li>
         </ol>
         {loading && <p role="status">正在核对付款状态…</p>}
+        {readError && (
+          <p role="alert" className={styles.error}>
+            {readError}
+          </p>
+        )}
         {error && (
           <p role="alert" className={styles.error}>
             {error}
@@ -424,7 +440,7 @@ export default class HGSimCashierPage extends React.Component {
             className={styles.secondary}
             type="button"
             disabled={busy}
-            onClick={() => this.refresh(true)}
+            onClick={() => this.sync?.recheck()}
           >
             查询权威状态
           </button>
