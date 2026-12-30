@@ -1,4 +1,4 @@
-import { hgValuePolicyPayload } from "../../../components/hg_commerce_value_policy/hg_commerce_value_policy.js";
+import { hgValuePolicyPayload } from "../../../../components/hg_commerce_value_policy/hg_commerce_value_policy.js";
 
 /** 属性数据库语义类型，不等同于类目表单控件或属性角色。 */
 export const hgAttributeTypeLabels = Object.freeze({

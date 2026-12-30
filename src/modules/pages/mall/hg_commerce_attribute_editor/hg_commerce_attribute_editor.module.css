@@ -1,3 +1,36 @@
+/* 运维面板可铺满剩余高度，页头只按内容排布；文字放大时允许自然增高。 */
+header.editorHeader {
+  align-self: start;
+  min-block-size: 120px;
+  padding: 1.25rem clamp(1rem, 2vw, 1.5rem);
+}
+.editorHeader > div {
+  min-width: 0;
+  border-inline-start: 4px solid var(--hg-color-primary);
+  padding-inline-start: 1rem;
+}
+.editorHeader > div h1 { font-size: clamp(1.35rem, 2vw, 1.75rem); line-height: 1.3; }
+header.attributeLibraryHeader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .25rem .65rem;
+  padding: .65rem 1rem;
+}
+header.attributeLibraryHeader h1 { font-size: clamp(1.25rem, 2vw, 1.5rem); overflow-wrap: anywhere; }
+.attributeLibraryHeader button { white-space: nowrap; }
+header.attributeLibraryHeader > p { grid-column: 1 / -1; margin: 0; }
+/* 筛选控件等高、底部对齐，空间不足时沿用商城的行布局换行。 */
+.attributeToolbar:has(.attributeKeyword) { align-items: flex-end; }
+.attributeToolbar > .attributeFilter { flex: 1 1 8rem; }
+.attributeToolbar > .attributeKeyword { flex: 1 1 13rem; }
+.attributeToolbar :is(button[aria-expanded], button[type="submit"]) {
+  min-height: 44px;
+  padding-block: .45rem;
+}
+/* 用操作组实际宽度参与表格测量，窄屏让表格自身滚动。 */
+div.attributeActions { width: max-content; flex: none; flex-wrap: nowrap; }
+.attributeActions > button { white-space: nowrap; }
+
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
@@ -15,8 +48,12 @@
   white-space: pre-wrap;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1023px) {
   .workspace {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+@media (max-width: 767px) {
+  header.editorHeader { min-block-size: 96px; padding: 1rem; }
 }

@@ -1,4 +1,4 @@
-import { hgAttributeSKUType } from "../hg_commerce_attribute_form.js";
+import { hgAttributeSKUType } from "../hg_commerce_attribute_editor/hg_commerce_attribute_form.js";
 import { hgPublishAttributeKinds } from "../hg_commerce_publish_attributes.js";
 import {
   hgReadTemplateRules,

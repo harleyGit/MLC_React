@@ -42,16 +42,6 @@
 }
 
 .hero h1 { font-size: clamp(1.5rem, 3vw, 2.2rem); }
-/* 标题与操作同排，说明占整行，避免空间不足时按钮单独撑高页头。 */
-.hero.attributeLibraryHeader {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: .25rem .65rem;
-  padding: .65rem 1rem;
-}
-.attributeLibraryHeader h1 { font-size: clamp(1.25rem, 2vw, 1.5rem); overflow-wrap: anywhere; }
-.attributeLibraryHeader button { white-space: nowrap; }
-.studio .attributeLibraryHeader p { grid-column: 1 / -1; margin: 0; }
 .surface h2 { font-size: 1.17rem; }
 .muted { color: var(--hg-color-text-secondary); font-size: .87rem; line-height: 1.65; }
 .studio p.muted { margin-top: .4rem; }
@@ -60,21 +50,6 @@
 .split { justify-content: space-between; }
 .grid { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .field { display: grid; gap: .32rem; align-content: start; min-width: 0; font-size: .88rem; font-weight: 600; }
-/* 筛选控件等高、底部对齐，内容宽度不足时沿用 .row 换行。 */
-.attributeToolbar { align-items: flex-end; }
-.attributeToolbar > .field { flex: 1 1 8rem; }
-.attributeToolbar > .attributeKeyword { flex-basis: 13rem; }
-.attributeToolbar :is(button[aria-expanded], button[type="submit"]) {
-  min-height: 2.55rem;
-  padding-block: .45rem;
-}
-/* 以整组按钮宽度参与 HGTablePage 测量，让窄屏使用表格滚动。 */
-.attributeActions {
-  width: max-content;
-  flex: none;
-  flex-wrap: nowrap;
-}
-.attributeActions > button { white-space: nowrap; }
 .field input:not([type="checkbox"]), .field select, .field textarea {
   width: 100%;
   min-width: 0;

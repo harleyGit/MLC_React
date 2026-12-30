@@ -1,5 +1,5 @@
 import { hgIsCustomValueMode } from "../../../components/hg_commerce_value_policy/hg_commerce_value_policy.js";
-import { hgUnitDimensions } from "./hg_commerce_attribute_form.js";
+import { hgUnitDimensions } from "./hg_commerce_attribute_editor/hg_commerce_attribute_form.js";
 
 /** 转换到服务端基础单位的倍率×10，精确区分英寸、GB/GiB，不用浮点比较条件。 */
 const hgScales = {

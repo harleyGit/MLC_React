@@ -2,7 +2,7 @@ import React from "react";
 import HGHelpPopover from "../../../../components/hg_help_popover/hg_help_popover.jsx";
 import HGCommerceValuePolicy from "../../../../components/hg_commerce_value_policy/hg_commerce_value_policy.jsx";
 import { hgCategoryValueModes } from "../../../../components/hg_commerce_value_policy/hg_commerce_value_policy.js";
-import { hgAttributeTypeLabels, hgUnitDimensions } from "../hg_commerce_attribute_form.js";
+import { hgAttributeTypeLabels, hgUnitDimensions } from "../hg_commerce_attribute_editor/hg_commerce_attribute_form.js";
 import styles from "../hg_commerce_studio.module.css";
 import HGCommerceCategoryTemplateVM from "./hg_commerce_category_template_vm.js";
 import { hgTemplateControls, hgTemplateFieldUse, hgTemplateNumberFields, hgTemplateLines, hgTemplateUsesNumberRule } from "./hg_commerce_template_form.js";

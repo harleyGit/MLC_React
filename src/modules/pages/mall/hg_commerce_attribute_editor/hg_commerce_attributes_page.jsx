@@ -1,16 +1,17 @@
 import React from "react";
-import HGAdaptiveFilter from "../../../components/hg_layout/hg_adaptive_filter";
-import HGDropdownSelector from "../../../components/hg_dropdown_selector/hg_dropdown_selector";
+import HGAdaptiveFilter from "../../../../components/hg_layout/hg_adaptive_filter";
+import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector";
 import {
   hgTableColumns,
   hgTableProps,
-} from "../../../components/hg_table/hg_table_contract.js";
-import HGTablePage from "../../../components/hg_table/hg_table_page";
-import { HGIAMContext } from "../../iam/hg_iam_provider";
-import { hgCanOpenOperation } from "../../iam/hg_menu_access.js";
+} from "../../../../components/hg_table/hg_table_contract.js";
+import HGTablePage from "../../../../components/hg_table/hg_table_page";
+import { HGIAMContext } from "../../../iam/hg_iam_provider";
+import { hgCanOpenOperation } from "../../../iam/hg_menu_access.js";
 import { hgAttributeTypeLabels } from "./hg_commerce_attribute_form.js";
-import styles from "./hg_commerce_studio.module.css";
-import HGCommerceVM from "./hg_commerce_vm.js";
+import styles from "../hg_commerce_studio.module.css";
+import HGCommerceVM from "../hg_commerce_vm.js";
+import editor from "./hg_commerce_attribute_editor.module.css";
 
 const hgPageSize = 20; // 与服务端 keyset 页大小一致。
 const hgInitialFilters = { groupCode: "", dataType: "", status: "" }; // 空条件保留旧的全集查询。
@@ -189,14 +190,14 @@ export default class HGCommerceAttributesPage extends React.Component {
     ]; // key 对应请求字段，每组的首个空值选项表示不限。
     return (
       <form
-        className={`${styles.row} ${styles.attributeToolbar}`}
+        className={`${styles.row} ${editor.attributeToolbar}`}
         role="search"
         onSubmit={(hgEvent) => {
           hgEvent.preventDefault();
           void this.hgLoad([""], hgKeyword.trim(), hgFilters);
         }}
       >
-        <label className={`${styles.field} ${styles.attributeKeyword}`}>
+        <label className={`${styles.field} ${editor.attributeKeyword}`}>
           属性名称或编码
           <input
             type="search"
@@ -211,7 +212,7 @@ export default class HGCommerceAttributesPage extends React.Component {
         {hgDropdowns.map(({ key, label, options }) => {
           const hgId = `hg-attribute-filter-${key}`; // 标签只关联触发按钮。
           return (
-            <div className={styles.field} key={key}>
+            <div className={`${styles.field} ${editor.attributeFilter}`} key={key}>
               <label htmlFor={hgId}>{label}</label>
               <HGDropdownSelector
                 id={hgId}
@@ -245,7 +246,7 @@ export default class HGCommerceAttributesPage extends React.Component {
       this.props.pushPage && this.hgCan("mall_commerce_attribute_create");
     if (!hgEditable && !hgCopyable) return "—";
     return (
-      <div className={`${styles.row} ${styles.attributeActions}`}>
+      <div className={`${styles.row} ${editor.attributeActions}`}>
         {hgEditable && this.props.pushPage && (
           <button
             type="button"
@@ -478,7 +479,7 @@ export default class HGCommerceAttributesPage extends React.Component {
         className={`${styles.studio} ${styles.fitContent}`}
         aria-label="商品属性库"
       >
-        <header className={`${styles.hero} ${styles.attributeLibraryHeader}`}>
+        <header className={`${styles.hero} ${editor.attributeLibraryHeader}`}>
           <h1>商品属性</h1>
           {this.props.pushPage &&
             this.hgCan("mall_commerce_attribute_create") && (

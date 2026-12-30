@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { hgAttributePayload, hgNewAttribute } from "./hg_commerce_attribute_form.js";
-import { hgActivePublishAttributes, hgPublishingDefinitions, hgUpgradePublishSelections } from "./hg_commerce_publish_attributes.js";
-import { hgBuildSkuMatrix } from "./hg_commerce_sku.js";
+import { hgActivePublishAttributes, hgPublishingDefinitions, hgUpgradePublishSelections } from "../hg_commerce_publish_attributes.js";
+import { hgBuildSkuMatrix } from "../hg_commerce_sku.js";
 
 test("新建属性预填通用类型并允许编辑默认；写请求不带表格或本地行字段", () => {
   const hgDraft = hgNewAttribute();

@@ -1,5 +1,5 @@
 import { hgIsCustomValueMode, hgValuePolicyPayload } from "../../../../components/hg_commerce_value_policy/hg_commerce_value_policy.js";
-import { hgIsAttributeEnum } from "../hg_commerce_attribute_form.js";
+import { hgIsAttributeEnum } from "../hg_commerce_attribute_editor/hg_commerce_attribute_form.js";
 
 // 每一类的首项是服务端编译的默认控件；销售规格另外使用多选作为默认。
 const hgControlsByType = Object.freeze({

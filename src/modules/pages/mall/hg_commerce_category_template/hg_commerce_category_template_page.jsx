@@ -7,7 +7,7 @@ import HGTablePage from "../../../../components/hg_table/hg_table_page.jsx";
 import { hgEvaluateAccess } from "../../../iam/hg_access_evaluator.js";
 import { HGIAMContext } from "../../../iam/hg_iam_provider.jsx";
 import { HG_PERMISSIONS } from "../../../iam/hg_permission_codes.js";
-import { hgAttributeTypeLabels } from "../hg_commerce_attribute_form.js";
+import { hgAttributeTypeLabels } from "../hg_commerce_attribute_editor/hg_commerce_attribute_form.js";
 import styles from "../hg_commerce_studio.module.css";
 import HGCommerceUnsavedGuard from "../hg_commerce_unsaved_guard.jsx";
 import editor from "./hg_commerce_category_template.module.css";

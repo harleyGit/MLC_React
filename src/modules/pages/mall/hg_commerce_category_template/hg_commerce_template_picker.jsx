@@ -1,5 +1,5 @@
 import React from "react";
-import { hgAttributeTypeLabels } from "../hg_commerce_attribute_form.js";
+import { hgAttributeTypeLabels } from "../hg_commerce_attribute_editor/hg_commerce_attribute_form.js";
 import styles from "../hg_commerce_studio.module.css";
 import HGCommerceCategoryTemplateVM from "./hg_commerce_category_template_vm.js";
 import { hgTemplateCanUseSKU } from "./hg_commerce_template_model.js";

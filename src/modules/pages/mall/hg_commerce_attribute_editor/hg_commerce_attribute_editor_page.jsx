@@ -9,7 +9,7 @@ import {
   hgIsAttributeEnum,
   hgNewAttribute,
   hgUnitDimensions,
-} from "../hg_commerce_attribute_form.js";
+} from "./hg_commerce_attribute_form.js";
 import styles from "../hg_commerce_studio.module.css";
 import HGCommerceVM from "../hg_commerce_vm.js";
 import editor from "./hg_commerce_attribute_editor.module.css";
@@ -552,8 +552,8 @@ export default class HGCommerceAttributeEditorPage extends React.Component {
   render() {
     const { hgLoading, hgMessage, hgError } = this.state; // 页面级反馈；保存期间由表单 fieldset 禁用，不再单独禁用导航。
     return (
-      <main className={styles.studio} aria-label="商品属性表单">
-        <header className={styles.hero}>
+      <main className={`${styles.studio} ${styles.fitContent}`} aria-label="商品属性表单">
+        <header className={`${styles.hero} ${editor.editorHeader}`}>
           <div>
             <span className={styles.eyebrow}>商品属性库</span>
             <h1>{this.hgEditing() ? "编辑属性" : "新建属性"}</h1>

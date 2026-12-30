@@ -1,6 +1,6 @@
 import React from "react";
 import HGDropdownSelector from "../../../components/hg_dropdown_selector/hg_dropdown_selector";
-import { hgUnitDimensions } from "./hg_commerce_attribute_form.js";
+import { hgUnitDimensions } from "./hg_commerce_attribute_editor/hg_commerce_attribute_form.js";
 import {
   hgAllowsCustomValue, hgCustomLabelLimit, hgMappingChoices, hgNeedsStandardValue,
   hgMeasurementSkuProblem, hgPublishAttributeControls, hgPublishValueChoices, hgPublishValueLimit,
