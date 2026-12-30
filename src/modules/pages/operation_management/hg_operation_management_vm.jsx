@@ -166,6 +166,12 @@ export const OPERATION_MENU_ITEMS = [
         simulationOnly: true,
       },
       {
+        key: "mall_payment_reconcile",
+        label: "支付对账",
+        icon: <HGIconPage type="table" />,
+        simulationOnly: true,
+      },
+      {
         key: "mall_sim_logistics",
         label: "承运商",
         icon: <HGIconPage type="table" />,

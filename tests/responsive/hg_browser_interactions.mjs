@@ -121,6 +121,15 @@ const browser = await hgOpenBrowser(
               }
               case "/payments/detail":
                 return { result: payment };
+              case "/ops/reconcile/cases":
+                return { result: {
+                  channels: hgCashierChannels,
+                  items: url.searchParams.get("cursor") ? [] : [{
+                    scope: "ORDER", subject: "CHECK001", reason: "PAYMENT_LEDGER",
+                    firstAt: payment.serverNow, lastAt: payment.serverNow,
+                  }],
+                  nextCursor: url.searchParams.get("cursor") ? "" : "fixture-next",
+                } };
               case "/merchant/orders":
                 return url.searchParams.get("cursor")
                   ? { result: { items: [], nextCursor: "" } }
@@ -1117,8 +1126,16 @@ async function hgCashierInteractions() {
     await browser.navigate("/mall/simulation/payment/SIMPAY-TEST", 'document.body.innerText.includes("付款方式：MLC 银行卡")');
     assert.equal(simConfirmCalls, 1);
     assert.equal(await browser.evaluate('JSON.stringify({...sessionStorage, ...localStorage}).includes("000001")'), false);
+    await browser.resize(1440, 900);
+    await browser.navigate("/operation?menu=mall_payment_reconcile", 'document.body.innerText.includes("PAYMENT_LEDGER")');
+    assert.equal(await browser.evaluate('document.body.innerText.includes("银联支付")'), true);
+    await clickText("button", "下一页");
+    await browser.wait('document.body.innerText.includes("本页暂无待核对异常")');
+    await clickText("button", "返回首页");
+    await browser.wait('document.body.innerText.includes("PAYMENT_LEDGER")');
+    assert.equal(browser.calls.filter(({ path, method }) => path.endsWith("/ops/reconcile/cases") && method !== "GET").length, 0);
     assert.deepEqual(browser.exceptions, []);
-    console.log("通过：购物车 SKU、报价下单、收银台 7 档宽度、五种方式、占位保护、关闭清空、提交断线补读及结果页。");
+    console.log("通过：购物车 SKU、报价下单、收银台 7 档宽度、五种方式、占位保护、关闭清空、提交断线补读、结果页及只读对账翻页。");
   } catch (error) {
     console.error("收银台检查位置", browser.calls.slice(-5), browser.exceptions);
     throw error;

@@ -29,6 +29,7 @@ export const HG_OPERATION_PERMISSIONS = Object.freeze({
   mall_sim_bank: HG_PERMISSIONS.MALL_SIM_BANK_READ,
   mall_sim_logistics: HG_PERMISSIONS.MALL_SIM_LOGISTICS_WRITE,
   mall_sim_cases: HG_PERMISSIONS.MALL_SIM_TRADE_READ,
+  mall_payment_reconcile: HG_PERMISSIONS.MALL_SIM_TRADE_READ,
   mall_pending_merchants: HG_PERMISSIONS.MALL_REVIEW,
   mall_pending_products: HG_PERMISSIONS.MALL_REVIEW,
   mall_pending_media: HG_PERMISSIONS.MALL_REVIEW,

@@ -31,6 +31,7 @@ const hgSimulationMenus = [
   "mall_sim_bank",
   "mall_sim_logistics",
   "mall_sim_cases",
+  "mall_payment_reconcile",
 ]; // 下列入口必须由隔离服务确认。
 // 真实业务页按菜单项独立拆包；占位页保留同步渲染，避免无意义的小 chunk。
 const HGAdminAddPage = lazy(() => import("./admin_add/hg_admin_add_page"));
@@ -323,6 +324,9 @@ const PAGE_MAP = {
   ),
   mall_sim_bank: lazy(() =>
     import("../mall/hg_bank/hg_bank_ops.jsx")
+  ),
+  mall_payment_reconcile: lazy(() =>
+    import("../mall/hg_payment/hg_reconcile_page.jsx")
   ),
   mall_sim_logistics: lazy(() =>
     import("../mall/hg_trade/hg_sim_trade_ops.jsx")
