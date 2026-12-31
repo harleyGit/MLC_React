@@ -44,6 +44,8 @@
 
 .cols { display: grid; min-width: 0; gap: 1rem; align-items: start; }
 .bar { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+/* 按钮左侧图标：与文字保持间距；填充色由 HGIconPage 的 fill 属性指定 */
+.actionIcon { margin-inline-end: .4rem; font-size: 1.15em; }
 /* 状态筛选与精确查单同行水平排列：两条工具条按各自文案收缩并垂直居中，空间不足时整条换行。 */
 .filterRow { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; min-width: 0; }
 /* 状态下拉在工具条内按文案收缩；下限保证最长选项（如「全额退款」）不换行。 */

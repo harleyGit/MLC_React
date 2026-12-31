@@ -6,6 +6,7 @@ import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_d
 import HGFilterBar from "../../../../components/hg_filter_bar/hg_filter_bar.jsx";
 import HGIconPage from "../../../../components/hg_icon/hg_icon_page.jsx";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
+import HGSteps from "../../../../components/hg_steps/hg_steps.jsx";
 import styles from "../hg_commerce_studio.module.css";
 import { hgSecureRequestId } from "../hg_mall_security.js";
 import { hgSimSync } from "../hg_trade/hg_sim_sync.js";
@@ -404,6 +405,116 @@ export default class HGSimOrderPage extends React.Component {
     );
   }
 
+  /** 订单可执行操作：权限全部来自服务端 allowedActions，前端不推断。 */
+  renderOrderActions(order, actions, busy) {
+    return (
+      <div className={sim.bar}>
+        {actions.includes("pay") && (
+          <Link
+            className={styles.primary}
+            to={hgSimRoute(ROUTE_PATH.COMMERCE_SIM_CASHIER, order.paymentId)}
+          >
+            继续付款
+          </Link>
+        )}
+        {actions.includes("logistics") && (
+          <Link
+            className={styles.primary}
+            to={hgSimRoute(ROUTE_PATH.COMMERCE_SIM_LOGISTICS, order.orderId)}
+          >
+            <HGIconPage type="truck" fill="#FFFFFF" className={sim.actionIcon} />
+            查看物流
+          </Link>
+        )}
+        {actions.includes("cancel") && (
+          <button
+            className={styles.danger}
+            type="button"
+            disabled={busy}
+            onClick={() => this.open("cancel")}
+          >
+            取消订单
+          </button>
+        )}
+        {actions.includes("confirmReceipt") && (
+          <button
+            className={styles.primary}
+            type="button"
+            disabled={busy}
+            onClick={() => this.open("confirmReceipt")}
+          >
+            确认收货
+          </button>
+        )}
+        {actions.includes("requestAfterSale") && (
+          <button
+            className={styles.primary}
+            type="button"
+            disabled={busy}
+            onClick={() => this.open("requestAfterSale")}
+          >
+            <HGIconPage type="headset" fill="#FFFFFF" className={sim.actionIcon} />
+            {this.saleDraft ? "重试原售后请求" : "申请售后"}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  /** 资金与履约信息：与订单状态合并在同一张卡片内，上下排列，不做左右分栏。 */
+  renderOrderFunds(order, sale) {
+    return (
+      <>
+        <h2>资金与履约</h2>
+        <dl className={sim.facts}>
+          <dt>应付</dt>
+          <dd>
+            <HGSimAmount minor={order.amountMinor} />
+          </dd>
+          <dt>已退款</dt>
+          <dd>{hgSimMoney(order.refundedMinor)}</dd>
+          <dt>付款</dt>
+          <dd>
+            <HGSimState value={order.paymentStatus} />
+          </dd>
+          <dt>履约</dt>
+          <dd>
+            <HGSimState value={order.fulfillmentStatus} />
+          </dd>
+          <dt>结算</dt>
+          <dd>
+            <HGSimState value={order.settlementStatus} />
+          </dd>
+          {order.afterSaleStatus && (
+            <>
+              <dt>售后</dt>
+              <dd>
+                <HGSimState value={order.afterSaleStatus} />
+              </dd>
+            </>
+          )}
+        </dl>
+        {sale && sale.afterSaleId === order.afterSaleId && (
+          <div className={styles.box}>
+            <strong>售后 {sale.afterSaleId}</strong>
+            <p>
+              {sale.reason} · {sale.quantity} 件 · {hgSimMoney(sale.amountMinor)}
+            </p>
+            {sale.status === "MANUAL_REVIEW" && (
+              <p>请联系商城运营核对工单；资金尚未退回。</p>
+            )}
+            {sale.status === "WAIT_RETURN" && (
+              <p>请与本店办理退货，商家验收后处理退款。</p>
+            )}
+            {sale.reviewNote && <p>{sale.reviewNote}</p>}
+            {sale.refundId && <p>退款单 {sale.refundId}</p>}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  /** 订单详情：进度条、订单状态与资金履约合并为单张卡片，禁止左右分栏。 */
   renderOrder() {
     const { order, sale, busy } = this.state;
     if (!order) return null;
@@ -412,143 +523,35 @@ export default class HGSimOrderPage extends React.Component {
     return (
       <>
         {step >= 0 && (
-          <ol className={sim.steps}>
-            {hgSteps.map(([value, label], index) => (
-              <li
-                key={value}
-                aria-current={index === step ? "step" : undefined}
-              >
-                {index < step ? "✓ " : ""}
-                {label}
-              </li>
-            ))}
-          </ol>
+          <HGSteps
+            ariaLabel="订单进度"
+            current={step}
+            items={hgSteps.map(([value, label]) => ({ key: value, title: label }))}
+          />
         )}
-        <div className={sim.cols}>
-          <section className={`${styles.surface} ${styles.stack}`}>
-            <h2>
-              <HGSimState value={order.status} />
-            </h2>
-            <p>
-              {order.orderId} · {hgSimTime(order.createdAt)}
-            </p>
-            <HGSimItem order={order} />
-            {order.address && (
-              <div className={styles.box}>
-                <strong>收货快照</strong>
-                <p>
-                  {order.address.receiverName} · {order.address.receiverPhone}
-                </p>
-                <p>
-                  {order.address.region} {order.address.detailAddress}
-                </p>
-                {order.address.remark && <p>备注：{order.address.remark}</p>}
-              </div>
-            )}
-            <div className={sim.bar}>
-              {actions.includes("pay") && (
-                <Link
-                  className={styles.primary}
-                  to={hgSimRoute(
-                    ROUTE_PATH.COMMERCE_SIM_CASHIER,
-                    order.paymentId
-                  )}
-                >
-                  继续付款
-                </Link>
-              )}
-              {actions.includes("logistics") && (
-                <Link
-                  className={styles.secondary}
-                  to={hgSimRoute(
-                    ROUTE_PATH.COMMERCE_SIM_LOGISTICS,
-                    order.orderId
-                  )}
-                >
-                  查看物流
-                </Link>
-              )}
-              {actions.includes("cancel") && (
-                <button
-                  className={styles.danger}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => this.open("cancel")}
-                >
-                  取消订单
-                </button>
-              )}
-              {actions.includes("confirmReceipt") && (
-                <button
-                  className={styles.primary}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => this.open("confirmReceipt")}
-                >
-                  确认收货
-                </button>
-              )}
-              {actions.includes("requestAfterSale") && (
-                <button
-                  className={styles.secondary}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => this.open("requestAfterSale")}
-                >
-                  {this.saleDraft ? "重试原售后请求" : "申请售后"}
-                </button>
-              )}
+        <section className={`${styles.surface} ${styles.stack}`}>
+          <h2>
+            <HGSimState value={order.status} />
+          </h2>
+          <p>
+            {order.orderId} · {hgSimTime(order.createdAt)}
+          </p>
+          <HGSimItem order={order} />
+          {order.address && (
+            <div className={styles.box}>
+              <strong>收货快照</strong>
+              <p>
+                {order.address.receiverName} · {order.address.receiverPhone}
+              </p>
+              <p>
+                {order.address.region} {order.address.detailAddress}
+              </p>
+              {order.address.remark && <p>备注：{order.address.remark}</p>}
             </div>
-          </section>
-          <section className={`${styles.surface} ${styles.stack}`}>
-            <h2>资金与履约</h2>
-            <dl className={sim.facts}>
-              <dt>应付</dt>
-              <dd>
-                <HGSimAmount minor={order.amountMinor} />
-              </dd>
-              <dt>已退款</dt>
-              <dd>{hgSimMoney(order.refundedMinor)}</dd>
-              <dt>付款</dt>
-              <dd>
-                <HGSimState value={order.paymentStatus} />
-              </dd>
-              <dt>履约</dt>
-              <dd>
-                <HGSimState value={order.fulfillmentStatus} />
-              </dd>
-              <dt>结算</dt>
-              <dd>
-                <HGSimState value={order.settlementStatus} />
-              </dd>
-              {order.afterSaleStatus && (
-                <>
-                  <dt>售后</dt>
-                  <dd>
-                    <HGSimState value={order.afterSaleStatus} />
-                  </dd>
-                </>
-              )}
-            </dl>
-            {sale && sale.afterSaleId === order.afterSaleId && (
-              <div className={styles.box}>
-                <strong>售后 {sale.afterSaleId}</strong>
-                <p>
-                  {sale.reason} · {sale.quantity} 件 ·{" "}
-                  {hgSimMoney(sale.amountMinor)}
-                </p>
-                {sale.status === "MANUAL_REVIEW" && (
-                  <p>请联系商城运营核对工单；资金尚未退回。</p>
-                )}
-                {sale.status === "WAIT_RETURN" && (
-                  <p>请与本店办理退货，商家验收后处理退款。</p>
-                )}
-                {sale.reviewNote && <p>{sale.reviewNote}</p>}
-                {sale.refundId && <p>退款单 {sale.refundId}</p>}
-              </div>
-            )}
-          </section>
-        </div>
+          )}
+          {this.renderOrderActions(order, actions, busy)}
+          {this.renderOrderFunds(order, sale)}
+        </section>
         {this.renderDialog(order)}
       </>
     );
