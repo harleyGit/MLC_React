@@ -335,12 +335,12 @@ export default class HGCommerceBuyerDetail extends React.Component {
             disabled={!hgCanBuy || this.state.hgCartBusy}
             onClick={this.hgAddToCart}
           >
-            <HGIconPage type="cart" className={detail.actionIcon} />
+            <HGIconPage type="cart" fill="#FFFFFF" className={detail.actionIcon} />
             {this.state.hgCartBusy ? "加入中…" : "加入购物车"}
           </button>
           {hgCanBuy && hgFormal && !this.state.hgSimEnabled && (
             <Link className={styles.secondary} to={hgCheckout}>
-              <HGIconPage type="shopping-bag" className={detail.actionIcon} />
+              <HGIconPage type="shopping-bag" fill="#3478F6" className={detail.actionIcon} />
               立即购买
             </Link>
           )}
@@ -351,7 +351,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
                 className={styles.secondary}
                 to={`${ROUTE_PATH.COMMERCE_SIM_CHECKOUT}?${hgParams}`}
               >
-                <HGIconPage type="shopping-bag" className={detail.actionIcon} />
+                <HGIconPage type="shopping-bag" fill="#3478F6" className={detail.actionIcon} />
                 立即购买
               </Link>
             )}
@@ -364,7 +364,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
             </Link>
           )}
           <Link className={styles.secondary} to={ROUTE_PATH.COMMERCE_CART}>
-            <HGIconPage type="cart" className={detail.actionIcon} />
+            <HGIconPage type="cart" fill="#3478F6" className={detail.actionIcon} />
             我的购物车
           </Link>
         </div>

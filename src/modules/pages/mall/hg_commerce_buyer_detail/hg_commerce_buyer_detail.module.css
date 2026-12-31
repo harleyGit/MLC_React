@@ -15,7 +15,7 @@
 /* 购买数量：文字与无框加减数字输入框同行水平对齐，窄屏放不下时整体换行 */
 .quantity { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; justify-self: start; }
 .actions :where(a, button) { min-height: 48px; font-weight: 600; }
-/* 操作按钮左侧图标跟随按钮文字颜色：主按钮为白字白图标，次按钮为正文色 */
+/* 操作按钮内图标与文字的间距；图标填充色由 HGIconPage 的 fill 属性指定 */
 .actions :where(a, button) { gap: 8px; }
 .actionIcon { display: inline-flex; font-size: 1.15em; }
 .content { min-width: 0; }

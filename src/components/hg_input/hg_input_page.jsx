@@ -559,6 +559,8 @@ class HGInputTextArea extends React.PureComponent {
     rows: 4,
     /** true 时把 rows 作为最小行数，随内容换行及删除同步改变高度。 */
     autoSize: false,
+    /** autoSize 时最小行数，默认读取 rows；用于约束初始高度。 @type {number|undefined} */
+    minRows: undefined,
     /** true 时限长与计数按 Unicode 码点，否则保留既有 UTF-16 口径。 */
     countCodePoints: false,
     /** 文本区域 DOM ID，可关联外部 label。 @type {string|undefined} */
@@ -648,9 +650,10 @@ class HGInputTextArea extends React.PureComponent {
    * 约束：maxLength 限制输入长度；rows 控制默认行数。
    */
   render() {
-    const { placeholder, disabled, rows = 4, className = "", style, autoSize, id, maxLength } = this.props;
+    const { placeholder, disabled, rows = 4, className = "", style, autoSize, minRows, id, maxLength } = this.props;
     const { focused } = this.state;
     const val = this.getValue();
+    const effectiveRows = minRows !== undefined ? minRows : rows;
 
     const wrapperClass = [
       styles.wrapper,
@@ -671,7 +674,7 @@ class HGInputTextArea extends React.PureComponent {
         value={val}
         placeholder={placeholder}
         disabled={disabled}
-        rows={rows}
+        rows={autoSize ? effectiveRows : rows}
         aria-describedby={id && maxLength !== undefined ? `${id}-count` : undefined}
         onChange={this.handleChange}
         onFocus={() => this.setState({ focused: true })}

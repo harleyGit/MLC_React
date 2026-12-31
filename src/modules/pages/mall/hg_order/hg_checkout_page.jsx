@@ -412,7 +412,8 @@ export default class HGSimCheckoutPage extends React.Component {
               <label htmlFor="hg-sim-remark">配送备注</label>
               <HGInputTextArea
                 id="hg-sim-remark"
-                rows={3}
+                autoSize
+                minRows={2}
                 maxLength={100}
                 value={remark}
                 disabled={disabled}

@@ -150,9 +150,18 @@
 /* textarea variant */
 .textareaWrapper {
   height: auto;
+  min-height: 64px;
   align-items: flex-start;
   padding: 4px 11px;
   flex-wrap: wrap;
+}
+
+/* 多行文本框点击和聚焦都不显示边框：覆盖 wrapper 的 hover / focused 描边 */
+.wrapper.textareaWrapper:hover:not(.disabled),
+.wrapper.textareaWrapper.focused,
+.wrapper.textareaWrapper:focus-within {
+  border-color: #d9d9d9;
+  box-shadow: none;
 }
 
 .textarea {
@@ -162,9 +171,15 @@
   background: transparent;
   font-size: 14px;
   color: rgba(0, 0, 0, 0.88);
-  resize: vertical;
+  resize: none;
   line-height: 1.5;
   box-sizing: border-box;
+}
+
+/* 文本框聚焦不加轮廓，覆盖页面级 :focus-visible 描边 */
+.textareaWrapper .textarea:focus,
+.textareaWrapper .textarea:focus-visible {
+  outline: none;
 }
 
 .textarea::placeholder {
@@ -178,6 +193,13 @@
 .autoSizeWrapper {
   border-color: var(--color-border);
   background: var(--color-bg-surface);
+}
+
+/* 聚焦不显示边框：textarea 自身无边框，聚焦态不再用描边强调 */
+.autoSizeWrapper.focused,
+.autoSizeWrapper:focus-within {
+  border-color: var(--color-border);
+  box-shadow: none;
 }
 
 .autoSizeWrapper .count { color: var(--color-text-secondary); }

@@ -83,9 +83,9 @@ const ICON_PATHS = {
 
 /**
  * SVG 图标组件。
- * 职责：通过 type 属性渲染对应图标，支持 style/className/onClick。
- * 输入：type（图标类型字符串；image-broken 使用独立资源）、style、className（默认空字符串）、onClick。
- * 约束：普通图标使用 ICON_PATHS；铺满缩略图的裂纹占位从 svg/image-broken.svg 蒙版加载。
+ * 职责：通过 type 属性渲染对应图标，支持 style/className/onClick/fill。
+ * 输入：type（图标类型字符串；image-broken 使用独立资源）、style、className（默认空字符串）、onClick、fill（SVG 填充色，默认 currentColor）。
+ * 约束：普通图标使用 ICON_PATHS；铺满缩略图的裂纹占位从 svg/image-broken.svg 蒙版加载。填充色只由 SVG 的 fill 属性控制，样式表不再声明 fill，否则会覆盖该属性。
  */
 /** @extends {React.PureComponent<Partial<typeof HGIconPage.defaultProps>>} */
 class HGIconPage extends React.PureComponent {
@@ -98,6 +98,8 @@ class HGIconPage extends React.PureComponent {
     className: "",
     /** 图标行内样式，可设置字号和颜色；默认 undefined 继承周围样式。 @type {React.CSSProperties|undefined} */
     style: undefined,
+    /** SVG fill 属性值；默认 currentColor 跟随文字色，传入具体颜色（如 #FFFFFF）时图标固定使用该填充色。 */
+    fill: "currentColor",
   };
 
   /**
@@ -110,7 +112,7 @@ class HGIconPage extends React.PureComponent {
   };
 
   render() {
-    const { type, style, className = "", onClick } = this.props;
+    const { type, style, fill = "currentColor", className = "", onClick } = this.props;
     const wrapperClass = [styles.icon, className].filter(Boolean).join(" ");
 
     return (
@@ -127,7 +129,7 @@ class HGIconPage extends React.PureComponent {
             viewBox="0 0 24 24"
             width="1em"
             height="1em"
-            fill="currentColor"
+            fill={fill}
             aria-hidden="true"
             focusable="false"
           >
