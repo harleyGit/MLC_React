@@ -8,6 +8,7 @@
  */
 import React from "react";
 import HGAdaptiveFilter from "../../../../components/hg_layout/hg_adaptive_filter.jsx";
+import HGInputNumberPage from "../../../../components/hg_input_number/hg_input_number_page";
 import { hgCentToYuan } from "../hg_commerce_amount.js";
 import { hgSelectedSKULabel } from "../hg_commerce_sku.js";
 import HGCommerceSKUSelector from "../hg_commerce_sku_selector.jsx";
@@ -158,19 +159,20 @@ export default class HGCommercePurchasePanel extends React.PureComponent {
           )}
         </div>
         {hgOnQuantity && (
-          <label className={`${styles.field} ${detail.quantity}`}>
-            购买数量
-            <input
-              type="number"
-              inputMode="numeric"
-              min="1"
+          <div className={detail.quantity} role="group" aria-label="购买数量">
+            <span>购买数量</span>
+            <HGInputNumberPage
+              variant="buttons"
+              min={1}
               max={hgMaxQuantity}
-              step="1"
-              value={hgQuantity}
+              step={1}
+              value={hgQuantity === "" ? "" : Number(hgQuantity)}
               disabled={hgMaxQuantity === 1}
-              onChange={(e) => hgOnQuantity(e.target.value)}
+              onChange={(hgNext) =>
+                hgOnQuantity(hgNext === "" || hgNext == null ? "" : String(hgNext))
+              }
             />
-          </label>
+          </div>
         )}
         {hgActions}
       </section>

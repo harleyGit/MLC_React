@@ -90,6 +90,31 @@
   font-size: 1rem;
 }
 
+/* 件数：文字与无框加减输入框同行水平对齐 */
+.inlineField {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  font-size: .88rem;
+  font-weight: 600;
+}
+
+/* 备注：标签在左、文本域在右；窄屏改为上下排列，文本域不小于 16px 以免聚焦缩放 */
+.remarkField {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: .5rem 1rem;
+  font-size: .88rem;
+  font-weight: 600;
+}
+
+.remarkField > :last-child {
+  min-width: 0;
+  font-weight: 400;
+}
+
 /* 手机端缩小内边距，保留 44px 触控目标 */
 @media (max-width: 767.98px) {
   .addressCard {
@@ -103,5 +128,13 @@
 
   .addressArrow {
     margin-inline-end: -.5rem;
+  }
+
+  .remarkField {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .remarkField textarea {
+    font-size: 1rem;
   }
 }

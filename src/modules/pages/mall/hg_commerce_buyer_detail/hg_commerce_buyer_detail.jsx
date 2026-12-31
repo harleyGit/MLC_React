@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { hgImageUrl } from "../../../../components/hg_image/hg_image_policy.js";
+import HGIconPage from "../../../../components/hg_icon/hg_icon_page.jsx";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
 import { normalizeVideoCoverUrl } from "../../bilibili/hg_bili_media_url.js";
 import {
@@ -334,10 +335,12 @@ export default class HGCommerceBuyerDetail extends React.Component {
             disabled={!hgCanBuy || this.state.hgCartBusy}
             onClick={this.hgAddToCart}
           >
+            <HGIconPage type="cart" className={detail.actionIcon} />
             {this.state.hgCartBusy ? "加入中…" : "加入购物车"}
           </button>
           {hgCanBuy && hgFormal && !this.state.hgSimEnabled && (
             <Link className={styles.secondary} to={hgCheckout}>
+              <HGIconPage type="shopping-bag" className={detail.actionIcon} />
               立即购买
             </Link>
           )}
@@ -348,6 +351,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
                 className={styles.secondary}
                 to={`${ROUTE_PATH.COMMERCE_SIM_CHECKOUT}?${hgParams}`}
               >
+                <HGIconPage type="shopping-bag" className={detail.actionIcon} />
                 立即购买
               </Link>
             )}
@@ -360,6 +364,7 @@ export default class HGCommerceBuyerDetail extends React.Component {
             </Link>
           )}
           <Link className={styles.secondary} to={ROUTE_PATH.COMMERCE_CART}>
+            <HGIconPage type="cart" className={detail.actionIcon} />
             我的购物车
           </Link>
         </div>

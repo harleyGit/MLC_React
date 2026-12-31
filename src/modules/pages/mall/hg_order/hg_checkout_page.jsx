@@ -1,6 +1,8 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import HGIconPage from "../../../../components/hg_icon/hg_icon_page.jsx";
+import HGInputNumberPage from "../../../../components/hg_input_number/hg_input_number_page";
+import { HGInputTextArea } from "../../../../components/hg_input/hg_input_page";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
 import HGAddressBookVM from "../../user/address/hg_address_book_vm.jsx";
 import styles from "../hg_commerce_studio.module.css";
@@ -392,32 +394,34 @@ export default class HGSimCheckoutPage extends React.Component {
               }
               image={product?.imageURLs?.[0]}
             />
-            <label className={styles.field}>
-              购买件数
-              <input
-                type="number"
-                min="1"
-                max="10"
-                step="1"
-                value={quantity}
+            <div className={checkout.inlineField} role="group" aria-label="购买件数">
+              <span>购买件数</span>
+              <HGInputNumberPage
+                variant="buttons"
+                min={1}
+                max={10}
+                step={1}
+                value={quantity === "" ? "" : Number(quantity)}
                 disabled={disabled}
-                onChange={(event) =>
-                  this.change({ quantity: event.target.value })
+                onChange={(hgNext) =>
+                  this.change({ quantity: hgNext === "" || hgNext == null ? "" : String(hgNext) })
                 }
               />
-            </label>
-            <label className={styles.field}>
-              配送备注
-              <textarea
-                rows={2}
-                maxLength={200}
+            </div>
+            <div className={checkout.remarkField}>
+              <label htmlFor="hg-sim-remark">配送备注</label>
+              <HGInputTextArea
+                id="hg-sim-remark"
+                rows={3}
+                maxLength={100}
                 value={remark}
                 disabled={disabled}
-                onChange={(event) =>
-                  this.setState({ remark: event.target.value })
+                placeholder="选填，最多 100 字"
+                onChange={(hgEvent) =>
+                  this.setState({ remark: hgEvent.target.value })
                 }
               />
-            </label>
+            </div>
             <p className={styles.muted}>
               普通快递 · 地址与商品规格在订单创建后冻结。
             </p>
