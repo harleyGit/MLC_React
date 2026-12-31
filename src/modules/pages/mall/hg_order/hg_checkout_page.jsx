@@ -1,10 +1,10 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import HGDropdownSelector from "../../../../components/hg_dropdown_selector/hg_dropdown_selector.jsx";
+import HGIconPage from "../../../../components/hg_icon/hg_icon_page.jsx";
 import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
 import HGAddressBookVM from "../../user/address/hg_address_book_vm.jsx";
-import HGAddressFormModal from "../../user/address/hg_address_form_modal.jsx";
 import styles from "../hg_commerce_studio.module.css";
+import checkout from "./hg_checkout_page.module.css";
 import HGCommerceVM from "../hg_commerce_vm.js";
 import { hgSecureRequestId } from "../hg_mall_security.js";
 import sim from "../hg_trade/hg_sim_trade.module.css";
@@ -18,11 +18,14 @@ import {
 import { HGSimAmount, HGSimItem } from "../hg_trade/hg_sim_trade_view.jsx";
 import HGSimTradeVM from "../hg_trade/hg_sim_trade_vm.jsx";
 
-/** 确认页冻结一次报价；未知提交只查或重放原请求，成功后用支付单进入收银台。 */
+/**
+ * 确认页冻结一次报价；未知提交只查或重放原请求，成功后用支付单进入收银台。
+ * 布局为上下结构：顶部地址卡展示默认地址并可进入地址簿选用其他地址，下方合并商品配送、订单金额与提交操作。
+ */
 export default class HGSimCheckoutPage extends React.Component {
   state = {
     addresses: [], // 仅本页内存中的本人地址记录。
-    address: "", // 本次配送的地址业务 ID。
+    address: "", // 本次配送的地址业务 ID；优先取地址簿「使用」带回的，其次默认地址，再次第一条。
     product: null, // 当前公开商品摘要，可用于展示图片。
     sku: null, // 已验证相同发布版本的选中规格。
     quantity: "", // 购买件数文本，必须为 1–10。
@@ -32,7 +35,6 @@ export default class HGSimCheckoutPage extends React.Component {
     pending: null, // 本账号当前商品的未知订单提交标识。
     loading: true, // 首屏加载状态。
     working: false, // 有副作用的请求正在执行。
-    editingAddress: false, // 显示既有地址表单。
     error: "", // 首屏或操作失败提示。
     notice: "", // 价格变更或结果查证提示。
   };
@@ -108,12 +110,20 @@ export default class HGSimCheckoutPage extends React.Component {
               (item) => item.skuId === skuId && item.available && !item.disabled
             )
           : null;
+      // 地址簿「使用」带回的 ID 只有在本人列表内才生效，否则回退默认地址，再回退第一条。
+      const preferred = new URLSearchParams(this.props.location.search).get(
+        "addressId"
+      );
+      const current =
+        addresses.find((item) => item.addressId === preferred) ||
+        addresses.find((item) => item.isDefault) ||
+        addresses[0];
       this.setState(
         {
           product,
           sku,
           addresses,
-          address: addresses[0]?.addressId || "",
+          address: current?.addressId || "",
           quantity,
           loading: false,
         },
@@ -285,131 +295,135 @@ export default class HGSimCheckoutPage extends React.Component {
     }
   };
 
-  createAddress = async (value) => {
-    if (this.working) return;
-    const scope = { signal: this.scope.signal, owner: this.props.owner }; // 写入与刷新同属进入结算时的账号。
-    this.working = true;
-    this.setState({ working: true, error: "" });
-    try {
-      const address = await HGAddressBookVM.createAddress(
-        value,
-        HGSimTradeVM.options("post", scope)
+  /**
+   * 渲染顶部地址卡：定位图标｜收件人 手机号 省市区 / 详细地址｜右箭头。
+   * 约束：整卡是进入地址簿选址模式的链接；有未知提交或暂停交易时冻结为静态展示。
+   * @returns {React.ReactNode} 地址卡 JSX。
+   */
+  renderAddress() {
+    const { addresses, address, pending, working } = this.state;
+    const locked = working || Boolean(pending) || !this.props.acceptNew; // 冻结条件与表单禁用保持一致。
+    const current = addresses.find((item) => item.addressId === address);
+    const { productId, skuId, quantity } = this.draft();
+    const params = new URLSearchParams({
+      select: "1",
+      productId,
+      skuId,
+      quantity,
+    });
+    if (address) params.set("addressId", address);
+    const body = (
+      <>
+        <HGIconPage type="location" className={checkout.addressIcon} />
+        <div className={checkout.addressBody}>
+          {current ? (
+            <>
+              <div className={checkout.addressLine}>
+                <strong className={checkout.addressName}>
+                  {current.receiverName}
+                </strong>
+                <span className={checkout.addressPhone}>
+                  {current.receiverPhone}
+                </span>
+                <span className={checkout.addressRegion}>{current.region}</span>
+              </div>
+              <p className={checkout.addressDetail}>{current.detailAddress}</p>
+            </>
+          ) : (
+            <>
+              <strong className={checkout.addressName}>请选择收货地址</strong>
+              <p className={checkout.addressHint}>
+                还没有可用地址，点击右侧箭头前往地址簿选择或新建。
+              </p>
+            </>
+          )}
+        </div>
+        <HGIconPage type="arrow-right" className={checkout.addressArrow} />
+      </>
+    );
+    if (locked)
+      return (
+        <div className={`${checkout.addressCard} ${checkout.addressCardLocked}`}>
+          {body}
+        </div>
       );
-      if (scope.signal.aborted) return;
-      const addresses = await HGAddressBookVM.listAddresses(
-        HGSimTradeVM.options("get", scope)
-      );
-      if (!scope.signal.aborted)
-        this.change({
-          addresses,
-          address: address?.addressId || addresses[0]?.addressId || "",
-          editingAddress: false,
-        });
-    } catch (error) {
-      if (!this.scope.signal.aborted)
-        this.setState({ error: error.message || "保存地址失败。" });
-    } finally {
-      this.working = false;
-      if (!this.scope.signal.aborted) this.setState({ working: false });
-    }
-  };
+    return (
+      <Link
+        className={checkout.addressCard}
+        to={`${ROUTE_PATH.ADDRESS_BOOK}?${params}`}
+        aria-label="选择收货地址"
+      >
+        {body}
+      </Link>
+    );
+  }
 
-  renderInput() {
+  /**
+   * 渲染商品配送、订单金额与提交操作的合并卡片。
+   * 约束：规格不可用时只保留金额与原请求操作，不渲染商品与输入项。
+   * @returns {React.ReactNode} 商品配送卡片 JSX。
+   */
+  renderOrder() {
     const {
-      addresses,
-      address,
       sku,
       product,
       quote,
+      oldAmount,
       quantity,
       remark,
+      address,
       pending,
       working,
     } = this.state;
     const disabled = working || Boolean(pending) || !this.props.acceptNew;
-    return (
-      <div className={styles.stack}>
-        <section className={`${styles.surface} ${styles.stack}`}>
-          <h2>收货地址</h2>
-          <label htmlFor="hg-sim-address">选择本人地址</label>
-          <HGDropdownSelector
-            id="hg-sim-address"
-            value={address}
-            disabled={disabled}
-            options={addresses.map((item) => ({
-              value: item.addressId,
-              label: `${item.receiverName || ""} · ${item.region} ${
-                item.detailAddress
-              }`,
-            }))}
-            onChange={(next) => this.change({ address: next || "" })}
-          />
-          <div className={sim.bar}>
-            <button
-              className={styles.secondary}
-              disabled={disabled}
-              type="button"
-              onClick={() => this.setState({ editingAddress: true })}
-            >
-              新建收货地址
-            </button>
-            <Link className={styles.secondary} to={ROUTE_PATH.ADDRESS_BOOK}>
-              管理地址簿
-            </Link>
-          </div>
-        </section>
-        <section className={`${styles.surface} ${styles.stack}`}>
-          <h2>商品与配送</h2>
-          <HGSimItem
-            order={
-              quote || {
-                title: product?.title,
-                specs: sku.specs || sku.values,
-                quantity,
-              }
-            }
-            image={product?.imageURLs?.[0]}
-          />
-          <label className={styles.field}>
-            购买件数
-            <input
-              type="number"
-              min="1"
-              max="10"
-              step="1"
-              value={quantity}
-              disabled={disabled}
-              onChange={(event) =>
-                this.change({ quantity: event.target.value })
-              }
-            />
-          </label>
-          <label className={styles.field}>
-            配送备注
-            <textarea
-              rows={2}
-              maxLength={200}
-              value={remark}
-              disabled={disabled}
-              onChange={(event) =>
-                this.setState({ remark: event.target.value })
-              }
-            />
-          </label>
-          <p className={styles.muted}>
-            普通快递 · 地址与商品规格在订单创建后冻结。
-          </p>
-        </section>
-      </div>
-    );
-  }
-
-  renderQuote() {
-    const { quote, oldAmount, pending, sku, address, working } = this.state;
     const fees = quote?.breakdown; // 每项均使用后端的整分字符串。
     return (
       <section className={`${styles.surface} ${styles.stack}`}>
-        <h2>订单金额</h2>
+        <h2>商品与配送</h2>
+        {sku && (
+          <>
+            <HGSimItem
+              order={
+                quote || {
+                  title: product?.title,
+                  specs: sku.specs || sku.values,
+                  quantity,
+                }
+              }
+              image={product?.imageURLs?.[0]}
+            />
+            <label className={styles.field}>
+              购买件数
+              <input
+                type="number"
+                min="1"
+                max="10"
+                step="1"
+                value={quantity}
+                disabled={disabled}
+                onChange={(event) =>
+                  this.change({ quantity: event.target.value })
+                }
+              />
+            </label>
+            <label className={styles.field}>
+              配送备注
+              <textarea
+                rows={2}
+                maxLength={200}
+                value={remark}
+                disabled={disabled}
+                onChange={(event) =>
+                  this.setState({ remark: event.target.value })
+                }
+              />
+            </label>
+            <p className={styles.muted}>
+              普通快递 · 地址与商品规格在订单创建后冻结。
+            </p>
+          </>
+        )}
+        <h3 className={checkout.amountTitle}>订单金额</h3>
         {fees && (
           <dl className={sim.facts}>
             <dt>商品金额</dt>
@@ -476,9 +490,31 @@ export default class HGSimCheckoutPage extends React.Component {
     );
   }
 
+  /**
+   * 渲染规格不可购买时的说明与重新读取入口。
+   * @returns {React.ReactNode} 不可用提示卡片 JSX。
+   */
+  renderUnavailable() {
+    return (
+      <section className={styles.surface}>
+        <p>
+          {this.state.error
+            ? "资料未加载，请重试。"
+            : "规格不可购买，请返回商品详情。"}
+        </p>
+        <button
+          className={styles.secondary}
+          type="button"
+          onClick={this.load}
+        >
+          重新读取
+        </button>
+      </section>
+    );
+  }
+
   render() {
-    const { loading, error, notice, sku, editingAddress, working, pending } =
-      this.state;
+    const { loading, error, notice, sku, pending } = this.state;
     return (
       <>
         <ol className={sim.steps}>
@@ -500,34 +536,10 @@ export default class HGSimCheckoutPage extends React.Component {
         {loading ? (
           <p role="status">正在加载本人地址与商品…</p>
         ) : (
-          <div className={sim.cols}>
-            {sku ? (
-              this.renderInput()
-            ) : (
-              <section className={styles.surface}>
-                <p>
-                  {error
-                    ? "资料未加载，请重试。"
-                    : "规格不可购买，请返回商品详情。"}
-                </p>
-                <button
-                  className={styles.secondary}
-                  type="button"
-                  onClick={this.load}
-                >
-                  重新读取
-                </button>
-              </section>
-            )}
-            {(sku || pending) && this.renderQuote()}
+          <div className={checkout.page}>
+            {sku && this.renderAddress()}
+            {sku || pending ? this.renderOrder() : this.renderUnavailable()}
           </div>
-        )}
-        {editingAddress && (
-          <HGAddressFormModal
-            submitting={working}
-            onSubmit={this.createAddress}
-            onCancel={() => this.setState({ editingAddress: false })}
-          />
         )}
       </>
     );

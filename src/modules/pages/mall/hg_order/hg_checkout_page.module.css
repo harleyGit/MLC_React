@@ -1,0 +1,107 @@
+/* 结算页：上下布局，地址卡在上、商品配送与金额在下；颜色全部取主题变量，兼容明暗模式 */
+.page {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* 地址卡整体是进入地址簿的链接：图标｜收件信息｜箭头 三列，箭头保持 44px 触控区 */
+.addressCard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(.7rem, 2vw, 1.1rem);
+  padding: clamp(1rem, 2.2vw, 1.5rem) clamp(1rem, 2.2vw, 1.7rem);
+  border: 1px solid var(--hg-color-border);
+  border-radius: 1.1rem;
+  background: var(--hg-color-surface);
+  color: var(--hg-color-text);
+  text-decoration: none;
+  min-width: 0;
+}
+
+.addressCardLocked {
+  opacity: .6;
+}
+
+.addressIcon {
+  display: grid;
+  place-items: center;
+  font-size: 1.7rem;
+  color: var(--hg-color-primary-active);
+}
+
+.addressBody {
+  display: grid;
+  gap: .3rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 首行：昵称 手机号 省市区，空间不足时整项换行而不是拆开号码 */
+.addressLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem .75rem;
+}
+
+.addressName {
+  font-size: 1.05rem;
+}
+
+.addressPhone {
+  color: var(--hg-color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.addressRegion {
+  color: var(--hg-color-text-secondary);
+  font-size: .9rem;
+}
+
+.addressDetail {
+  color: var(--hg-color-text);
+  line-height: 1.6;
+}
+
+.addressHint {
+  color: var(--hg-color-text-secondary);
+  font-size: .87rem;
+  line-height: 1.65;
+}
+
+.addressArrow {
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--hg-touch-target);
+  min-block-size: var(--hg-touch-target);
+  border-radius: 50%;
+  color: var(--hg-color-text-secondary);
+  font-size: 1.3rem;
+}
+
+/* 金额小标题与卡片主标题拉开层级，分隔商品配送与金额区 */
+.amountTitle {
+  margin-top: .4rem;
+  padding-top: .9rem;
+  border-top: 1px solid var(--hg-color-border);
+  font-size: 1rem;
+}
+
+/* 手机端缩小内边距，保留 44px 触控目标 */
+@media (max-width: 767.98px) {
+  .addressCard {
+    gap: .65rem;
+    border-radius: .8rem;
+  }
+
+  .addressIcon {
+    font-size: 1.5rem;
+  }
+
+  .addressArrow {
+    margin-inline-end: -.5rem;
+  }
+}

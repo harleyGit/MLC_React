@@ -1,4 +1,5 @@
 import HGNet from "../../../net_handle/hg_net_manager_vm";
+import { ROUTE_PATH } from "../../../../components/hg_navigation/hg_route_path.jsx";
 import { hgBuildRegionLabel, hgFindCity, hgFindProvince } from "./hg_region_data";
 
 /** 单用户地址上限，与后端 ErrHGAddressLimit 保持一致。 */
@@ -202,6 +203,39 @@ export default class HGAddressBookVM {
       return "收货地址不存在，可能已被其他设备删除";
     }
     return error?.message || "收货地址请求失败，请稍后重试";
+  }
+
+  /**
+   * 解析结算页选址入口的查询串；只有 select=1 且商品、规格、数量齐全时才进入选址模式。
+   * 约束：参数只原样回传给结算页重新校验，这里不信任其取值，也不接受其他返回目标。
+   * @param {string} search 路由注入的 location.search。
+   * @returns {Object|null} 结算草稿与当前已选地址 ID；非选址模式或参数不全时返回 null。
+   */
+  static parseSelectDraft(search) {
+    const params = new URLSearchParams(typeof search === "string" ? search : "");
+    const productId = params.get("productId") || "";
+    const skuId = params.get("skuId") || "";
+    const quantity = params.get("quantity") || "";
+    if (params.get("select") !== "1" || !productId || !skuId || !quantity)
+      return null;
+    return { productId, skuId, quantity, addressId: params.get("addressId") || "" };
+  }
+
+  /**
+   * 生成带回所选地址的结算页站内地址。
+   * 约束：目标路径固定为模拟交易结算页，草稿参数由 URLSearchParams 编码，地址 ID 为空时不下发。
+   * @param {Object} draft parseSelectDraft 返回的结算草稿。
+   * @param {string} [addressId] 本次「使用」的地址 ID。
+   * @returns {string} 结算页相对地址。
+   */
+  static buildCheckoutHref(draft, addressId = "") {
+    const params = new URLSearchParams({
+      productId: draft.productId,
+      skuId: draft.skuId,
+      quantity: draft.quantity,
+    });
+    if (addressId) params.set("addressId", addressId);
+    return `${ROUTE_PATH.COMMERCE_SIM_CHECKOUT}?${params}`;
   }
 
   /**

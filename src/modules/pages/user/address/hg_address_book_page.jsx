@@ -12,6 +12,7 @@ import styles from "./hg_address_book_page.module.css";
 /**
  * 收货地址管理页，支持独立路由与账号设置右侧面板。
  * props.hgEmbedded 为 true 时由侧栏提供导航，缺省时显示独立页返回按钮。
+ * 结算页通过 ?select=1 进入选址模式：卡片提供「使用」，把所选地址 ID 带回结算页，其余管理能力不变。
  * 约束：地址读写全部走本人鉴权接口，前端不落本地缓存；列表复用 HGCollectionView 以保持滑动与刷新手势一致。
  */
 class HGAddressBookPage extends React.Component {
@@ -29,6 +30,14 @@ class HGAddressBookPage extends React.Component {
     this.hgMounted = false;
     this.hgRequestSeq += 1;
   }
+
+  /**
+   * 读取选址模式草稿；非选址模式或缺少路由参数时返回 null，页面按普通地址簿工作。
+   * @returns {Object|null} 结算草稿与当前已选地址 ID。
+   */
+  getSelectDraft = () => {
+    return HGAddressBookVM.parseSelectDraft(this.props.location?.search);
+  };
 
   /**
    * 读取本人地址列表。
@@ -56,10 +65,29 @@ class HGAddressBookPage extends React.Component {
   };
 
   /**
-    * 与浏览器后退复用来源历史；直达时回账号设置。
-   */
+    * 与浏览器后退复用来源历史；直达时回账号设置，选址模式下则回结算页。
+    */
   handleBack = () => {
-    this.props.pageNavigator?.back(ROUTE_PATH.EDIT_USER_INFO);
+    const draft = this.getSelectDraft();
+    this.props.pageNavigator?.back(
+      draft
+        ? HGAddressBookVM.buildCheckoutHref(draft, draft.addressId)
+        : ROUTE_PATH.EDIT_USER_INFO
+    );
+  };
+
+  /**
+    * 选址模式：把所选地址带回结算页并替换当前地址簿历史项，避免后退时再次进入地址簿。
+    * 约束：只在选址模式且有路由导航能力时生效；非选址模式下按钮不会渲染。
+    * @param {Object} address 用户点击「使用」的本人地址。
+    */
+  handleUse = (address) => {
+    const draft = this.getSelectDraft();
+    const addressId = address?.addressId || address?.id;
+    if (!draft || !addressId || typeof this.props.navigate !== "function") return;
+    this.props.navigate(HGAddressBookVM.buildCheckoutHref(draft, addressId), {
+      replace: true,
+    });
   };
 
   /**
@@ -199,12 +227,13 @@ class HGAddressBookPage extends React.Component {
    * @returns {React.ReactNode} 页头 JSX。
    */
   renderHeader = () => {
+    const selecting = Boolean(this.getSelectDraft()); // 选址模式下标题与返回文案改为面向下单。
     return (
       <header className={styles.header}>
         {!this.props.hgEmbedded && (
           <button type="button" className={styles.backButton} onClick={this.handleBack}>
             <span aria-hidden="true">‹</span>
-            账号设置
+            {selecting ? "返回确认订单" : "账号设置"}
           </button>
         )}
         <div className={styles.headerInner}>
@@ -213,7 +242,7 @@ class HGAddressBookPage extends React.Component {
           </div>
           <div className={styles.headerText}>
             <p className={styles.eyebrow}>MLC SHIPPING ADDRESS</p>
-            <h1>收货地址</h1>
+            <h1>{selecting ? "选择收货地址" : "收货地址"}</h1>
           </div>
           <button type="button" className={styles.createButton} disabled={this.state.addresses.length >= ADDRESS_MAX_COUNT} onClick={this.handleCreateClick}>
             <span aria-hidden="true">＋</span>
@@ -247,7 +276,11 @@ class HGAddressBookPage extends React.Component {
             {defaultAddress ? HGAddressBookVM.maskPhone(defaultAddress.receiverPhone) : "可在下方列表设置"}
           </span>
         </div>
-        <p className={styles.summaryTip}>下单时可直接选用默认地址，省去重复填写收件信息。</p>
+        <p className={styles.summaryTip}>
+          {this.getSelectDraft()
+            ? "点击地址下方的「使用」，订单将寄往该地址。"
+            : "下单时可直接选用默认地址，省去重复填写收件信息。"}
+        </p>
         <button type="button" className={styles.refreshButton} disabled={loading} onClick={this.hgLoadAddresses}>
           刷新
         </button>
@@ -278,18 +311,28 @@ class HGAddressBookPage extends React.Component {
    */
   renderAddressCard = (address) => {
     const { defaultingId, deleting } = this.state;
+    const draft = this.getSelectDraft();
+    const addressId = address.addressId || address.id;
+    const selecting = Boolean(draft); // 选址模式才显示「使用」与当前选择标记。
+    const selected = selecting && draft.addressId === addressId;
     return (
-      <article className={`${styles.card} ${address.isDefault ? styles.cardDefault : ""}`}>
+      <article className={`${styles.card} ${address.isDefault ? styles.cardDefault : ""} ${selected ? styles.cardSelected : ""}`}>
         <div className={styles.cardHead}>
           <div className={styles.receiverBlock}>
             <span className={styles.receiverName}>{address.receiverName}</span>
             <span className={styles.receiverPhone}>{HGAddressBookVM.maskPhone(address.receiverPhone)}</span>
             {address.isDefault ? <span className={styles.defaultTag}>默认</span> : null}
+            {selected ? <span className={styles.currentTag}>当前选择</span> : null}
           </div>
           <span className={styles.regionTag}>{address.region}</span>
         </div>
         <p className={styles.detailLine}>{address.detailAddress}</p>
         <div className={styles.cardActions}>
+          {selecting && (
+            <button type="button" className={styles.useButton} onClick={() => this.handleUse(address)}>
+              使用
+            </button>
+          )}
           <button
             type="button"
             className={styles.ghostButton}
